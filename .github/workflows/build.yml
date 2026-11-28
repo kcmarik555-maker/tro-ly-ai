@@ -1,139 +1,42 @@
-
 name: Xay dung ung dung AI APK
-
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
     name: Bien dich APK
     runs-on: ubuntu-latest
-
     steps:
       - name: Lay ma nguon
         uses: actions/checkout@v4
-
       - name: Cai Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Cai Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
-      - name: Chap nhan giay phep Android SDK
+      - name: Cai Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Khong tim thay sdkmanager"
-            exit 1
-          fi
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
-      - name: Cai Android platform
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Giai nen ma nguon
+      - name: Kiem tra ma nguon
         run: |
-          mkdir -p extracted
-          unzip -q tro-ly-ai-source.zip -d extracted
-
-          ROOT=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-
-          if [ -z "$ROOT" ]; then
-            echo "Khong tim thay settings.gradle trong ZIP"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$ROOT")
-          cp -a "$PROJECT_DIR"/. .
-
-      - name: Bo sung AndroidX Core va sua Java Kotlin
-        run: |
-          if [ -f app/build.gradle ]; then
-            FILE=app/build.gradle
-            DEP="    implementation 'androidx.core:core-ktx:1.15.0'"
-
-            if ! grep -q "androidx.core:core-ktx" "$FILE"; then
-              if grep -qE '^[[:space:]]*dependencies[[:space:]]*\{' "$FILE"; then
-                sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\$DEP" "$FILE"
-              else
-                printf "\ndependencies {\n$DEP\n}\n" >> "$FILE"
-              fi
-            fi
-
-            cat >> "$FILE" <<'EOF'
-
-          android {
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-
-          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          }
-          EOF
-
-          elif [ -f app/build.gradle.kts ]; then
-            FILE=app/build.gradle.kts
-
-            if ! grep -q "androidx.core:core-ktx" "$FILE"; then
-              if grep -qE '^[[:space:]]*dependencies[[:space:]]*\{' "$FILE"; then
-                sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation("androidx.core:core-ktx:1.15.0")' "$FILE"
-              else
-                printf '\ndependencies {\n    implementation("androidx.core:core-ktx:1.15.0")\n}\n' >> "$FILE"
-              fi
-            fi
-
-            cat >> "$FILE" <<'EOF'
-
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }
-
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          EOF
-          else
-            echo "Khong tim thay app/build.gradle"
-            exit 1
-          fi
-
-      - name: Kiem tra du an
-        run: |
-          test -f settings.gradle || test -f settings.gradle.kts
+          test -f settings.gradle
           test -d app
           test -f app/src/main/java/vn/trolyai/app/MainActivity.kt
-
+          test -f app/src/main/assets/index.html
       - name: Bien dich APK
         run: gradle assembleDebug --no-daemon
-
       - name: Tai APK
         uses: actions/upload-artifact@v4
         with:
           name: Tro-Ly-AI-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
