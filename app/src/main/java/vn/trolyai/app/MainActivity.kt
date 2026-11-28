@@ -100,6 +100,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        @JavascriptInterface fun testConnection() {
+            executor.execute {
+                var conn: HttpURLConnection? = null
+                try {
+                    val mode = prefs.getString("mode", "online") ?: "online"
+                    val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
+                    val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
+                    val key = prefs.getString("key", "") ?: ""
+                    conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
+                    }
+                    val body = JSONObject().apply {
+                        put("model", model)
+                        put("max_tokens", 8)
+                        put("messages", JSONArray().put(JSONObject()
+                            .put("role", "user")
+                            .put("content", "Trả lời đúng một từ: OK")))
+                    }.toString()
+                    conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+                    val code = conn.responseCode
+                    if (code in 200..299) {
+                        post("onConnectionTest", "Kết nối thành công (HTTP $code)")
+                    } else {
+                        val detail = (conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "").take(240)
+                        post("onConnectionTest", "Máy chủ phản hồi HTTP $code" + if (detail.isNotBlank()) ": $detail" else "")
+                    }
+                } catch (e: Exception) {
+                    post("onConnectionTest", "Không kết nối được: " + (e.message ?: "Lỗi mạng"))
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+        }
+
         @JavascriptInterface fun speak(text: String) { runOnUiThread { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant-answer") } }
         @JavascriptInterface fun listen() {
             runOnUiThread {
