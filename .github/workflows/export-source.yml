@@ -1,0 +1,22 @@
+name: Export source for inspection
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract Android source archive
+        run: |
+          mkdir -p expanded
+          unzip -q tro-ly-ai-source.zip -d expanded
+          find expanded -maxdepth 5 -type f -print
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tro-Ly-AI-Expanded-Source
+          path: expanded/
+          if-no-files-found: error
