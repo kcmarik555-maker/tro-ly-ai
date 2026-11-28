@@ -60,26 +60,21 @@ jobs:
           PROJECT_DIR=$(dirname "$ROOT")
           cp -a "$PROJECT_DIR"/. .
 
-      - name: Sua Java va Kotlin cung phien ban 17
+      - name: Bo sung AndroidX Core va sua Java Kotlin
         run: |
-          if [ -f app/build.gradle.kts ]; then
-            cat >> app/build.gradle.kts <<'EOF'
+          if [ -f app/build.gradle ]; then
+            FILE=app/build.gradle
+            DEP="    implementation 'androidx.core:core-ktx:1.15.0'"
 
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }
+            if ! grep -q "androidx.core:core-ktx" "$FILE"; then
+              if grep -qE '^[[:space:]]*dependencies[[:space:]]*\{' "$FILE"; then
+                sed -i "/^[[:space:]]*dependencies[[:space:]]*{/a\\$DEP" "$FILE"
+              else
+                printf "\ndependencies {\n$DEP\n}\n" >> "$FILE"
+              fi
+            fi
 
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          EOF
-          elif [ -f app/build.gradle ]; then
-            cat >> app/build.gradle <<'EOF'
+            cat >> "$FILE" <<'EOF'
 
           android {
               compileOptions {
@@ -94,6 +89,33 @@ jobs:
               }
           }
           EOF
+
+          elif [ -f app/build.gradle.kts ]; then
+            FILE=app/build.gradle.kts
+
+            if ! grep -q "androidx.core:core-ktx" "$FILE"; then
+              if grep -qE '^[[:space:]]*dependencies[[:space:]]*\{' "$FILE"; then
+                sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation("androidx.core:core-ktx:1.15.0")' "$FILE"
+              else
+                printf '\ndependencies {\n    implementation("androidx.core:core-ktx:1.15.0")\n}\n' >> "$FILE"
+              fi
+            fi
+
+            cat >> "$FILE" <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
           else
             echo "Khong tim thay app/build.gradle"
             exit 1
@@ -103,6 +125,7 @@ jobs:
         run: |
           test -f settings.gradle || test -f settings.gradle.kts
           test -d app
+          test -f app/src/main/java/vn/trolyai/app/MainActivity.kt
 
       - name: Bien dich APK
         run: gradle assembleDebug --no-daemon
