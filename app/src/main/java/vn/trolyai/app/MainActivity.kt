@@ -55,7 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).putString("key", key).apply()
         }
 
-        @JavascriptInterface fun chat(message: String) {
+        @JavascriptInterface fun chat(message: String, historyJson: String) {
             executor.execute {
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
@@ -70,9 +70,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setRequestProperty("Content-Type", "application/json")
                         if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
                     }
+                    val conversation = JSONArray()
+                    conversation.put(JSONObject().put("role", "system").put("content", "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. Nếu không chắc, hãy nói rõ giới hạn."))
+                    try {
+                        val history = JSONArray(historyJson)
+                        val start = (history.length() - 20).coerceAtLeast(0)
+                        for (i in start until history.length()) {
+                            val item = history.getJSONObject(i)
+                            val role = if (item.optString("who") == "user") "user" else "assistant"
+                            val content = item.optString("text").take(6000)
+                            if (content.isNotBlank()) conversation.put(JSONObject().put("role", role).put("content", content))
+                        }
+                    } catch (_: Exception) {
+                        conversation.put(JSONObject().put("role", "user").put("content", message))
+                    }
                     val body = JSONObject().apply {
                         put("model", model)
-                        put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", message)))
+                        put("messages", conversation)
                     }.toString()
                     conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
                     val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
