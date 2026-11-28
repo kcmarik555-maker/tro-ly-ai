@@ -1,5 +1,6 @@
 
 
+
 name: Xay dung ung dung AI APK
 
 on:
@@ -32,11 +33,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-            - name: Cai Android SDK
+      - name: Cai Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: false
+
+      - name: Chap nhan giay phep Android SDK
         run: |
-          mkdir -p "$ANDROID_HOME/cmdline-tools"
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --licenses < <(yes)
 
       - name: Cai Android platform
         run: |
@@ -44,14 +48,13 @@ jobs:
 
       - name: Giai nen ma nguon
         run: |
-          mkdir extracted
+          mkdir -p extracted
           unzip -q tro-ly-ai-source.zip -d extracted
-          find extracted -maxdepth 3 -type f | head -50
 
-          ROOT=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -1)
+          ROOT=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
 
           if [ -z "$ROOT" ]; then
-            echo "Khong tim thay settings.gradle trong ZIP"
+            echo "Khong tim thay settings.gradle trong file ZIP"
             exit 1
           fi
 
