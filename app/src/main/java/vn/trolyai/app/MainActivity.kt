@@ -1,0 +1,134 @@
+package vn.trolyai.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.app.ActivityCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var web: WebView
+    private lateinit var tts: TextToSpeech
+    private val executor = Executors.newSingleThreadExecutor()
+    private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = WebViewClient()
+        web.addJavascriptInterface(Bridge(), "Android")
+        setContentView(web)
+        web.loadUrl("file:///android_asset/index.html")
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
+        }
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun getConfig(): String = JSONObject().apply {
+            put("mode", prefs.getString("mode", "online"))
+            put("endpoint", prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions"))
+            put("model", prefs.getString("model", "gpt-4o-mini"))
+            put("key", prefs.getString("key", ""))
+        }.toString()
+
+        @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String) {
+            prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).putString("key", key).apply()
+        }
+
+        @JavascriptInterface fun chat(message: String) {
+            executor.execute {
+                try {
+                    val mode = prefs.getString("mode", "online") ?: "online"
+                    val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
+                    val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
+                    val key = prefs.getString("key", "") ?: ""
+                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 30000
+                        readTimeout = 120000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
+                    }
+                    val body = JSONObject().apply {
+                        put("model", model)
+                        put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", message)))
+                    }.toString()
+                    conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+                    val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+                    val response = stream.bufferedReader().use { it.readText() }
+                    if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}: $response")
+                    val answer = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                    post("onAnswer", answer)
+                } catch (e: Exception) {
+                    post("onError", e.message ?: "Không kết nối được AI")
+                }
+            }
+        }
+
+        @JavascriptInterface fun speak(text: String) { runOnUiThread { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant-answer") } }
+        @JavascriptInterface fun listen() {
+            runOnUiThread {
+                if (ActivityCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
+                    post("onError", "Hãy cấp quyền micro rồi thử lại")
+                    return@runOnUiThread
+                }
+                if (!SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) { post("onError", "Máy chưa có dịch vụ nhận diện giọng nói"); return@runOnUiThread }
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Bạn muốn hỏi gì?")
+                }
+                try { startActivityForResult(intent, 101) } catch (_: Exception) { post("onError", "Không mở được nhận diện giọng nói") }
+            }
+        }
+    }
+
+    private fun post(fn: String, value: String) {
+        val safe = JSONObject.quote(value)
+        runOnUiThread { web.evaluateJavascript("window.$fn($safe)", null) }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 101 && resultCode == RESULT_OK) {
+            val result = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            post("onRecognized", result)
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            tts.language = Locale("vi", "VN")
+            val voice = tts.voices?.firstOrNull { it.locale.language == "vi" && (it.name.contains("female", true) || it.name.contains("woman", true)) }
+            if (voice != null) tts.voice = voice
+        }
+    }
+
+    override fun onDestroy() {
+        if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        executor.shutdown()
+        super.onDestroy()
+    }
+}
