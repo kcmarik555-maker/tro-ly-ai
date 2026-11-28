@@ -32,11 +32,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Cai Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Chap nhan giay phep Android SDK
-        run: yes | sdkmanager --licenses
+            - name: Cai Android SDK
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Cai Android platform
         run: |
