@@ -1,7 +1,4 @@
 
-
-
-
 name: Xay dung ung dung AI APK
 
 on:
@@ -36,7 +33,6 @@ jobs:
 
       - name: Chap nhan giay phep Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
           if [ -z "$SDKMANAGER" ]; then
             echo "Khong tim thay sdkmanager"
@@ -57,18 +53,56 @@ jobs:
           ROOT=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
 
           if [ -z "$ROOT" ]; then
-            echo "Khong tim thay settings.gradle trong file ZIP"
+            echo "Khong tim thay settings.gradle trong ZIP"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$ROOT")
           cp -a "$PROJECT_DIR"/. .
 
+      - name: Sua Java va Kotlin cung phien ban 17
+        run: |
+          if [ -f app/build.gradle.kts ]; then
+            cat >> app/build.gradle.kts <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+          elif [ -f app/build.gradle ]; then
+            cat >> app/build.gradle <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          EOF
+          else
+            echo "Khong tim thay app/build.gradle"
+            exit 1
+          fi
+
       - name: Kiem tra du an
         run: |
           test -f settings.gradle || test -f settings.gradle.kts
           test -d app
-          test -f app/build.gradle || test -f app/build.gradle.kts
 
       - name: Bien dich APK
         run: gradle assembleDebug --no-daemon
