@@ -2,6 +2,10 @@
 name: Build Tro Ly AI APK
 
 on:
+  push:
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -12,30 +16,40 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Lay ma nguon
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Cai Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Cai Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Setup Android SDK
+      - name: Cai Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
+      - name: Cai Android platform
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build APK
+      - name: Giai nen ma nguon
+        run: |
+          unzip -q tro-ly-ai-source.zip -d extracted
+          cp -a extracted/tro-ly-ai/. .
+
+      - name: Kiem tra du an
+        run: |
+          test -f settings.gradle
+          test -d app
+
+      - name: Bien dich APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Tai len APK
         uses: actions/upload-artifact@v4
         with:
           name: Tro-Ly-AI-APK
