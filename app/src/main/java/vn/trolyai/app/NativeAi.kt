@@ -1,21 +1,26 @@
 package vn.trolyai.app
 
-/**
- * JNI access to the bundled llama.cpp runtime.
- * Model loading and token generation are added in the next implementation stage.
- */
+/** JNI bridge to llama.cpp. Model files are GGUF and remain on device. */
 object NativeAi {
-    val isAvailable: Boolean
-
-    init {
-        isAvailable = try {
-            System.loadLibrary("trolyai_native")
-            true
-        } catch (_: UnsatisfiedLinkError) {
-            false
-        }
+    @Volatile private var loaded = false
+    val isAvailable: Boolean = try { System.loadLibrary("trolyai_native"); true } catch (_: Throwable) { false }
+    private external fun loadModelNative(path: String, contextSize: Int, threads: Int): String
+    private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
+    private external fun releaseBackendNative()
+    private external fun runtimeInfoNative(): String
+    @Synchronized fun loadModel(path: String, contextSize: Int = 4096, threads: Int = 4): String {
+        check(isAvailable) { "Thiếu thư viện AI ngoại tuyến" }
+        val result = loadModelNative(path, contextSize, threads)
+        loaded = result.contains("thành công", true)
+        return result
     }
-
-    external fun runtimeInfo(): String
-    external fun releaseBackend()
+    @Synchronized fun generate(prompt: String, maxTokens: Int = 512, temperature: Float = 0.7f): String {
+        check(loaded) { "Bạn cần nạp mô hình GGUF trước" }
+        return generateNative(prompt, maxTokens, temperature)
+    }
+    fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
+    @Synchronized fun releaseBackend() {
+        if (isAvailable && loaded) releaseBackendNative()
+        loaded = false
+    }
 }
