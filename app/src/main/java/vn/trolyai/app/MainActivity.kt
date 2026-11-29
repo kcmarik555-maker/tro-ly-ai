@@ -316,7 +316,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // GGUF weights and llama.cpp backend memory after switching online.
             if (mode != "local") {
                 try {
-                    executor.execute { NativeAi.releaseBackend() }
+                    executor.execute {
+                        NativeAi.releaseBackend()
+                        nativeBackendInitialized = false
+                    }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
                     post("onNativeRuntimeStatus", "Không thể giải phóng mô hình lúc ứng dụng đang đóng.")
                 }
@@ -350,6 +353,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF lần đầu. Vui lòng chờ; không gửi lặp câu hỏi.")
                             val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
                             if (!loadStatus.contains("thành công", true)) throw Exception(loadStatus)
+                            nativeBackendInitialized = true
                             post("onModelLoaded", loadStatus)
                         }
                         val history = JSONArray(historyJson)
