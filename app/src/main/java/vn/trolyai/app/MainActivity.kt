@@ -604,7 +604,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         prompt.append("<|im_start|>assistant\n")
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
-                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang suy luận trên thiết bị (CPU (chế độ ổn định))...")
+                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang suy luận trên thiết bị (Vulkan GPU nếu driver hỗ trợ; nếu không sẽ dùng CPU)...")
                         val answer = if (media.length() > 0) {
                             val mmproj = prefs.getString("mmproj_path", null)
                                 ?: throw Exception("Chưa chọn tệp mmproj. Mở Cài đặt và thêm mmproj tương thích với mô hình vision.")
@@ -688,6 +688,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             activeChatCancelled = true
             activeConnection?.disconnect()
             NativeAi.cancelGeneration()
+        }
+
+        @JavascriptInterface fun testInternetAccess() {
+            executor.execute {
+                var connection: HttpURLConnection? = null
+                try {
+                    // This test deliberately does not require an AI-provider API key.
+                    // It checks general HTTPS access separately from API authentication.
+                    val probes = listOf(
+                        "https://www.google.com/generate_204",
+                        "https://html.duckduckgo.com/html/?q=internet"
+                    )
+                    var lastError = "Không có phản hồi"
+                    for (probe in probes) {
+                        try {
+                            connection = (URL(probe).openConnection() as HttpURLConnection).apply {
+                                requestMethod = "GET"
+                                connectTimeout = 8000
+                                readTimeout = 8000
+                                instanceFollowRedirects = true
+                                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                            }
+                            val code = connection!!.responseCode
+                            if (code in 200..299 || code == 304) {
+                                post("onInternetTest", "Internet hoạt động: truy cập HTTPS thành công (HTTP $code). Nếu Online AI vẫn lỗi, hãy kiểm tra API key và địa chỉ API.")
+                                return@execute
+                            }
+                            lastError = "HTTP $code"
+                        } catch (e: Exception) {
+                            lastError = e.message ?: "Lỗi mạng không rõ"
+                        } finally {
+                            connection?.disconnect()
+                            connection = null
+                        }
+                    }
+                    post("onInternetTest", "Chưa truy cập được Internet qua HTTPS: $lastError. Kiểm tra Wi-Fi/4G, DNS, VPN hoặc chế độ tiết kiệm dữ liệu.")
+                } catch (e: Exception) {
+                    post("onInternetTest", "Kiểm tra Internet thất bại: " + (e.message ?: "lỗi mạng"))
+                } finally {
+                    connection?.disconnect()
+                }
+            }
         }
 
         @JavascriptInterface fun testConnection() {
