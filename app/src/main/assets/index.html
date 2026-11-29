@@ -43,7 +43,7 @@
 </section>
 <div class="row" style="margin:8px 0;align-items:center"><button class="btn secondary" onclick="pickImage()">＋ Ảnh</button><button class="btn secondary" onclick="pickVideo()">＋ Video</button><button class="btn secondary" onclick="clearMedia()">Bỏ tất cả</button></div><div id="mediaStatus" class="hint">Chưa đính kèm tệp. Ảnh Offline cần mô hình vision và mmproj tương thích; Online cần API hỗ trợ ảnh. Video được trích 3 khung hình, tối đa 5 phút; không phân tích âm thanh.</div><div id="mediaPreview" class="media-preview" aria-live="polite"></div>
 <div class="controls"><button class="btn secondary" onclick="listen()">🎙</button><input id="message" placeholder="Nhập câu hỏi..." onkeydown="if(event.key==='Enter')send()"><button id="sendBtn" class="btn" onclick="send()">Gửi</button><button id="stopBtn" class="btn secondary" onclick="stopChat()" disabled>Dừng</button></div>
-<div class="row"><button class="btn secondary" onclick="speakLast()">🔊 Đọc câu trả lời</button><button class="btn secondary" onclick="clearHistory()">Xóa lịch sử</button><small id="status"></small></div></main>
+<div class="row"><button class="btn secondary" onclick="speakLast()">🔊 Đọc câu trả lời</button><button class="btn secondary" onclick="openTtsSettings()">Cài giọng đọc</button><button class="btn secondary" onclick="clearHistory()">Xóa lịch sử</button><small id="status"></small></div><p class="hint" id="audioStatus" aria-live="polite">Micro và giọng đọc sẽ báo trạng thái tại đây.</p></main>
 <script>
 const HISTORY_KEY='trolyai_history_v1';let lastAnswer='',chatBusy=false,replyWatchdog=null,modelSelfTestWatchdog=null,activeTaskStage='idle',pendingMediaCount=0;
 function historyItems(){return [...document.querySelectorAll('#chat .bubble:not(.pending)')].map(d=>({text:d.textContent,who:d.classList.contains('user')?'user':'bot'}))}
@@ -100,5 +100,11 @@ function send(){const i=document.getElementById('message'),q=i.value.trim();if(!
 function stopChat(){if(!chatBusy)return;document.getElementById('stopBtn').disabled=true;document.getElementById('status').textContent=activeTaskStage==='loading'?'Đã nhận lệnh dừng. Đang nạp GGUF; cần chờ bước nạp kết thúc vì không thể ngắt an toàn giữa chừng…':'Đã nhận lệnh dừng. llama.cpp sẽ dừng tại điểm kiểm tra hủy tiếp theo…';try{Android.cancelChat()}catch(e){onError(e.message||String(e))}}
 function onAnswer(a){pendingMediaCount=0;try{Android.clearPendingMedia()}catch(e){}renderMediaPreviews([]);document.getElementById('mediaStatus').textContent='';activeTaskStage='idle';clearReplyWatchdog();const p=document.querySelector('.pending');if(p)p.remove();lastAnswer=a;add(a,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
 function onError(e){activeTaskStage='idle';clearReplyWatchdog();const p=document.querySelector('.pending');if(p)p.remove();add('Lỗi: '+e,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
-function listen(){Android.listen()}function onRecognized(t){document.getElementById('message').value=t;send()}function speakLast(){if(lastAnswer)Android.speak(lastAnswer)}window.onload=()=>{load();refreshSelfDevelopment();refreshKnowledge()};
+function audioStatus(message){const el=document.getElementById('audioStatus');if(el)el.textContent=message||''}
+function onAudioStatus(message){audioStatus(message)}
+function listen(){try{audioStatus('Đang chuẩn bị micro...');Android.listen()}catch(e){audioStatus('Không gọi được micro: '+(e.message||String(e)))}}
+function onRecognized(t){const text=(t||'').trim();if(!text){audioStatus('Không nhận được nội dung giọng nói.');return}document.getElementById('message').value=text;audioStatus('Đã nhận giọng nói. Đang gửi câu hỏi...');send()}
+function speakLast(){if(!lastAnswer){audioStatus('Chưa có câu trả lời để đọc.');return}try{Android.speak(lastAnswer)}catch(e){audioStatus('Không gọi được bộ đọc: '+(e.message||String(e)))}}
+function openTtsSettings(){try{Android.openTtsSettings()}catch(e){audioStatus('Không mở được cài đặt giọng đọc: '+(e.message||String(e)))}}
+window.onload=()=>{load();refreshSelfDevelopment();refreshKnowledge()};
 </script></body></html>
