@@ -12,7 +12,11 @@ object ModelDiagnostics {
         modelDir: File,
         selectedPath: String?,
         nativeAvailable: Boolean,
-        modelLoaded: Boolean
+        modelLoaded: Boolean,
+        availableRamBytes: Long,
+        totalRamBytes: Long,
+        lowMemory: Boolean,
+        appMemoryClassMb: Int
     ): String {
         val checks = JSONArray()
         var errors = 0
@@ -79,6 +83,22 @@ object ModelDiagnostics {
             if (free < 0) "Không đọc được dung lượng trống."
             else "Còn ${"%.2f".format(java.util.Locale.US, free / 1073741824.0)} GB trống.")
 
+        val ramGb = availableRamBytes / 1073741824.0
+        val totalGb = totalRamBytes / 1073741824.0
+        val selectedBytes = selectedFile?.takeIf { it.isFile }?.length() ?: 0L
+        val estimatedNeed = if (selectedBytes > 0L) (selectedBytes * 1.3).toLong() + 700L * 1024L * 1024L else 0L
+        val ramStatus = when {
+            availableRamBytes <= 0L -> "warning"
+            lowMemory || availableRamBytes < 1024L * 1024L * 1024L -> "error"
+            estimatedNeed > 0L && availableRamBytes < estimatedNeed -> "warning"
+            availableRamBytes < 2L * 1024L * 1024L * 1024L -> "warning"
+            else -> "ok"
+        }
+        val ramDetail = if (availableRamBytes <= 0L) "Không đọc được RAM khả dụng."
+            else "RAM khả dụng toàn hệ thống lúc kiểm tra: ${"%.2f".format(java.util.Locale.US, ramGb)} GB / tổng ${"%.2f".format(java.util.Locale.US, totalGb)} GB; Android báo lowMemory=$lowMemory; memoryClass ứng dụng=$appMemoryClassMb MB." +
+                if (estimatedNeed > 0L) " Ước tính sơ bộ cho tệp GGUF đã chọn và phần phụ trợ: ${"%.2f".format(java.util.Locale.US, estimatedNeed / 1073741824.0)} GB (không phải phép đo chính xác)." else ""
+        add("RAM thực tế", ramStatus, ramDetail)
+
         add("Thư viện llama.cpp", if (nativeAvailable) "ok" else "error",
             if (nativeAvailable) "Thư viện native đã nạp." else "Không nạp được libtrolyai_native.so hoặc thư viện phụ thuộc.")
         add("Trạng thái nạp", if (modelLoaded) "ok" else "warning",
@@ -86,7 +106,7 @@ object ModelDiagnostics {
             else "Chưa có mô hình trong RAM; cần chọn Offline và nạp mô hình trước khi chat.")
 
         val advice = when {
-            errors > 0 -> "Phát hiện lỗi kho mô hình hoặc thư viện. Sửa các mục màu đỏ rồi chạy chẩn đoán lại."
+            errors > 0 -> "Phát hiện lỗi kho mô hình, RAM quá thấp hoặc thư viện. Giải phóng RAM/đóng ứng dụng nền nếu cần, rồi chạy chẩn đoán lại."
             warnings > 0 -> "Chưa thấy lỗi nghiêm trọng. Kiểm tra các cảnh báo; nếu chat vẫn treo, cần lấy log lúc nạp và sinh token."
             else -> "Các kiểm tra cơ bản đều đạt. Chẩn đoán này chưa thay thế kiểm thử suy luận thực tế."
         }
