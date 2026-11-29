@@ -247,10 +247,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         val savedModel = prefs.getString("model_path", null)
                         if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
-                            modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
-                            post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF đã chọn. Lần đầu có thể mất vài phút; không cần bấm gửi câu hỏi lúc này.")
-                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
-                            post("onModelLoaded", loadStatus)
+                            val selectedMode = prefs.getString("mode", "online") ?: "online"
+                            if (selectedMode == "local") {
+                                modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
+                                post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF đã chọn. Lần đầu có thể mất vài phút; không cần bấm gửi câu hỏi lúc này.")
+                                val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
+                                post("onModelLoaded", loadStatus)
+                            } else {
+                                post("onNativeRuntimeStatus", "Đang ở chế độ Online; mô hình GGUF chưa được nạp để tiết kiệm RAM. Chuyển sang Offline khi muốn dùng AI trên máy.")
+                            }
                         } else if (!savedModel.isNullOrBlank()) {
                             prefs.edit().remove("model_path").apply()
                             post("onNativeRuntimeStatus", "Không tìm thấy tệp GGUF đã chọn trước đây. Hãy chọn lại mô hình ngoại tuyến.")
@@ -323,7 +328,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val mode = prefs.getString("mode", "online") ?: "online"
                     if (mode == "local") {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
-                        if (prefs.getString("model_path", null) == null) throw Exception("Hãy chọn tệp mô hình GGUF trong Cài đặt trước")
+                        val savedModel = prefs.getString("model_path", null)
+                            ?: throw Exception("Hãy chọn tệp mô hình GGUF trong Cài đặt trước")
+                        if (!NativeAi.hasLoadedModel) {
+                            val modelFile = File(savedModel)
+                            if (!modelFile.isFile) throw Exception("Không tìm thấy tệp GGUF đã chọn. Hãy chọn lại mô hình trong Cài đặt.")
+                            modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
+                            post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF lần đầu. Vui lòng chờ; không gửi lặp câu hỏi.")
+                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
+                            if (!loadStatus.contains("thành công", true)) throw Exception(loadStatus)
+                            post("onModelLoaded", loadStatus)
+                        }
                         val history = JSONArray(historyJson)
                         val guidance = selfDevelopment.systemGuidance()
                         val systemPrompt = "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. " + guidance
