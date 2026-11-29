@@ -12,6 +12,8 @@ import android.security.keystore.KeyProperties
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -37,6 +39,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var web: WebView
     private lateinit var tts: TextToSpeech
     @Volatile private var ttsReady = false
+    @Volatile private var ttsStatus = "Đang khởi tạo giọng đọc..."
+    @Volatile private var pendingListenAfterPermission = false
     private val executor = Executors.newSingleThreadExecutor()
     // Network lookups and media decoding must not wait behind a long local inference.
     private val webExecutor = Executors.newFixedThreadPool(2)
@@ -396,9 +400,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onNativeRuntimeStatus", "Lỗi khởi tạo AI trên thiết bị: " + (e.message ?: "không rõ"))
             }
         }
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
-        }
+        // Request microphone permission only when the user taps the microphone.
     }
 
     inner class Bridge {
@@ -906,30 +908,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun speak(text: String) {
             val content = text.trim()
-            if (content.isEmpty()) return
+            if (content.isEmpty()) {
+                post("onAudioStatus", "Chưa có câu trả lời để đọc.")
+                return
+            }
             runOnUiThread {
-                if (!ttsReady || !::tts.isInitialized) {
-                    post("onError", "Giọng đọc chưa sẵn sàng. Kiểm tra dữ liệu tiếng Việt trong cài đặt TTS.")
+                if (!::tts.isInitialized || !ttsReady) {
+                    post("onAudioStatus", ttsStatus)
                     return@runOnUiThread
                 }
-                val result = tts.speak(content, TextToSpeech.QUEUE_FLUSH, null, "assistant-answer")
-                if (result == TextToSpeech.ERROR) post("onError", "Không phát được giọng đọc. Hãy kiểm tra dịch vụ TTS.")
+                try {
+                    val result = tts.speak(content, TextToSpeech.QUEUE_FLUSH, null, "assistant-answer")
+                    if (result == TextToSpeech.ERROR) {
+                        post("onAudioStatus", "Không phát được âm thanh. Hãy kiểm tra ứng dụng Chuyển văn bản thành giọng nói và âm lượng media.")
+                    } else {
+                        post("onAudioStatus", "Đang đọc câu trả lời...")
+                    }
+                } catch (e: Exception) {
+                    post("onAudioStatus", "Lỗi phát giọng đọc: " + (e.message ?: "không rõ"))
+                }
+            }
+        }
+        @JavascriptInterface fun openTtsSettings() {
+            runOnUiThread {
+                try {
+                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                    catch (e: Exception) { post("onAudioStatus", "Không mở được cài đặt giọng đọc: " + (e.message ?: "lỗi")) }
+                }
             }
         }
         @JavascriptInterface fun listen() {
             runOnUiThread {
                 if (ActivityCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    pendingListenAfterPermission = true
                     ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
-                    post("onError", "Hãy cấp quyền micro rồi thử lại")
+                    post("onAudioStatus", "Đang xin quyền sử dụng micro...")
                     return@runOnUiThread
                 }
-                if (!SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) { post("onError", "Máy chưa có dịch vụ nhận diện giọng nói"); return@runOnUiThread }
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Bạn muốn hỏi gì?")
-                }
-                try { startActivityForResult(intent, 101) } catch (_: Exception) { post("onError", "Không mở được nhận diện giọng nói") }
+                startVietnameseRecognition()
             }
         }
     }
@@ -1129,7 +1147,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 101 && resultCode == RESULT_OK) {
             val result = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            post("onRecognized", result)
+            if (result.isNotBlank()) post("onRecognized", result)
+            else post("onAudioStatus", "Chưa nhận được lời nói. Hãy thử nói gần micro hơn.")
+        } else if (requestCode == 101 && resultCode == RESULT_CANCELED) {
+            post("onAudioStatus", "Đã đóng micro.")
         } else if ((requestCode == 103 || requestCode == 104) && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             processSelectedMedia(uri, requestCode == 104)
@@ -1272,10 +1293,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startVietnameseRecognition() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            post("onAudioStatus", "Điện thoại chưa có dịch vụ nhận dạng giọng nói. Hãy cài/cập nhật Google app hoặc dịch vụ Speech Services by Google.")
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Hãy nói tiếng Việt")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        try {
+            post("onAudioStatus", "Đang mở micro, hãy nói câu hỏi...")
+            startActivityForResult(intent, 101)
+        } catch (e: Exception) {
+            post("onAudioStatus", "Không mở được nhận dạng giọng nói: " + (e.message ?: "hãy kiểm tra Google app"))
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 100 && pendingListenAfterPermission) {
+            pendingListenAfterPermission = false
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startVietnameseRecognition()
+            } else {
+                post("onAudioStatus", "Bạn chưa cấp quyền micro. Vào Cài đặt ứng dụng > Quyền > Micro để cho phép.")
+            }
+        }
+    }
+
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
             ttsReady = false
-            post("onError", "Không khởi tạo được giọng đọc trên thiết bị")
+            ttsStatus = "Không khởi tạo được bộ đọc văn bản trên điện thoại."
+            post("onAudioStatus", ttsStatus)
             return
         }
         try {
@@ -1283,25 +1339,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val languageStatus = tts.isLanguageAvailable(vietnamese)
             if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
                 ttsReady = false
-                post("onError", "Thiết bị chưa có dữ liệu giọng đọc tiếng Việt. Hãy cài tiếng Việt trong cài đặt Chuyển văn bản thành giọng nói.")
+                ttsStatus = "Chưa có dữ liệu giọng đọc tiếng Việt. Mở Cài đặt giọng đọc để cài dữ liệu tiếng Việt."
+                post("onAudioStatus", ttsStatus)
                 return
             }
             tts.language = vietnamese
-            val vietnameseVoices = tts.voices.orEmpty()
-                .filter { it.locale.language == "vi" }
-            // Prefer a voice explicitly labelled female, then any locally
-            // available Vietnamese voice. Android voice names are not
-            // standardized, so gender cannot be guaranteed on every device.
+            val vietnameseVoices = tts.voices.orEmpty().filter { it.locale.language == "vi" }
             val selectedVoice = vietnameseVoices.firstOrNull {
-                (it.name.contains("female", true) || it.name.contains("woman", true)) &&
-                    !it.isNetworkConnectionRequired
+                !it.isNetworkConnectionRequired &&
+                    (it.name.contains("female", true) || it.name.contains("woman", true))
             } ?: vietnameseVoices.firstOrNull { !it.isNetworkConnectionRequired }
                 ?: vietnameseVoices.firstOrNull()
             if (selectedVoice != null) tts.voice = selectedVoice
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    post("onAudioStatus", "Đang đọc câu trả lời...")
+                }
+                override fun onDone(utteranceId: String?) {
+                    post("onAudioStatus", "Đã đọc xong.")
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    post("onAudioStatus", "Bộ đọc gặp lỗi khi phát âm thanh.")
+                }
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    post("onAudioStatus", "Lỗi TTS (mã $errorCode). Kiểm tra dữ liệu tiếng Việt và âm lượng media.")
+                }
+            })
             ttsReady = true
-        } catch (_: Exception) {
+            ttsStatus = "Giọng đọc tiếng Việt đã sẵn sàng."
+            post("onAudioStatus", ttsStatus)
+        } catch (e: Exception) {
             ttsReady = false
-            post("onError", "Không thiết lập được giọng đọc tiếng Việt")
+            ttsStatus = "Không thiết lập được giọng đọc tiếng Việt: " + (e.message ?: "lỗi")
+            post("onAudioStatus", ttsStatus)
         }
     }
 
