@@ -154,8 +154,16 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     auto sp=llama_sampler_chain_default_params();
     auto *sampler=llama_sampler_chain_init(sp);
     if(!sampler) return to_java(e,"Không khởi tạo được bộ lấy mẫu.");
-    llama_sampler_chain_add(sampler,llama_sampler_init_temp(temperature>0?temperature:0.7f));
-    llama_sampler_chain_add(sampler,llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    auto *temp_sampler=llama_sampler_init_temp(temperature>0?temperature:0.7f);
+    auto *dist_sampler=llama_sampler_init_dist(LLAMA_DEFAULT_SEED);
+    if(!temp_sampler || !dist_sampler) {
+        if(temp_sampler) llama_sampler_free(temp_sampler);
+        if(dist_sampler) llama_sampler_free(dist_sampler);
+        llama_sampler_free(sampler);
+        return to_java(e,"Không đủ bộ nhớ để khởi tạo bộ lấy mẫu.");
+    }
+    llama_sampler_chain_add(sampler,temp_sampler);
+    llama_sampler_chain_add(sampler,dist_sampler);
     std::string out; char piece[1024];
     for(int i=0;i<generation_limit;i++){
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
