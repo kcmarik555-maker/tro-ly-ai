@@ -29,7 +29,8 @@ The first native build fetches the pinned llama.cpp revision from the upstream r
 - The selected GGUF is copied into app-private storage and can consume several GB.
 - The model is not fine-tuned by chat history; the app stores a small local conversation history for context.
 
-
 CI validation: this branch is built by the Android APK workflow on pull requests.
 
-Build pipeline update: Android SDK setup now installs published SDK packages directly and no longer requests the removed legacy `tools` package.
+Build pipeline update: Android SDK setup installs published SDK packages directly and avoids the removed legacy `tools` package.
+
+License acceptance in CI is now handled with a non-interactive stdin pipeline before SDK package installation.
