@@ -46,7 +46,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (NativeAi.isAvailable) {
                     val info = NativeAi.runtimeInfo()
                     nativeBackendInitialized = true
-                    post("onNativeRuntimeStatus", "llama.cpp đã nạp: " + info.take(180))
+                    post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
+                    val savedModel = prefs.getString("model_path", null)
+                    if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
+                        val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
+                        post("onModelLoaded", loadStatus)
+                    }
                 } else {
                     post("onNativeRuntimeStatus", "Chưa nạp được thư viện AI trên thiết bị này")
                 }
@@ -89,12 +94,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
                         if (prefs.getString("model_path", null) == null) throw Exception("Hãy chọn tệp mô hình GGUF trong Cài đặt trước")
                         val history = JSONArray(historyJson)
-                        val prompt = StringBuilder("<|im_start|>system\\nBạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực.<|im_end|>\\n")
+                        val prompt = StringBuilder("<|im_start|>system\nBạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực.<|im_end|>\n")
                         val start = (history.length() - 20).coerceAtLeast(0)
                         for (i in start until history.length()) {
                             val item = history.getJSONObject(i)
                             val role = if (item.optString("who") == "user") "user" else "assistant"
-                            prompt.append("<|im_start|>").append(role).append("\\n").append(item.optString("text").take(4000)).append("<|im_end|>\\n")
+                            prompt.append("<|im_start|>").append(role).append("\n").append(item.optString("text").take(4000)).append("<|im_end|>\\n")
                         }
                         prompt.append("<|im_start|>assistant\\n")
                         post("onAnswer", NativeAi.generate(prompt.toString(), 512, 0.7f))
