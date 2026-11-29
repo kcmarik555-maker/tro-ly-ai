@@ -322,9 +322,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (backupFile.exists()) backupFile.delete()
                         post("onModelLoaded", status)
                     } catch (loadError: Exception) {
-                        if (modelFile.exists()) modelFile.delete()
-                        if (backupFile.exists()) backupFile.renameTo(modelFile)
-                        throw loadError
+                        // Restore the previous file and reload it: loadModelNative
+                        // releases the previous context before attempting the new GGUF.
+                        if (modelFile.exists() && !modelFile.delete()) {
+                            throw Exception("Nạp mô hình mới thất bại; không thể dọn tệp lỗi để khôi phục")
+                        }
+                        if (backupFile.exists() && !backupFile.renameTo(modelFile)) {
+                            throw Exception("Nạp mô hình mới thất bại; không thể khôi phục tệp mô hình cũ")
+                        }
+                        if (modelFile.isFile) {
+                            val restoreStatus = NativeAi.loadModel(modelFile.absolutePath)
+                            nativeBackendInitialized = true
+                            if (!restoreStatus.contains("thành công", true)) {
+                                throw Exception("Mô hình mới lỗi (" + (loadError.message ?: "không rõ") +
+                                    "); đồng thời không nạp lại được mô hình cũ: " + restoreStatus)
+                            }
+                            post("onModelLoaded", "Mô hình mới không nạp được; đã khôi phục mô hình trước đó.")
+                        } else {
+                            // llama_backend_init remains active even when model loading fails.
+                            nativeBackendInitialized = true
+                            throw loadError
+                        }
+                    } finally {
+                        if (tempFile.exists()) tempFile.delete()
                     }
                 } catch (e: Exception) {
                     post("onModelLoaded", "Không nạp được mô hình: " + (e.message ?: "lỗi không rõ"))
