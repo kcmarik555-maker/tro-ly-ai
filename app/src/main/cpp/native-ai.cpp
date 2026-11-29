@@ -262,6 +262,36 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     llama_sampler_free(sampler);
     return to_java(e,out);
 }
+extern "C" JNIEXPORT jstring JNICALL
+Java_vn_trolyai_app_NativeAi_modelInfoNative(JNIEnv *e,jobject){
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if(!g_model) return to_java(e,"loaded=false");
+    auto meta = [](const llama_model *model, const char *key) -> std::string {
+        char value[512] = {};
+        const int32_t n = llama_model_meta_val_str(model, key, value, sizeof(value));
+        if(n <= 0) return {};
+        value[sizeof(value)-1] = '\0';
+        return std::string(value);
+    };
+    char desc[512] = {};
+    llama_model_desc(g_model, desc, sizeof(desc));
+    const std::string arch = meta(g_model,"general.architecture");
+    const std::string name = meta(g_model,"general.name");
+    const std::string fileType = meta(g_model,"general.file_type");
+    std::string out = "loaded=true\n";
+    out += "description=" + std::string(desc) + "\n";
+    out += "architecture=" + arch + "\n";
+    out += "name=" + name + "\n";
+    out += "file_type=" + fileType + "\n";
+    out += "parameters=" + std::to_string(llama_model_n_params(g_model)) + "\n";
+    out += "model_bytes=" + std::to_string(llama_model_size(g_model)) + "\n";
+    if(!arch.empty()) {
+        const std::string contextKey = arch + ".context_length";
+        out += "trained_context=" + meta(g_model,contextKey.c_str()) + "\n";
+    }
+    return to_java(e,out);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_vn_trolyai_app_NativeAi_releaseBackendNative(JNIEnv *,jobject){
     std::lock_guard<std::mutex> lock(g_mutex);
