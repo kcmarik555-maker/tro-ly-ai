@@ -2,6 +2,7 @@ package vn.trolyai.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -32,6 +33,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     @Volatile private var nativeBackendInitialized = false
 
+    // Advisory only: Android may reclaim memory and llama.cpp uses mmap, so
+    // available RAM is an estimate, not a reliable pass/fail criterion.
+    private fun modelMemoryWarning(modelFile: File): String? {
+        val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val estimatedNeed = (modelFile.length().toDouble() * 1.5).toLong()
+        val minimumHeadroom = 1536L * 1024L * 1024L
+        return if (memory.lowMemory || memory.availMem < maxOf(estimatedNeed, minimumHeadroom)) {
+            "Cảnh báo: RAM khả dụng hiện thấp; nạp mô hình lớn có thể chậm hoặc bị Android đóng ứng dụng. Bạn vẫn có thể thử tiếp."
+        } else null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
@@ -51,6 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
                     val savedModel = prefs.getString("model_path", null)
                     if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
+                        modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
                         val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
                         post("onModelLoaded", loadStatus)
                     }
@@ -295,6 +310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     try {
                         if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
+                        modelMemoryWarning(modelFile)?.let { post("onModelLoaded", it) }
                         if (nativeBackendInitialized) {
                             NativeAi.releaseBackend()
                             nativeBackendInitialized = false
