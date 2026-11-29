@@ -45,9 +45,30 @@ object MediaProcessor {
             return JSONObject()
                 .put("mime", "image/jpeg")
                 .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                .put("preview", previewBase64(bitmap))
+                .put("kind", "image")
                 .put("label", label)
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /** Small JPEG thumbnail used only by the UI preview; never sent as model input. */
+    private fun previewBase64(source: Bitmap): String {
+        val edge = 240
+        val scale = minOf(1f, edge.toFloat() / maxOf(source.width, source.height))
+        val width = (source.width * scale).toInt().coerceAtLeast(1)
+        val height = (source.height * scale).toInt().coerceAtLeast(1)
+        val thumb = if (width != source.width || height != source.height)
+            Bitmap.createScaledBitmap(source, width, height, true) else source
+        try {
+            val out = ByteArrayOutputStream()
+            if (!thumb.compress(Bitmap.CompressFormat.JPEG, 48, out)) {
+                throw IllegalArgumentException("Không tạo được ảnh xem trước")
+            }
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        } finally {
+            if (thumb !== source) thumb.recycle()
         }
     }
 
@@ -107,6 +128,8 @@ object MediaProcessor {
                         JSONObject()
                             .put("mime", "image/jpeg")
                             .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                            .put("preview", previewBase64(frame))
+                            .put("kind", "video_frame")
                             .put("label", "Khung hình tại ${timeMs / 1000}s")
                     )
                 } finally {
