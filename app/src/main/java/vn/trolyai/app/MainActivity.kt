@@ -633,7 +633,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
-        @JavascriptInterface fun clearPendingMedia() { synchronized(mediaLock) { pendingMediaJson = null } }
+        @JavascriptInterface fun clearPendingMedia() {
+            synchronized(mediaLock) { pendingMediaJson = null }
+            post("onMediaCleared", "")
+        }
+        @JavascriptInterface fun removePendingMedia(index: Int) {
+            val metadata = synchronized(mediaLock) {
+                val current = pendingMediaJson ?: JSONArray()
+                if (index < 0 || index >= current.length()) return@synchronized null
+                val updated = JSONArray()
+                for (i in 0 until current.length()) if (i != index) updated.put(current.getJSONObject(i))
+                pendingMediaJson = if (updated.length() == 0) null else updated
+                mediaPreviewMetadataLocked()
+            }
+            if (metadata != null) post("onMediaSelected", metadata.toString())
+            else post("onMediaError", "Không thể bỏ tệp đã chọn")
+        }
 
         @JavascriptInterface fun chat(message: String, historyJson: String) {
             // Reset cancellation before queueing work. Doing this inside the worker can
@@ -1055,12 +1070,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Returns only compact thumbnails and labels to WebView; full-resolution data stays native-side. */
+    private fun mediaPreviewMetadataLocked(): JSONObject {
+        val current = pendingMediaJson ?: JSONArray()
+        val labels = JSONArray()
+        val previews = JSONArray()
+        for (i in 0 until current.length()) {
+            val item = current.getJSONObject(i)
+            labels.put(item.optString("label", "Ảnh đính kèm"))
+            previews.put(JSONObject()
+                .put("label", item.optString("label", "Ảnh đính kèm"))
+                .put("kind", item.optString("kind", "image"))
+                .put("preview", item.optString("preview", "")))
+        }
+        return JSONObject().put("count", current.length()).put("labels", labels).put("previews", previews)
+    }
+
     private fun processSelectedMedia(uri: android.net.Uri, isVideo: Boolean) {
         mediaExecutor.execute {
             try {
                 val incoming = MediaProcessor.process(this@MainActivity, uri, isVideo)
-                val metadata = JSONObject()
-                synchronized(mediaLock) {
+                val metadata = synchronized(mediaLock) {
                     val combined = JSONArray()
                     pendingMediaJson?.let { existing ->
                         for (i in 0 until existing.length()) combined.put(existing.getJSONObject(i))
@@ -1080,7 +1110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         throw IllegalArgumentException("Tổng dữ liệu ảnh vượt 8 MB mỗi lượt. Hãy chọn ảnh nhỏ hơn.")
                     }
                     pendingMediaJson = combined
-                    metadata.put("count", combined.length()).put("labels", labels)
+                    mediaPreviewMetadataLocked()
                 }
                 // Send only tiny metadata through evaluateJavascript. Large base64 payloads
                 // stay in native memory to avoid WebView/Binder message-size failures.
