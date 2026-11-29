@@ -52,8 +52,8 @@ object MediaProcessor {
     }
 
     /** Downscale and retry JPEG compression so video frames obey the native 2 MiB cap. */
-    private fun encodeBoundedJpeg(source: Bitmap): ByteArray {
-        val edges = intArrayOf(MAX_EDGE, 960, 720)
+    private fun encodeBoundedJpeg(source: Bitmap, preferredEdge: Int = MAX_EDGE): ByteArray {
+        val edges = intArrayOf(preferredEdge, 720, 512)
         val qualities = intArrayOf(JPEG_QUALITY, 68, 58, 48)
         for (edge in edges) {
             val scale = minOf(1f, edge.toFloat() / maxOf(source.width, source.height))
@@ -92,7 +92,7 @@ object MediaProcessor {
             // Sample inside the clip rather than exactly at 0/end, which are
             // often black transition frames. OPTION_CLOSEST avoids repeatedly
             // returning the same preceding keyframe for short-GOP videos.
-            val count = if (durationMs < 8000L) 3 else 4
+            val count = 3
             val frames = JSONArray()
             for (i in 0 until count) {
                 val fraction = 0.05 + (0.90 * i / (count - 1))
@@ -102,7 +102,7 @@ object MediaProcessor {
                     MediaMetadataRetriever.OPTION_CLOSEST
                 ) ?: continue
                 try {
-                    val bytes = encodeBoundedJpeg(frame)
+                    val bytes = encodeBoundedJpeg(frame, preferredEdge = 960)
                     frames.put(
                         JSONObject()
                             .put("mime", "image/jpeg")
