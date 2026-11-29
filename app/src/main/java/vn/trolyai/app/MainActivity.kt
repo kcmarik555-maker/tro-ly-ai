@@ -511,9 +511,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
 
         @JavascriptInterface fun chat(message: String, historyJson: String, mediaJson: String) {
+            // Reset cancellation before queueing work. Doing this inside the worker can
+            // erase a Stop tap that arrives immediately after the user presses Send.
+            activeChatCancelled = false
+            NativeAi.prepareGeneration()
             executor.execute {
-                activeChatCancelled = false
-                NativeAi.prepareGeneration()
                 var conn: HttpURLConnection? = null
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
