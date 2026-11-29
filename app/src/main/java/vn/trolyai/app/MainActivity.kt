@@ -295,9 +295,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     try {
                         if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
-                        if (nativeBackendInitialized) NativeAi.releaseBackend()
+                        if (nativeBackendInitialized) {
+                            NativeAi.releaseBackend()
+                            nativeBackendInitialized = false
+                        }
                         val status = NativeAi.loadModel(modelFile.absolutePath)
                         if (!status.contains("thành công", true)) throw Exception(status)
+                        nativeBackendInitialized = true
                         prefs.edit().putString("model_path", modelFile.absolutePath).apply()
                         if (backupFile.exists()) backupFile.delete()
                         post("onModelLoaded", status)
