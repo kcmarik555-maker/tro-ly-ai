@@ -349,10 +349,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.toString()
 
         @JavascriptInterface fun testModelInference() {
+            // Reset cancellation before queueing the self-test. Otherwise an
+            // immediate Stop tap can be overwritten when this queued task starts.
+            activeChatCancelled = false
+            NativeAi.prepareGeneration()
             executor.execute {
                 val started = System.currentTimeMillis()
-                activeChatCancelled = false
-                NativeAi.prepareGeneration()
                 try {
                     if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện llama.cpp trong APK.")
                     val path = prefs.getString("model_path", null)
