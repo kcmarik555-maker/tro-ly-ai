@@ -28,3 +28,6 @@ The first native build fetches the pinned llama.cpp revision from the upstream r
 - This is an early test build; performance and model compatibility must be verified on a physical device.
 - The selected GGUF is copied into app-private storage and can consume several GB.
 - The model is not fine-tuned by chat history; the app stores a small local conversation history for context.
+
+
+CI validation: this branch is built by the Android APK workflow on pull requests.
