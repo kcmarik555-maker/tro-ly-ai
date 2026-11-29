@@ -405,6 +405,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: java.util.concurrent.RejectedExecutionException) { }
         }
         executor.shutdown()
+        if (::web.isInitialized) {
+            try {
+                web.stopLoading()
+                web.removeJavascriptInterface("Android")
+                web.settings.javaScriptEnabled = false
+                web.loadUrl("about:blank")
+                web.clearHistory()
+                web.removeAllViews()
+                web.destroy()
+            } catch (_: Exception) {
+                // WebView teardown is best-effort during Activity destruction.
+            }
+        }
         super.onDestroy()
     }
 }
