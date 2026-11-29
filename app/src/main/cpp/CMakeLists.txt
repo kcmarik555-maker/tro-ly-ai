@@ -30,8 +30,8 @@ set(GGML_CPU_KLEIDIAI ON CACHE BOOL "Enable Arm KleidiAI CPU kernels" FORCE)
 # Vulkan-Headers and SPIRV-Headers; the Vulkan loader itself comes from the NDK.
 # Stable baseline: keep Vulkan disabled until on-device Mali runtime tests pass.
 # A packaged Vulkan library is not proof that the vendor driver can execute inference.
-set(GGML_VULKAN OFF CACHE BOOL "Disable experimental Android Vulkan backend" FORCE)
-set(GGML_BACKEND_DL OFF CACHE BOOL "Static CPU backend for deterministic startup" FORCE)
+set(GGML_VULKAN ON CACHE BOOL "Enable Android Vulkan backend for Mali-G77" FORCE)
+set(GGML_BACKEND_DL ON CACHE BOOL "Load ggml Vulkan backend dynamically" FORCE)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
 if(DEFINED ENV{VULKAN_HEADERS_ROOT})
     set(Vulkan_INCLUDE_DIR "$ENV{VULKAN_HEADERS_ROOT}/include" CACHE PATH "Vulkan headers" FORCE)
@@ -60,6 +60,8 @@ if(NOT llama_cpp_POPULATED)
     FetchContent_Populate(llama_cpp)
 endif()
 
+# Apply known Mali-G77 compatibility workarounds before configuring ggml-vulkan.
+include(${CMAKE_CURRENT_LIST_DIR}/patch-mali-vulkan.cmake)
 # Add the fetched project explicitly; FetchContent_MakeAvailable does not add an
 # already-populated dependency on every supported CMake version.
 add_subdirectory(${llama_cpp_SOURCE_DIR} ${llama_cpp_BINARY_DIR})
