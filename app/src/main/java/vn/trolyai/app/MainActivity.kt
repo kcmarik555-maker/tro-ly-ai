@@ -51,6 +51,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // Recover an interrupted GGUF replacement before attempting to load the saved model.
+    private fun recoverModelFiles(): String? {
+        val modelDir = File(filesDir, "models")
+        val modelFile = File(modelDir, "selected-model.gguf")
+        val tempFile = File(modelDir, "selected-model.tmp")
+        val backupFile = File(modelDir, "selected-model.backup")
+        try {
+            if (!modelFile.exists() && backupFile.isFile) {
+                if (!backupFile.renameTo(modelFile)) {
+                    return "Không thể tự khôi phục mô hình từ bản sao lưu; hãy chọn lại tệp GGUF."
+                }
+                tempFile.delete()
+                return "Đã khôi phục mô hình GGUF sau lần thay tệp bị gián đoạn."
+            }
+            if (modelFile.isFile && backupFile.exists()) backupFile.delete()
+            if (tempFile.exists()) tempFile.delete()
+        } catch (e: Exception) {
+            return "Không thể kiểm tra tệp mô hình cũ: " + (e.message ?: "lỗi không rõ")
+        }
+        return null
+    }
+
     // Advisory only: Android may reclaim memory and llama.cpp uses mmap, so
     // available RAM is an estimate, not a reliable pass/fail criterion.
     private fun modelMemoryWarning(modelFile: File): String? {
@@ -81,6 +103,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val info = NativeAi.runtimeInfo()
                     nativeBackendInitialized = true
                     post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
+                    recoverModelFiles()?.let { post("onNativeRuntimeStatus", it) }
                     val savedModel = prefs.getString("model_path", null)
                     if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
                         modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
