@@ -444,13 +444,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        @JavascriptInterface fun chat(message: String, historyJson: String) {
+        @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
+        @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
+
+        @JavascriptInterface fun chat(message: String, historyJson: String, mediaJson: String) {
             executor.execute {
                 activeChatCancelled = false
                 NativeAi.prepareGeneration()
                 var conn: HttpURLConnection? = null
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
+                    val media = JSONArray(mediaJson)
+                    if (mode == "local" && media.length() > 0) throw Exception("GGUF hiện tại chỉ hỗ trợ văn bản; chuyển Online để phân tích ảnh/video bằng mô hình vision.")
                     if (mode == "local") {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
                         val savedModel = prefs.getString("model_path", null)
