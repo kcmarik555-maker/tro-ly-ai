@@ -63,18 +63,24 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     }
     const int generation_limit = std::max(0, std::min((int)max_tokens, context_limit - n - 1));
     if(generation_limit == 0) return to_java(e,"Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
-    auto sp=llama_sampler_chain_default_params(); auto *sampler=llama_sampler_chain_init(sp);
+    auto sp=llama_sampler_chain_default_params();
+    auto *sampler=llama_sampler_chain_init(sp);
+    if(!sampler) return to_java(e,"Không khởi tạo được bộ lấy mẫu.");
     llama_sampler_chain_add(sampler,llama_sampler_init_temp(temperature>0?temperature:0.7f));
     llama_sampler_chain_add(sampler,llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     std::string out; char piece[1024];
     for(int i=0;i<generation_limit;i++){
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
-        if(llama_vocab_is_eog(v,token))break;
+        if(llama_vocab_is_eog(v,token)) break;
         int count=llama_token_to_piece(v,token,piece,sizeof(piece),0,true);
-        if(count>0)out.append(piece,(size_t)count);
-        if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0)break;
+        if(count>0) out.append(piece,(size_t)count);
+        if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0) {
+            llama_sampler_free(sampler);
+            return to_java(e,"Lỗi giải mã trong lúc tạo câu trả lời. Hãy thử lại hoặc giảm độ dài nội dung.");
+        }
     }
-    llama_sampler_free(sampler); return to_java(e,out);
+    llama_sampler_free(sampler);
+    return to_java(e,out);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_vn_trolyai_app_NativeAi_releaseBackendNative(JNIEnv *,jobject){
