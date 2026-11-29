@@ -298,6 +298,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             executor.execute {
                 val started = System.currentTimeMillis()
                 activeChatCancelled = false
+                NativeAi.prepareGeneration()
                 try {
                     if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện llama.cpp trong APK.")
                     val path = prefs.getString("model_path", null)
@@ -443,8 +444,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun chat(message: String, historyJson: String) {
-            activeChatCancelled = false
             executor.execute {
+                activeChatCancelled = false
+                NativeAi.prepareGeneration()
                 var conn: HttpURLConnection? = null
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
