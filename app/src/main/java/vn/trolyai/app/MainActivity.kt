@@ -305,7 +305,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val mode = prefs.getString("mode", "online") ?: "online"
                     val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
-                    val key = prefs.getString("key", "") ?: ""
+                    val key = getApiKey()
                     conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 15000
