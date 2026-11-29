@@ -22,6 +22,12 @@ static std::atomic<bool> g_cancel_requested{false};
 static bool model_load_progress(float, void *) {
     return !g_cancel_requested.load(std::memory_order_relaxed);
 }
+// llama.cpp can abort CPU graph execution from inside llama_decode. Checking
+// only between decode calls is insufficient: a large prompt prefill may spend
+// a long time inside one call and make Stop appear unresponsive.
+static bool inference_abort(void *) {
+    return g_cancel_requested.load(std::memory_order_relaxed);
+}
 // JNI's GetStringUTFChars uses Modified UTF-8, which differs from UTF-8
 // for supplementary characters (for example emoji). llama.cpp expects UTF-8.
 static std::string from_java(JNIEnv *e, jstring value) {
@@ -148,6 +154,7 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
     }
     auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=512;
     cp.n_threads=threads; cp.n_threads_batch=threads;
+    cp.abort_callback=inference_abort; cp.abort_callback_data=nullptr;
     g_ctx=llama_init_from_model(g_model,cp);
     if(!g_ctx){llama_model_free(g_model);g_model=nullptr;return to_java(e,"Lỗi: Không tạo được ngữ cảnh AI.");}
     return to_java(e,"Đã nạp mô hình GGUF thành công.");
@@ -201,8 +208,11 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         if(g_cancel_requested.load(std::memory_order_relaxed)) return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
         const int chunk = std::min(decode_chunk, n - offset);
         auto batch = llama_batch_get_one(toks.data() + offset, chunk);
-        if(llama_decode(g_ctx, batch) != 0)
+        if(llama_decode(g_ctx, batch) != 0) {
+            if(g_cancel_requested.load(std::memory_order_relaxed))
+                return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
             return to_java(e,"Lỗi: Lỗi xử lý prompt. Hãy rút gọn nội dung hoặc kiểm tra bộ nhớ.");
+        }
     }
     const int generation_limit = std::max(0, std::min(safe_max_tokens, context_limit - n - 1));
     if(generation_limit == 0) return to_java(e,"Lỗi: Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
@@ -272,6 +282,8 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         }
         if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0) {
             llama_sampler_free(sampler);
+            if(g_cancel_requested.load(std::memory_order_relaxed))
+                return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
             return to_java(e,"Lỗi: Lỗi giải mã trong lúc tạo câu trả lời. Hãy thử lại hoặc giảm độ dài nội dung.");
         }
     }
