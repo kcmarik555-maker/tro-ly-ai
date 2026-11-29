@@ -684,12 +684,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             throw Exception("Không lưu được mô hình đang chọn")
                         }
                         if (backupFile.exists()) backupFile.delete()
+                        post("onModelListChanged", modelFile.absolutePath)
                         if (selectedMode == "local") {
-                            post("onModelLoaded", "Đã lưu và nạp mô hình GGUF thành công.")
+                            post("onModelLoaded", "Đã thêm và nạp mô hình GGUF thành công.")
                         } else {
-                            post("onNativeRuntimeStatus", "Đã lưu mô hình GGUF. Chưa nạp vào RAM vì ứng dụng đang ở chế độ Online; mô hình sẽ được nạp khi bạn chuyển sang Offline.")
+                            post("onNativeRuntimeStatus", "Đã thêm mô hình GGUF. Chưa nạp vào RAM vì ứng dụng đang ở chế độ Online; mô hình sẽ được nạp khi bạn chuyển sang Offline.")
                         }
                     } catch (loadError: Exception) {
+                        // Ensure no native mmap/context still references a file being rolled back.
+                        if (nativeBackendInitialized) {
+                            NativeAi.releaseBackend()
+                            nativeBackendInitialized = false
+                        }
                         // Restore the previous file; only reload it when Offline mode needs it now.
                         if (modelFile.exists() && !modelFile.delete()) {
                             throw Exception("Không thể dọn tệp GGUF mới để khôi phục bản trước")
