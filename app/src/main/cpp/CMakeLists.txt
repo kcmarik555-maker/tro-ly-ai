@@ -19,12 +19,11 @@ set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 # llama.cpp/ggml targets even in the debug Android variant.
 set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "Optimized native debug C flags" FORCE)
 set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "Optimized native debug C++ flags" FORCE)
-# Dimensity 1200 (Cortex-A78/A55) supports ARMv8.2 dot-product instructions.
-# This APK targets the user's arm64 K40 Gaming device.
-set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod" CACHE STRING "Target ARM CPU architecture" FORCE)
-# Arm KleidiAI kernels are supported by this pinned llama.cpp revision on Android arm64.
-# They are runtime-selected where compatible and provide a safer portable optimization
-# path than forcing global -march flags across heterogeneous big.LITTLE cores.
+# Keep generic code at the portable arm64 baseline. Cortex-A55 may implement
+# DotProd optionally, so forcing +dotprod globally is unsafe on heterogeneous
+# big.LITTLE devices. KleidiAI selects compatible optimized kernels at runtime.
+set(GGML_CPU_ARM_ARCH "armv8-a" CACHE STRING "Portable Android arm64 baseline" FORCE)
+# Arm KleidiAI kernels are runtime-selected from detected CPU features.
 set(GGML_CPU_KLEIDIAI ON CACHE BOOL "Enable Arm KleidiAI CPU kernels" FORCE)
 
 # Experimental Mali-G77 Vulkan path. The Android workflow installs host glslc,
