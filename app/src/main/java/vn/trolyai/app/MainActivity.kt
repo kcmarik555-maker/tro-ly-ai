@@ -304,11 +304,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String): Boolean {
             // Save the credential first. Do not report settings as saved if encryption fails.
             if (!saveApiKey(key)) return false
-            return prefs.edit()
+            val saved = prefs.edit()
                 .putString("mode", mode)
                 .putString("endpoint", endpoint)
                 .putString("model", model)
                 .commit()
+            if (!saved) return false
+            // Serialize model release behind any active inference. This frees
+            // GGUF weights and llama.cpp backend memory after switching online.
+            if (mode != "local") {
+                try {
+                    executor.execute { NativeAi.releaseBackend() }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    return false
+                }
+            }
+            return true
         }
 
         @JavascriptInterface fun pickModel() {
