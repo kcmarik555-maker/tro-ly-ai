@@ -310,7 +310,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     try {
                         if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
-                        modelMemoryWarning(modelFile)?.let { post("onModelLoaded", it) }
+                        modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
                         if (nativeBackendInitialized) {
                             NativeAi.releaseBackend()
                             nativeBackendInitialized = false
