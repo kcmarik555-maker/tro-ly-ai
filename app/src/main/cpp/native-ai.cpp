@@ -20,12 +20,20 @@ static std::string from_java(JNIEnv *e, jstring value) {
     out.reserve((size_t)length * 3);
     for (jsize i = 0; i < length; ++i) {
         uint32_t cp = chars[i];
-        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < length) {
-            uint32_t low = chars[i + 1];
-            if (low >= 0xDC00 && low <= 0xDFFF) {
-                cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
-                ++i;
+        if (cp >= 0xD800 && cp <= 0xDBFF) {
+            if (i + 1 < length) {
+                uint32_t low = chars[i + 1];
+                if (low >= 0xDC00 && low <= 0xDFFF) {
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                    ++i;
+                } else {
+                    cp = 0xFFFD;
+                }
+            } else {
+                cp = 0xFFFD;
             }
+        } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+            cp = 0xFFFD;
         }
         if (cp <= 0x7F) out.push_back((char)cp);
         else if (cp <= 0x7FF) {
@@ -51,28 +59,48 @@ static jstring to_java(JNIEnv *e, const std::string &value) {
     out.reserve(value.size());
     size_t i = 0;
     while (i < value.size()) {
-        const uint8_t first = (uint8_t)value[i++];
+        const size_t start = i;
+        const uint8_t first = (uint8_t)value[i];
         uint32_t cp = 0xFFFD;
-        size_t extra = 0;
-        if (first <= 0x7F) cp = first;
-        else if ((first & 0xE0) == 0xC0) { cp = first & 0x1F; extra = 1; }
-        else if ((first & 0xF0) == 0xE0) { cp = first & 0x0F; extra = 2; }
-        else if ((first & 0xF8) == 0xF0) { cp = first & 0x07; extra = 3; }
-        bool valid = i + extra <= value.size();
-        for (size_t j = 0; valid && j < extra; ++j) {
-            const uint8_t next = (uint8_t)value[i++];
-            if ((next & 0xC0) != 0x80) valid = false;
-            else cp = (cp << 6) | (next & 0x3F);
+        uint32_t minimum = 0;
+        size_t count = 0;
+        if (first <= 0x7F) {
+            cp = first;
+            count = 1;
+        } else if ((first & 0xE0) == 0xC0) {
+            cp = first & 0x1F; minimum = 0x80; count = 2;
+        } else if ((first & 0xF0) == 0xE0) {
+            cp = first & 0x0F; minimum = 0x800; count = 3;
+        } else if ((first & 0xF8) == 0xF0) {
+            cp = first & 0x07; minimum = 0x10000; count = 4;
         }
-        if (!valid || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
-        if (cp <= 0xFFFF) out.push_back((jchar)cp);
-        else {
+        bool valid = count != 0 && start + count <= value.size();
+        if (valid) {
+            for (size_t j = 1; j < count; ++j) {
+                const uint8_t next = (uint8_t)value[start + j];
+                if ((next & 0xC0) != 0x80) {
+                    valid = false;
+                    break;
+                }
+                cp = (cp << 6) | (next & 0x3F);
+            }
+        }
+        if (!valid || (count > 1 && cp < minimum) ||
+            cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            cp = 0xFFFD;
+            i = start + 1; // Skip only the invalid leading byte.
+        } else {
+            i = start + count;
+        }
+        if (cp <= 0xFFFF) {
+            out.push_back((jchar)cp);
+        } else {
             cp -= 0x10000;
             out.push_back((jchar)(0xD800 + (cp >> 10)));
             out.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
         }
     }
-    return e->NewString(out.data(), (jsize)out.size());
+    return e->NewString(out.empty() ? nullptr : out.data(), (jsize)out.size());
 }
 
 extern "C" JNIEXPORT jstring JNICALL
