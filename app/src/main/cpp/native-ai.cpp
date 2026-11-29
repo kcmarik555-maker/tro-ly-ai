@@ -52,8 +52,15 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
     }
     llama_memory_clear(llama_get_memory(g_ctx),true);
-    if(llama_decode(g_ctx,llama_batch_get_one(toks.data(),n))!=0)
-        return to_java(e,"Lỗi xử lý prompt. Có thể nội dung vượt giới hạn batch hoặc bộ nhớ.");
+    // The context can hold thousands of tokens, but the configured decode
+    // batch is 512. Prefill in bounded chunks to avoid oversized batches.
+    constexpr int decode_chunk = 512;
+    for(int offset = 0; offset < n; offset += decode_chunk) {
+        const int chunk = std::min(decode_chunk, n - offset);
+        auto batch = llama_batch_get_one(toks.data() + offset, chunk, offset, 0);
+        if(llama_decode(g_ctx, batch) != 0)
+            return to_java(e,"Lỗi xử lý prompt. Hãy rút gọn nội dung hoặc kiểm tra bộ nhớ.");
+    }
     const int generation_limit = std::max(0, std::min((int)max_tokens, context_limit - n - 1));
     if(generation_limit == 0) return to_java(e,"Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
     auto sp=llama_sampler_chain_default_params(); auto *sampler=llama_sampler_chain_init(sp);
