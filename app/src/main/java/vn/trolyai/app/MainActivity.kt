@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.StatFs
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -264,7 +265,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val modelDir = File(filesDir, "models").apply { mkdirs() }
                     val modelFile = File(modelDir, "selected-model.gguf")
                     val tempFile = File(modelDir, "selected-model.tmp")
+                    val backupFile = File(modelDir, "selected-model.backup")
                     if (tempFile.exists()) tempFile.delete()
+                    val expectedSize = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                    if (expectedSize > 0L) {
+                        val available = StatFs(filesDir.absolutePath).availableBytes
+                        if (available < expectedSize + 268435456L) {
+                            throw Exception("Không đủ dung lượng trống để sao chép mô hình an toàn")
+                        }
+                    }
                     contentResolver.openInputStream(uri)?.use { input ->
                         val magic = ByteArray(4)
                         if (input.read(magic) != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
@@ -277,13 +286,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             output.fd.sync()
                         }
                     } ?: throw Exception("Không thể sao chép tệp mô hình")
-                    if (nativeBackendInitialized) NativeAi.releaseBackend()
-                    if (modelFile.exists() && !modelFile.delete()) throw Exception("Không thể thay thế mô hình cũ")
-                    if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
-                    val status = NativeAi.loadModel(modelFile.absolutePath)
-                    if (!status.contains("thành công", true)) throw Exception(status)
-                    prefs.edit().putString("model_path", modelFile.absolutePath).apply()
-                    post("onModelLoaded", status)
+                    if (expectedSize > 0L && tempFile.length() != expectedSize) {
+                        throw Exception("Tệp mô hình sao chép chưa đầy đủ")
+                    }
+                    if (backupFile.exists() && !backupFile.delete()) throw Exception("Không thể dọn bản sao lưu cũ")
+                    if (modelFile.exists() && !modelFile.renameTo(backupFile)) {
+                        throw Exception("Không thể sao lưu mô hình hiện tại")
+                    }
+                    try {
+                        if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
+                        if (nativeBackendInitialized) NativeAi.releaseBackend()
+                        val status = NativeAi.loadModel(modelFile.absolutePath)
+                        if (!status.contains("thành công", true)) throw Exception(status)
+                        prefs.edit().putString("model_path", modelFile.absolutePath).apply()
+                        if (backupFile.exists()) backupFile.delete()
+                        post("onModelLoaded", status)
+                    } catch (loadError: Exception) {
+                        if (modelFile.exists()) modelFile.delete()
+                        if (backupFile.exists()) backupFile.renameTo(modelFile)
+                        throw loadError
+                    }
                 } catch (e: Exception) {
                     post("onModelLoaded", "Không nạp được mô hình: " + (e.message ?: "lỗi không rõ"))
                 }
