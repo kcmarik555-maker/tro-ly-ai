@@ -15,6 +15,8 @@ import android.webkit.WebViewClient
 import androidx.core.app.ActivityCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -69,11 +71,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).putString("key", key).apply()
         }
 
+        @JavascriptInterface fun pickModel() {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(intent, 102)
+            }
+        }
+
         @JavascriptInterface fun chat(message: String, historyJson: String) {
             executor.execute {
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
-                    val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
+                    if (mode == "local") {
+                        if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
+                        if (prefs.getString("model_path", null) == null) throw Exception("Hãy chọn tệp mô hình GGUF trong Cài đặt trước")
+                        val history = JSONArray(historyJson)
+                        val prompt = StringBuilder("<|im_start|>system\\nBạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực.<|im_end|>\\n")
+                        val start = (history.length() - 20).coerceAtLeast(0)
+                        for (i in start until history.length()) {
+                            val item = history.getJSONObject(i)
+                            val role = if (item.optString("who") == "user") "user" else "assistant"
+                            prompt.append("<|im_start|>").append(role).append("\\n").append(item.optString("text").take(4000)).append("<|im_end|>\\n")
+                        }
+                        prompt.append("<|im_start|>assistant\\n")
+                        post("onAnswer", NativeAi.generate(prompt.toString(), 512, 0.7f))
+                        return@execute
+                    }
+                    val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = prefs.getString("key", "") ?: ""
                     val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -182,6 +209,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 101 && resultCode == RESULT_OK) {
             val result = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             post("onRecognized", result)
+        } else if (requestCode == 102 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            executor.execute {
+                try {
+                    val modelDir = File(filesDir, "models").apply { mkdirs() }
+                    val modelFile = File(modelDir, "selected-model.gguf")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(modelFile).use { output -> input.copyTo(output) }
+                    } ?: throw Exception("Không đọc được tệp mô hình")
+                    val status = NativeAi.loadModel(modelFile.absolutePath)
+                    if (!status.contains("thành công", true)) throw Exception(status)
+                    prefs.edit().putString("model_path", modelFile.absolutePath).apply()
+                    post("onModelLoaded", status)
+                } catch (e: Exception) {
+                    post("onModelLoaded", "Không nạp được mô hình: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
         }
     }
 
