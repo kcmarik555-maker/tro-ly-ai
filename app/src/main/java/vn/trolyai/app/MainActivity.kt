@@ -84,6 +84,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        @JavascriptInterface fun resolveSelfDevProposal(id: String, accepted: Boolean) {
+            try {
+                val status = selfDevelopment.resolveProposal(id, accepted)
+                post("onSelfDevelopmentUpdated", status)
+            } catch (e: Exception) {
+                post("onError", "Không cập nhật được đề xuất: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
+
         @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String) {
             prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).putString("key", key).apply()
         }
