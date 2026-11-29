@@ -315,7 +315,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val prompt = "<|im_start|>system\nBạn là trợ lý AI. Trả lời bằng tiếng Việt.\n<|im_end|>\n" +
                         "<|im_start|>user\nHãy trả lời đúng một câu: Kiểm tra suy luận thành công.\n<|im_end|>\n" +
                         "<|im_start|>assistant\n"
-                    val answer = NativeAi.generate(prompt, 32, 0.2f)
+                    post("onModelSelfTest", JSONObject().put("stage", "generating")
+                        .put("message", "Đã nạp mô hình. Đang thử sinh 8 token trên CPU...").toString())
+                    val answer = NativeAi.generate(prompt, 8, 0.2f)
                     if (answer.isBlank()) throw Exception("Engine chạy nhưng không sinh được token trả lời.")
                     post("onModelSelfTest", JSONObject().put("stage", "done")
                         .put("ok", true).put("elapsedMs", System.currentTimeMillis() - started)
@@ -469,7 +471,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         prompt.append("<|im_start|>assistant\n")
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
-                        post("onAnswer", NativeAi.generate(prompt.toString(), 512, 0.7f))
+                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang tạo câu trả lời bằng CPU...")
+                        val answer = NativeAi.generate(prompt.toString(), 128, 0.7f)
+                        if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
+                        post("onAnswer", answer)
                         return@execute
                     }
                     val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
