@@ -27,8 +27,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Avoid android-actions/setup-android here: its legacy "tools" package
-      # is no longer published by Google's current SDK repository.
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -38,7 +36,18 @@ jobs:
             echo "sdkmanager not found under $ANDROID_HOME/cmdline-tools"
             exit 1
           fi
+
+          # sdkmanager may close stdin after accepting all licenses; with
+          # pipefail this can make the upstream yes process report SIGPIPE.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses
+          sdkmanager_status=${PIPESTATUS[1]}
+          set -o pipefail
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            echo "sdkmanager --licenses failed with exit code $sdkmanager_status"
+            exit "$sdkmanager_status"
+          fi
+
           "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
