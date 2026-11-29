@@ -370,6 +370,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = getApiKey()
+                    if (mode != "local" && key.isBlank()) {
+                        throw Exception("Bạn chưa nhập API key. Mở Cài đặt, dán API key hợp lệ vào ô API key rồi bấm Lưu cài đặt. Không gửi API key cho người khác.")
+                    }
                     conn = (validatedApiUrl(endpoint, mode).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         // Never forward a bearer API key through an HTTP redirect.
@@ -399,6 +402,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val responseCode = conn!!.responseCode
                     val stream = if (responseCode in 200..299) conn!!.inputStream else conn!!.errorStream
                     val response = readBoundedResponse(stream)
+                    if (responseCode == 401) {
+                        throw Exception("API key không hợp lệ hoặc chưa được máy chủ chấp nhận (HTTP 401). Hãy mở Cài đặt, kiểm tra API key, lưu lại và thử lần nữa.")
+                    }
+                    if (responseCode == 403) {
+                        throw Exception("Máy chủ từ chối quyền truy cập (HTTP 403). Kiểm tra quyền API, dự án và thanh toán của tài khoản.")
+                    }
                     if (responseCode !in 200..299) throw Exception("HTTP $responseCode: $response")
                     val answer = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                     post("onAnswer", answer)
@@ -418,6 +427,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = getApiKey()
+                    if (mode != "local" && key.isBlank()) {
+                        post("onConnectionTest", "Chưa có API key. Mở Cài đặt, nhập API key rồi bấm Lưu cài đặt.")
+                        return@execute
+                    }
                     conn = (validatedApiUrl(endpoint, mode).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         // Never forward a bearer API key through an HTTP redirect.
