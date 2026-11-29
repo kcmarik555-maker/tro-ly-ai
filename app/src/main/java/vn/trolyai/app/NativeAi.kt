@@ -16,7 +16,11 @@ object NativeAi {
     }
     @Synchronized fun generate(prompt: String, maxTokens: Int = 512, temperature: Float = 0.7f): String {
         check(loaded) { "Bạn cần nạp mô hình GGUF trước" }
-        return generateNative(prompt, maxTokens, temperature)
+        val result = generateNative(prompt, maxTokens, temperature)
+        if (result.startsWith("Lỗi:")) {
+            throw IllegalStateException(result.removePrefix("Lỗi:").trim())
+        }
+        return result
     }
     fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
     @Synchronized fun releaseBackend() {
