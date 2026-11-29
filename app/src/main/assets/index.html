@@ -41,7 +41,7 @@
 <div class="hint" id="devNextStep" style="margin-top:8px"></div>
 <div id="devProposals" class="hint" style="margin-top:8px"></div>
 </section>
-<div class="row" style="margin:8px 0"><button class="btn secondary" onclick="pickImage()">＋ Ảnh</button><button class="btn secondary" onclick="pickVideo()">＋ Video</button><small id="mediaStatus">Ảnh Offline cần mô hình vision và mmproj tương thích; Online cần API hỗ trợ ảnh. Video được trích tối đa 4 khung hình, tối đa 5 phút.</small><button class="btn secondary" onclick="clearMedia()">Bỏ tệp</button></div>
+<div class="row" style="margin:8px 0"><button class="btn secondary" onclick="pickImage()">＋ Ảnh</button><button class="btn secondary" onclick="pickVideo()">＋ Video</button><small id="mediaStatus">Ảnh Offline cần mô hình vision và mmproj tương thích; Online cần API hỗ trợ ảnh. Video được trích 3 khung hình, tối đa 5 phút; không phân tích âm thanh.</small><button class="btn secondary" onclick="clearMedia()">Bỏ tệp</button></div>
 <div class="controls"><button class="btn secondary" onclick="listen()">🎙</button><input id="message" placeholder="Nhập câu hỏi..." onkeydown="if(event.key==='Enter')send()"><button id="sendBtn" class="btn" onclick="send()">Gửi</button><button id="stopBtn" class="btn secondary" onclick="stopChat()" disabled>Dừng</button></div>
 <div class="row"><button class="btn secondary" onclick="speakLast()">🔊 Đọc câu trả lời</button><button class="btn secondary" onclick="clearHistory()">Xóa lịch sử</button><small id="status"></small></div></main>
 <script>
