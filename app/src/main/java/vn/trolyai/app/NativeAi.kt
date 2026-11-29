@@ -5,8 +5,11 @@ import java.io.File
 /** JNI bridge to llama.cpp. Model files are GGUF and remain on device. */
 object NativeAi {
     @Volatile private var loaded = false
+    @Volatile private var loadedContext = 0
+    @Volatile private var loadedPath: String? = null
     @Volatile private var visionSignature: String? = null
     val hasLoadedModel: Boolean get() = loaded
+    val loadedContextSize: Int get() = loadedContext
     val isAvailable: Boolean = try { System.loadLibrary("trolyai_native"); true } catch (_: Throwable) { false }
     private external fun loadModelNative(path: String, contextSize: Int, threads: Int): String
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
@@ -22,6 +25,8 @@ object NativeAi {
         check(isAvailable) { "Thiếu thư viện AI ngoại tuyến" }
         val result = loadModelNative(path, contextSize, threads)
         loaded = result.contains("thành công", true)
+        loadedContext = if (loaded) contextSize else 0
+        loadedPath = if (loaded) path else null
         visionSignature = null
         return result
     }
@@ -67,6 +72,8 @@ object NativeAi {
     @Synchronized fun releaseBackend() {
         if (isAvailable) releaseBackendNative()
         loaded = false
+        loadedContext = 0
+        loadedPath = null
         visionSignature = null
     }
 }
