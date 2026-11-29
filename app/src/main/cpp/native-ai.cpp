@@ -140,7 +140,6 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
 extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jint max_tokens,jfloat temperature){
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_cancel_requested.store(false, std::memory_order_relaxed);
     if(!g_model||!g_ctx)return to_java(e,"Lỗi: Mô hình chưa được nạp.");
     if (max_tokens < 1) return to_java(e,"Lỗi: Số token trả lời phải lớn hơn 0.");
     const int safe_max_tokens = std::min((int)max_tokens, 1024);
