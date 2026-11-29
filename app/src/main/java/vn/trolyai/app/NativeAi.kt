@@ -20,7 +20,7 @@ object NativeAi {
     }
     fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
     @Synchronized fun releaseBackend() {
-        if (isAvailable && loaded) releaseBackendNative()
+        if (isAvailable) releaseBackendNative()
         loaded = false
     }
 }
