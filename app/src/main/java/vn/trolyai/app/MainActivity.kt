@@ -644,10 +644,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val updated = JSONArray()
                 for (i in 0 until current.length()) if (i != index) updated.put(current.getJSONObject(i))
                 pendingMediaJson = if (updated.length() == 0) null else updated
-                mediaPreviewMetadataLocked()
+                if (updated.length() == 0) JSONObject().put("cleared", true)
+                else mediaPreviewMetadataLocked()
             }
-            if (metadata != null) post("onMediaSelected", metadata.toString())
-            else post("onMediaError", "Không thể bỏ tệp đã chọn")
+            when {
+                metadata == null -> post("onMediaError", "Không thể bỏ tệp đã chọn")
+                metadata.optBoolean("cleared") -> post("onMediaCleared", "")
+                else -> post("onMediaSelected", metadata.toString())
+            }
         }
 
         @JavascriptInterface fun chat(message: String, historyJson: String) {
