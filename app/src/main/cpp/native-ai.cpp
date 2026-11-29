@@ -213,6 +213,10 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
             }
             larger.resize(required);
             count=llama_token_to_piece(v,token,larger.data(),(int32_t)larger.size(),0,true);
+            if (count < 0 || (size_t)count > larger.size()) {
+                llama_sampler_free(sampler);
+                return to_java(e,"Không thể giải mã token đầu ra an toàn.");
+            }
             piece_data = larger.data();
         }
         if(count > 0) {
