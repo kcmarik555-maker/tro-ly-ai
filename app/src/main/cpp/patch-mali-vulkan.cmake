@@ -35,7 +35,7 @@ if(_already_patched EQUAL -1)
     string(REPLACE "${_old}" "${_new}" _mali_vk_text "${_mali_vk_text}")
 
     set(_old "        device->has_internally_synchronized_queues = internally_synchronized_queues_features.internallySynchronizedQueues;")
-    set(_new "        // Mali G77 may advertise this feature but return a null queue from getQueue2().\n        device->has_internally_synchronized_queues =\n            device->properties.vendorID == VK_VENDOR_ID_ARM ? false :\n            internally_synchronized_queues_features.internallySynchronizedQueues;")
+    set(_new "        // Mali G77 may advertise this feature but return a null queue from getQueue2().\n        device->has_internally_synchronized_queues =\n            device->properties.vendorID == 0x13B5 /* VK_VENDOR_ID_ARM */ ? false :\n            internally_synchronized_queues_features.internallySynchronizedQueues;")
     string(FIND "${_mali_vk_text}" "${_old}" _idx)
     if(_idx EQUAL -1)
         message(FATAL_ERROR "Mali Vulkan patch 4 anchor not found")
