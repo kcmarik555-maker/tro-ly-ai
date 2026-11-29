@@ -7,6 +7,7 @@
 #include <mutex>
 #include <atomic>
 #include "llama.h"
+#include "ggml-backend.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
 
