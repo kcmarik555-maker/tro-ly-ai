@@ -125,7 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val localHttp = mode == "local" &&
             parsed.protocol.equals("http", ignoreCase = true) &&
             isPrivateOrLoopbackHost(parsed.host)
-        require(parsed.host.isNotBlank() && parsed.userInfo == null && parsed.ref == null &&
+        require(parsed.host.isNotBlank() && parsed.toURI().userInfo == null && parsed.ref == null &&
             (secure || localHttp)) {
             "Dùng HTTPS cho máy chủ online. HTTP chỉ được phép với máy chủ local trong mạng riêng hoặc localhost; URL không được chứa thông tin đăng nhập hay fragment."
         }
