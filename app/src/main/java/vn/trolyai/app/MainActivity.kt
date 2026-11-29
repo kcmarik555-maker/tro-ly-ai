@@ -286,8 +286,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun post(fn: String, value: String) {
+        if (!::web.isInitialized || isFinishing || isDestroyed) return
         val safe = JSONObject.quote(value)
-        runOnUiThread { web.evaluateJavascript("window.$fn($safe)", null) }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && ::web.isInitialized) {
+                try {
+                    web.evaluateJavascript("window.$fn($safe)", null)
+                } catch (_: Exception) {
+                    // The Activity/WebView may have been torn down while background work finished.
+                }
+            }
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
