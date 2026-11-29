@@ -345,7 +345,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     memoryInfo.availMem,
                     memoryInfo.totalMem,
                     memoryInfo.lowMemory,
-                    activityManager.memoryClass
+                    activityManager.memoryClass,
+                    if (NativeAi.hasLoadedModel) NativeAi.modelInfo() else null
                 )
             } catch (e: Exception) {
                 JSONObject().put("errorCount", 1).put("warningCount", 0)
