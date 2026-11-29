@@ -281,6 +281,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             put("endpoint", prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions"))
             put("model", prefs.getString("model", "gpt-4o-mini"))
             put("key", getApiKey())
+            val modelList = JSONArray()
+            File(filesDir, "models").listFiles { file ->
+                file.isFile && file.extension.equals("gguf", ignoreCase = true)
+            }?.sortedBy { it.name }?.forEach { file ->
+                modelList.put(JSONObject().put("path", file.absolutePath)
+                    .put("name", file.name)
+                    .put("selected", file.absolutePath == prefs.getString("model_path", null)))
+            }
+            put("models", modelList)
         }.toString()
 
         @JavascriptInterface fun getSelfDevelopmentStatus(): String = selfDevelopment.dashboard()
@@ -325,6 +334,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             return true
+        }
+
+        @JavascriptInterface fun selectModel(path: String) {
+            executor.execute {
+                try {
+                    val modelDir = File(filesDir, "models").canonicalFile
+                    val candidate = File(path).canonicalFile
+                    if (candidate.parentFile != modelDir || !candidate.isFile ||
+                        !candidate.extension.equals("gguf", ignoreCase = true)) {
+                        throw Exception("Tệp mô hình không hợp lệ hoặc không nằm trong thư mục mô hình của ứng dụng")
+                    }
+                    val mode = prefs.getString("mode", "online") ?: "online"
+                    if (nativeBackendInitialized) {
+                        NativeAi.releaseBackend()
+                        nativeBackendInitialized = false
+                    }
+                    if (mode == "local") {
+                        modelMemoryWarning(candidate)?.let { post("onNativeRuntimeStatus", it) }
+                        post("onNativeRuntimeStatus", "Đang chuyển sang mô hình " + candidate.name + "...")
+                        val status = NativeAi.loadModel(candidate.absolutePath, contextSize = 4096, threads = 4)
+                        if (!status.contains("thành công", true)) throw Exception(status)
+                        nativeBackendInitialized = true
+                    }
+                    if (!prefs.edit().putString("model_path", candidate.absolutePath).commit()) {
+                        throw Exception("Không lưu được mô hình đang chọn")
+                    }
+                    post("onModelLoaded", "Đã chọn mô hình: " + candidate.name +
+                        if (mode == "local") " (đã nạp vào RAM)." else " (sẽ nạp khi chuyển sang Offline).")
+                    post("onModelListChanged", candidate.absolutePath)
+                } catch (e: Exception) {
+                    post("onModelLoaded", "Không chuyển được mô hình: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
         }
 
         @JavascriptInterface fun pickModel() {
@@ -553,9 +595,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             executor.execute {
                 try {
                     val modelDir = File(filesDir, "models").apply { mkdirs() }
-                    val modelFile = File(modelDir, "selected-model.gguf")
-                    val tempFile = File(modelDir, "selected-model.tmp")
-                    val backupFile = File(modelDir, "selected-model.backup")
+                    // Keep every imported GGUF as a separate model instead of overwriting
+                    // the previously selected model. Only one model is loaded in RAM at a time.
+                    val modelId = System.currentTimeMillis().toString()
+                    val modelFile = File(modelDir, "model-$modelId.gguf")
+                    val tempFile = File(modelDir, "model-$modelId.tmp")
+                    val backupFile = File(modelDir, "model-$modelId.backup")
                     if (tempFile.exists()) tempFile.delete()
                     val expectedSize = contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
                     if (expectedSize > 0L) {
@@ -635,7 +680,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!status.contains("thành công", true)) throw Exception(status)
                             nativeBackendInitialized = true
                         }
-                        prefs.edit().putString("model_path", modelFile.absolutePath).apply()
+                        if (!prefs.edit().putString("model_path", modelFile.absolutePath).commit()) {
+                            throw Exception("Không lưu được mô hình đang chọn")
+                        }
                         if (backupFile.exists()) backupFile.delete()
                         if (selectedMode == "local") {
                             post("onModelLoaded", "Đã lưu và nạp mô hình GGUF thành công.")
