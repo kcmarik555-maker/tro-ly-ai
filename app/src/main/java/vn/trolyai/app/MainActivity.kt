@@ -297,6 +297,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun testModelInference() {
             executor.execute {
                 val started = System.currentTimeMillis()
+                activeChatCancelled = false
                 try {
                     if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện llama.cpp trong APK.")
                     val path = prefs.getString("model_path", null)
@@ -310,7 +311,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!load.contains("thành công", true)) throw Exception(load)
                         nativeBackendInitialized = true
                     }
-                    activeChatCancelled = false
+                    if (activeChatCancelled) throw InterruptedException("Đã dừng kiểm thử theo yêu cầu.")
                     val prompt = "<|im_start|>system\nBạn là trợ lý AI. Trả lời bằng tiếng Việt.\n<|im_end|>\n" +
                         "<|im_start|>user\nHãy trả lời đúng một câu: Kiểm tra suy luận thành công.\n<|im_end|>\n" +
                         "<|im_start|>assistant\n"
