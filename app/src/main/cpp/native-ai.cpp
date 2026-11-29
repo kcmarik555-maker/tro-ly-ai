@@ -190,14 +190,27 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     auto sp=llama_sampler_chain_default_params();
     auto *sampler=llama_sampler_chain_init(sp);
     if(!sampler) return to_java(e,"Lỗi: Không khởi tạo được bộ lấy mẫu.");
+    // A modest top-k/top-p filter plus repetition penalty improves coherence
+    // for instruction models without adding meaningful runtime cost.
+    // Keep the vocabulary filters before penalties as recommended by llama.cpp.
+    auto *top_k_sampler=llama_sampler_init_top_k(40);
+    auto *top_p_sampler=llama_sampler_init_top_p(0.90f,1);
+    auto *penalty_sampler=llama_sampler_init_penalties(
+        llama_vocab_n_tokens(v),64,1.10f,0.0f,0.0f);
     auto *temp_sampler=llama_sampler_init_temp(safe_temperature);
     auto *dist_sampler=llama_sampler_init_dist(LLAMA_DEFAULT_SEED);
-    if(!temp_sampler || !dist_sampler) {
+    if(!top_k_sampler || !top_p_sampler || !penalty_sampler || !temp_sampler || !dist_sampler) {
+        if(top_k_sampler) llama_sampler_free(top_k_sampler);
+        if(top_p_sampler) llama_sampler_free(top_p_sampler);
+        if(penalty_sampler) llama_sampler_free(penalty_sampler);
         if(temp_sampler) llama_sampler_free(temp_sampler);
         if(dist_sampler) llama_sampler_free(dist_sampler);
         llama_sampler_free(sampler);
         return to_java(e,"Lỗi: Không đủ bộ nhớ để khởi tạo bộ lấy mẫu.");
     }
+    llama_sampler_chain_add(sampler,top_k_sampler);
+    llama_sampler_chain_add(sampler,top_p_sampler);
+    llama_sampler_chain_add(sampler,penalty_sampler);
     llama_sampler_chain_add(sampler,temp_sampler);
     llama_sampler_chain_add(sampler,dist_sampler);
     std::string out;
