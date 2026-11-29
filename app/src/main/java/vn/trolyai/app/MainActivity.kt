@@ -239,26 +239,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun parseBingRss(xml: String): String {
-        val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET qua Bing RSS (dữ liệu bên ngoài, cần kiểm chứng):\\n")
+        val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET qua Bing RSS (dữ liệu bên ngoài, cần kiểm chứng):\n")
         fun decode(value: String): String {
             val cleaned = value.replace(Regex("(?is)<!\\[CDATA\\[(.*?)\\]\\]>")) { it.groupValues[1] }
             return android.text.Html.fromHtml(cleaned, android.text.Html.FROM_HTML_MODE_LEGACY)
                 .toString().replace(Regex("\\s+"), " ").trim()
         }
-        val items = Regex("""(?is)<item\\b[^>]*>(.*?)</item>""").findAll(xml).take(8)
+        val items = Regex("""(?is)<item\b[^>]*>(.*?)</item>""").findAll(xml).take(8)
         var count = 0
         for (item in items) {
             val chunk = item.groupValues[1]
             fun field(tag: String): String =
-                Regex("""(?is)<$tag(?:\\s[^>]*)?>(.*?)</$tag>""").find(chunk)?.groupValues?.get(1).orEmpty()
+                Regex("""(?is)<$tag(?:\s[^>]*)?>(.*?)</$tag>""").find(chunk)?.groupValues?.get(1).orEmpty()
             val title = decode(field("title"))
             val description = decode(field("description"))
             val link = decode(field("link")).replace("&amp;", "&").trim()
             if (title.isBlank() || !link.startsWith("https://")) continue
             count++
-            output.append("[").append(count).append("] ").append(title.take(220)).append("\\n")
-            if (description.isNotBlank()) output.append(description.take(700)).append("\\n")
-            output.append("Nguồn: ").append(link.take(500)).append("\\n\\n")
+            output.append("[").append(count).append("] ").append(title.take(220)).append("\n")
+            if (description.isNotBlank()) output.append(description.take(700)).append("\n")
+            output.append("Nguồn: ").append(link.take(500)).append("\n\n")
         }
         if (count == 0) throw Exception("Bing RSS không trả kết quả đọc được.")
         return output.toString().take(6500)
@@ -283,7 +283,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Accept-Language", "vi,en;q=0.8")
                     setRequestProperty("Accept", "text/html,application/xhtml+xml")
                 }
-                activeConnection = connection
+                if (honorChatCancellation) activeConnection = connection
                 val code = connection.responseCode
                 if (code !in 200..299) throw Exception("HTTP $code")
                 val html = readBoundedResponse(connection.inputStream, 1_400_000)
@@ -499,9 +499,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onInternetSearchResults", "Hãy nhập nội dung cần tìm.")
                 return
             }
-            executor.execute {
+            webExecutor.execute {
                 try {
-                    post("onInternetSearchProgress", "Đang tìm trên DuckDuckGo, nếu không được sẽ thử Bing...")
+                    post("onInternetSearchProgress", "Đang tìm trên DuckDuckGo, nếu không được sẽ thử Bing RSS...")
                     val result = searchWeb(cleanQuery, honorChatCancellation = false)
                     post("onInternetSearchResults", result)
                 } catch (e: Exception) {
@@ -516,10 +516,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onKnowledgeError", "Hãy nhập chủ đề muốn AI học.")
                 return
             }
-            executor.execute {
+            webExecutor.execute {
                 try {
                     post("onKnowledgeProgress", "Đang tìm tài liệu trên Internet về: " + cleanQuery)
-                    val results = searchWeb(cleanQuery)
+                    val results = searchWeb(cleanQuery, honorChatCancellation = false)
                     val count = knowledgeStore.ingest(cleanQuery, results)
                     post("onKnowledgeLearned", JSONObject().put("count", count)
                         .put("query", cleanQuery).toString())
@@ -1050,7 +1050,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun processSelectedMedia(uri: android.net.Uri, isVideo: Boolean) {
-        executor.execute {
+        mediaExecutor.execute {
             try { post("onMediaSelected", MediaProcessor.process(this@MainActivity, uri, isVideo).toString()) }
             catch (e: Exception) { post("onMediaError", e.message ?: "Không xử lý được tệp đa phương tiện") }
         }
