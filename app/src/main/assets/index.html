@@ -20,7 +20,7 @@
 <div class="controls"><button class="btn secondary" onclick="listen()">🎙</button><input id="message" placeholder="Nhập câu hỏi..." onkeydown="if(event.key==='Enter')send()"><button id="sendBtn" class="btn" onclick="send()">Gửi</button></div>
 <div class="row"><button class="btn secondary" onclick="speakLast()">🔊 Đọc câu trả lời</button><button class="btn secondary" onclick="clearHistory()">Xóa lịch sử</button><small id="status"></small></div></main>
 <script>
-const HISTORY_KEY='trolyai_history_v1';let lastAnswer='',chatBusy=false;
+const HISTORY_KEY='trolyai_history_v1';let lastAnswer='',chatBusy=false,replyWatchdog=null;
 function historyItems(){return [...document.querySelectorAll('#chat .bubble:not(.pending)')].map(d=>({text:d.textContent,who:d.classList.contains('user')?'user':'bot'}))}
 function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(historyItems().slice(-200)))}catch(e){document.getElementById('status').textContent='Không đủ dung lượng để lưu thêm lịch sử'}}
 function add(text,who,save=true){const d=document.createElement('div');d.className='bubble '+who;d.textContent=text;const chat=document.getElementById('chat');chat.appendChild(d);while(chat.children.length>200)chat.removeChild(chat.firstElementChild);d.scrollIntoView({behavior:'smooth'});if(save)saveHistory();return d}
@@ -42,8 +42,8 @@ function onModelLoaded(message){document.getElementById('status').textContent=me
 function onConnectionTest(message){document.getElementById('status').textContent=message}
 function onNativeRuntimeStatus(message){document.getElementById('status').textContent=message}
 function setChatBusy(value){chatBusy=value;document.getElementById('sendBtn').disabled=value;document.getElementById('sendBtn').textContent=value?'Đang xử lý…':'Gửi'}
-function send(){const i=document.getElementById('message'),q=i.value.trim();if(!q||chatBusy)return;setChatBusy(true);add(q,'user');i.value='';add('Đang suy nghĩ...','bot pending',false);document.getElementById('status').textContent='Đang xử lý';try{Android.chat(q,JSON.stringify(historyItems().slice(-20)))}catch(e){onError(e.message||String(e))}}
-function onAnswer(a){const p=document.querySelector('.pending');if(p)p.remove();lastAnswer=a;add(a,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
-function onError(e){const p=document.querySelector('.pending');if(p)p.remove();add('Lỗi: '+e,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
+function clearReplyWatchdog(){if(replyWatchdog!==null){clearTimeout(replyWatchdog);replyWatchdog=null}}\nfunction send(){const i=document.getElementById('message'),q=i.value.trim();if(!q||chatBusy)return;setChatBusy(true);add(q,'user');i.value='';add('Đang suy nghĩ...','bot pending',false);document.getElementById('status').textContent='Đang xử lý';clearReplyWatchdog();replyWatchdog=setTimeout(()=>{replyWatchdog=null;const p=document.querySelector('.pending');if(p)p.remove();add('Yêu cầu đã chờ quá 180 giây mà chưa có phản hồi. Có thể mô hình đang nạp hoặc llama.cpp bị kẹt. Hãy kiểm tra trạng thái mô hình; nếu vẫn không phản hồi, đóng rồi mở lại ứng dụng.','bot');setChatBusy(false);document.getElementById('status').textContent='Hết thời gian chờ — kiểm tra mô hình hoặc khởi động lại ứng dụng'},180000);try{Android.chat(q,JSON.stringify(historyItems().slice(-20)))}catch(e){onError(e.message||String(e))}}
+function onAnswer(a){clearReplyWatchdog();const p=document.querySelector('.pending');if(p)p.remove();lastAnswer=a;add(a,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
+function onError(e){clearReplyWatchdog();const p=document.querySelector('.pending');if(p)p.remove();add('Lỗi: '+e,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
 function listen(){Android.listen()}function onRecognized(t){document.getElementById('message').value=t;send()}function speakLast(){if(lastAnswer)Android.speak(lastAnswer)}window.onload=()=>{load();refreshSelfDevelopment()};
 </script></body></html>
