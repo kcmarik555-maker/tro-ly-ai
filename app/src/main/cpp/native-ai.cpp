@@ -158,10 +158,13 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     std::vector<llama_token> toks((size_t)context_limit);
     int n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
     if(n<0) {
-        const size_t required = (size_t)(-n);
-        if (required > (size_t)(context_limit - 4)) {
+        // llama_tokenize reports the required capacity as a negative value.
+        // Widen before negation so even an unexpected INT_MIN cannot overflow.
+        const int64_t required_signed = -(int64_t)n;
+        if (required_signed <= 0 || required_signed > (int64_t)(context_limit - 4)) {
             return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
         }
+        const size_t required = (size_t)required_signed;
         toks.resize(required);
         n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
     }
