@@ -104,6 +104,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return ""
     }
 
+    private fun validatedApiUrl(endpoint: String, mode: String): URL {
+        val parsed = URL(endpoint)
+        val secure = parsed.protocol.equals("https", ignoreCase = true)
+        val explicitlyLocalMode = mode == "local" && parsed.protocol.equals("http", ignoreCase = true)
+        require(parsed.host.isNotBlank() && (secure || explicitlyLocalMode)) {
+            "Kết nối online bắt buộc dùng HTTPS để bảo vệ khóa API. HTTP chỉ được phép khi kiểm tra máy chủ ở chế độ local."
+        }
+        return parsed
+    }
+
     private fun saveApiKey(value: String): Boolean {
         return try {
             val editor = prefs.edit().remove("key")
@@ -299,7 +309,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = getApiKey()
-                    conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    conn = (validatedApiUrl(endpoint, mode).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 30000
                         readTimeout = 120000
@@ -345,7 +355,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = getApiKey()
-                    conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    conn = (validatedApiUrl(endpoint, mode).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 15000
                         readTimeout = 20000
