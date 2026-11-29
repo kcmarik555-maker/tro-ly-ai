@@ -33,6 +33,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     @Volatile private var nativeBackendInitialized = false
 
+    // Bound server responses so a broken or hostile endpoint cannot exhaust app memory.
+    private fun readBoundedResponse(stream: java.io.InputStream?, maxChars: Int = 2 * 1024 * 1024): String {
+        if (stream == null) return ""
+        return stream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+            val out = StringBuilder()
+            val buffer = CharArray(8192)
+            while (true) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                if (out.length + count > maxChars) {
+                    throw Exception("Phản hồi máy chủ quá lớn (vượt giới hạn cho phép)")
+                }
+                out.append(buffer, 0, count)
+            }
+            out.toString()
+        }
+    }
+
     // Advisory only: Android may reclaim memory and llama.cpp uses mmap, so
     // available RAM is an estimate, not a reliable pass/fail criterion.
     private fun modelMemoryWarning(modelFile: File): String? {
@@ -171,7 +189,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     conn!!.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
                     val responseCode = conn!!.responseCode
                     val stream = if (responseCode in 200..299) conn!!.inputStream else conn!!.errorStream
-                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val response = readBoundedResponse(stream)
                     if (responseCode !in 200..299) throw Exception("HTTP $responseCode: $response")
                     val answer = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                     post("onAnswer", answer)
@@ -211,7 +229,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (code in 200..299) {
                         post("onConnectionTest", "Kết nối thành công (HTTP $code)")
                     } else {
-                        val detail = (conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "").take(240)
+                        val detail = readBoundedResponse(conn.errorStream, 4096).take(240)
                         post("onConnectionTest", "Máy chủ phản hồi HTTP $code" + if (detail.isNotBlank()) ": $detail" else "")
                     }
                 } catch (e: Exception) {
