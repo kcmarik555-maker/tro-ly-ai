@@ -40,6 +40,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     @Volatile private var nativeBackendInitialized = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    @Volatile private var activeChatCancelled = false
 
     private val apiKeyAlias = "trolyai_api_key_v1"
 
@@ -380,6 +382,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun chat(message: String, historyJson: String) {
+            activeChatCancelled = false
             executor.execute {
                 var conn: HttpURLConnection? = null
                 try {
@@ -406,6 +409,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             prompt.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
                         }
                         prompt.append("<|im_start|>assistant\n")
+                        if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
                         post("onAnswer", NativeAi.generate(prompt.toString(), 512, 0.7f))
                         return@execute
                     }
@@ -441,6 +445,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         put("messages", conversation)
                     }.toString()
                     conn!!.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+                    activeConnection = conn
+                    if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
                     val responseCode = conn!!.responseCode
                     val stream = if (responseCode in 200..299) conn!!.inputStream else conn!!.errorStream
                     val response = readBoundedResponse(stream)
@@ -457,8 +463,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onError", e.message ?: "Không kết nối được AI")
                 } finally {
                     conn?.disconnect()
+                    if (activeConnection === conn) activeConnection = null
                 }
             }
+        }
+
+        @JavascriptInterface fun cancelChat() {
+            activeChatCancelled = true
+            activeConnection?.disconnect()
+            NativeAi.cancelGeneration()
         }
 
         @JavascriptInterface fun testConnection() {
