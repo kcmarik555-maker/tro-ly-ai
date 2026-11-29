@@ -7,6 +7,7 @@ object NativeAi {
     val isAvailable: Boolean = try { System.loadLibrary("trolyai_native"); true } catch (_: Throwable) { false }
     private external fun loadModelNative(path: String, contextSize: Int, threads: Int): String
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
+    private external fun resetCancellationNative()
     private external fun cancelGenerationNative()
     private external fun releaseBackendNative()
     private external fun runtimeInfoNative(): String
@@ -18,6 +19,9 @@ object NativeAi {
     }
     @Synchronized fun generate(prompt: String, maxTokens: Int = 512, temperature: Float = 0.7f): String {
         check(loaded) { "Bạn cần nạp mô hình GGUF trước" }
+        // Reset before entering JNI. Never clear the flag inside native generation:
+        // a Stop request arriving after this point must remain observable.
+        resetCancellationNative()
         val result = generateNative(prompt, maxTokens, temperature)
         if (result.startsWith("Lỗi:")) {
             throw IllegalStateException(result.removePrefix("Lỗi:").trim())
