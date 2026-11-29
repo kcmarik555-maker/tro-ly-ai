@@ -503,6 +503,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun getKnowledgeStatus(): String = knowledgeStore.dashboard()
+        @JavascriptInterface fun getKnowledgeItems(): String = knowledgeStore.listItems()
+
+        @JavascriptInterface fun updateKnowledgeItem(id: String, title: String, text: String) {
+            try {
+                post("onKnowledgeItemUpdated", knowledgeStore.updateItem(id, title, text))
+            } catch (e: Exception) {
+                post("onKnowledgeItemUpdated", JSONObject().put("ok", false)
+                    .put("error", e.message ?: "Không cập nhật được kiến thức").toString())
+            }
+        }
+
+        @JavascriptInterface fun deleteKnowledgeItem(id: String) {
+            try {
+                post("onKnowledgeItemDeleted", knowledgeStore.deleteItem(id))
+            } catch (e: Exception) {
+                post("onKnowledgeItemDeleted", JSONObject().put("ok", false)
+                    .put("error", e.message ?: "Không xóa được kiến thức").toString())
+            }
+        }
 
         @JavascriptInterface fun clearLearnedKnowledge() {
             try {
