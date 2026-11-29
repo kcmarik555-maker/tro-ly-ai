@@ -26,6 +26,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private val executor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
+    @Volatile private var nativeBackendInitialized = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +39,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         web.addJavascriptInterface(Bridge(), "Android")
         setContentView(web)
         web.loadUrl("file:///android_asset/index.html")
+        executor.execute {
+            try {
+                if (NativeAi.isAvailable) {
+                    val info = NativeAi.runtimeInfo()
+                    nativeBackendInitialized = true
+                    post("onNativeRuntimeStatus", "llama.cpp đã nạp: " + info.take(180))
+                } else {
+                    post("onNativeRuntimeStatus", "Chưa nạp được thư viện AI trên thiết bị này")
+                }
+            } catch (e: Exception) {
+                post("onNativeRuntimeStatus", "Lỗi khởi tạo AI trên thiết bị: " + (e.message ?: "không rõ"))
+            }
+        }
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
         }
@@ -181,6 +195,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        if (nativeBackendInitialized) {
+            try { NativeAi.releaseBackend() } catch (_: Exception) { }
+            nativeBackendInitialized = false
+        }
         executor.shutdown()
         super.onDestroy()
     }
