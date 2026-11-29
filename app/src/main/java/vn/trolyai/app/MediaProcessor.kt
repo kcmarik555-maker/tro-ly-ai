@@ -89,13 +89,17 @@ object MediaProcessor {
                 "Video dài hơn 5 phút; hãy cắt ngắn trước khi phân tích"
             }
 
+            // Sample inside the clip rather than exactly at 0/end, which are
+            // often black transition frames. OPTION_CLOSEST avoids repeatedly
+            // returning the same preceding keyframe for short-GOP videos.
             val count = if (durationMs < 8000L) 3 else 4
             val frames = JSONArray()
             for (i in 0 until count) {
-                val timeMs = durationMs * i / (count - 1)
+                val fraction = 0.05 + (0.90 * i / (count - 1))
+                val timeMs = (durationMs * fraction).toLong()
                 val frame = retriever.getFrameAtTime(
                     timeMs * 1000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    MediaMetadataRetriever.OPTION_CLOSEST
                 ) ?: continue
                 try {
                     val bytes = encodeBoundedJpeg(frame)
