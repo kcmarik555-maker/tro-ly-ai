@@ -17,14 +17,14 @@
 <div class="hint" id="devNextStep" style="margin-top:8px"></div>
 <div id="devProposals" class="hint" style="margin-top:8px"></div>
 </section>
-<div class="controls"><button class="btn secondary" onclick="listen()">🎙</button><input id="message" placeholder="Nhập câu hỏi..." onkeydown="if(event.key==='Enter')send()"><button class="btn" onclick="send()">Gửi</button></div>
+<div class="controls"><button class="btn secondary" onclick="listen()">🎙</button><input id="message" placeholder="Nhập câu hỏi..." onkeydown="if(event.key==='Enter')send()"><button id="sendBtn" class="btn" onclick="send()">Gửi</button></div>
 <div class="row"><button class="btn secondary" onclick="speakLast()">🔊 Đọc câu trả lời</button><button class="btn secondary" onclick="clearHistory()">Xóa lịch sử</button><small id="status"></small></div></main>
 <script>
-const HISTORY_KEY='trolyai_history_v1';let lastAnswer='';
+const HISTORY_KEY='trolyai_history_v1';let lastAnswer='',chatBusy=false;
 function historyItems(){return [...document.querySelectorAll('#chat .bubble:not(.pending)')].map(d=>({text:d.textContent,who:d.classList.contains('user')?'user':'bot'}))}
 function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(historyItems().slice(-200)))}catch(e){document.getElementById('status').textContent='Không đủ dung lượng để lưu thêm lịch sử'}}
 function add(text,who,save=true){const d=document.createElement('div');d.className='bubble '+who;d.textContent=text;const chat=document.getElementById('chat');chat.appendChild(d);while(chat.children.length>200)chat.removeChild(chat.firstElementChild);d.scrollIntoView({behavior:'smooth'});if(save)saveHistory();return d}
-function restoreHistory(){let items=[];try{items=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]')}catch(e){};if(Array.isArray(items)&&items.length){items.slice(-200).forEach(x=>{if(x&&typeof x.text==='string'&&(x.who==='user'||x.who==='bot'))add(x.text,x.who,false)})}else{add('Xin chào! Mình là Trợ lý AI. Bạn muốn hỏi điều gì?','bot')}}
+function restoreHistory(){let items=[];try{items=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]')}catch(e){};if(Array.isArray(items)&&items.length){items.slice(-200).forEach(x=>{if(x&&typeof x.text==='string'&&(x.who==='user'||x.who==='bot')){add(x.text,x.who,false);if(x.who==='bot')lastAnswer=x.text}})}else{add('Xin chào! Mình là Trợ lý AI. Bạn muốn hỏi điều gì?','bot')}}
 function clearHistory(){if(!confirm('Xóa toàn bộ lịch sử trò chuyện trên thiết bị này?'))return;localStorage.removeItem(HISTORY_KEY);document.getElementById('chat').innerHTML='';add('Đã xóa lịch sử. Bạn muốn hỏi điều gì tiếp theo?','bot')}
 function toggleSettings(){const p=document.getElementById('settings');p.style.display=p.style.display==='block'?'none':'block'}
 function load(){try{const c=JSON.parse(Android.getConfig());for(const k of ['mode','endpoint','model','key'])document.getElementById(k).value=c[k]||''}catch(e){};restoreHistory()}
@@ -38,8 +38,9 @@ function rateFeedback(helpful){if(!lastAnswer){document.getElementById('status')
 function onModelLoaded(message){document.getElementById('status').textContent=message}
 function onConnectionTest(message){document.getElementById('status').textContent=message}
 function onNativeRuntimeStatus(message){document.getElementById('status').textContent=message}
-function send(){const i=document.getElementById('message'),q=i.value.trim();if(!q)return;add(q,'user');i.value='';add('Đang suy nghĩ...','bot pending',false);document.getElementById('status').textContent='Đang kết nối';Android.chat(q,JSON.stringify(historyItems().slice(-20)))}
-function onAnswer(a){const p=document.querySelector('.pending');if(p)p.remove();lastAnswer=a;add(a,'bot');document.getElementById('status').textContent=''}
-function onError(e){const p=document.querySelector('.pending');if(p)p.remove();add('Lỗi: '+e,'bot');document.getElementById('status').textContent=''}
+function setChatBusy(value){chatBusy=value;document.getElementById('sendBtn').disabled=value;document.getElementById('sendBtn').textContent=value?'Đang xử lý…':'Gửi'}
+function send(){const i=document.getElementById('message'),q=i.value.trim();if(!q||chatBusy)return;setChatBusy(true);add(q,'user');i.value='';add('Đang suy nghĩ...','bot pending',false);document.getElementById('status').textContent='Đang xử lý';try{Android.chat(q,JSON.stringify(historyItems().slice(-20)))}catch(e){onError(e.message||String(e))}}
+function onAnswer(a){const p=document.querySelector('.pending');if(p)p.remove();lastAnswer=a;add(a,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
+function onError(e){const p=document.querySelector('.pending');if(p)p.remove();add('Lỗi: '+e,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
 function listen(){Android.listen()}function onRecognized(t){document.getElementById('message').value=t;send()}function speakLast(){if(lastAnswer)Android.speak(lastAnswer)}window.onload=()=>{load();refreshSelfDevelopment()};
 </script></body></html>
