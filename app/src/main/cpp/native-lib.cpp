@@ -58,7 +58,7 @@ Java_vn_assistant_ai_NativeEngine_generate(JNIEnv* env, jobject, jstring prompt,
     if ((int)tokens.size() > max_prompt_tokens)
         tokens.erase(tokens.begin(), tokens.end() - max_prompt_tokens);
     if (g_stop) return env->NewStringUTF("[Đã dừng]");
-    llama_memory_clear(llama_get_memory(g_ctx), true);
+    llama_kv_cache_clear(g_ctx);
     llama_batch batch = llama_batch_get_one(tokens.data(), (int)tokens.size());
     if (llama_decode(g_ctx, batch) != 0) return env->NewStringUTF("Lỗi xử lý prompt.");
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
