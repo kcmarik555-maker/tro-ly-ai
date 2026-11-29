@@ -7,6 +7,8 @@ object NativeAi {
     val isAvailable: Boolean = try { System.loadLibrary("trolyai_native"); true } catch (_: Throwable) { false }
     private external fun loadModelNative(path: String, contextSize: Int, threads: Int): String
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
+    private external fun loadVisionModelNative(mmprojPath: String): String
+    private external fun generateWithImagesNative(prompt: String, images: Array<ByteArray>, maxTokens: Int, temperature: Float): String
     private external fun resetCancellationNative()
     private external fun cancelGenerationNative()
     private external fun releaseBackendNative()
@@ -26,6 +28,18 @@ object NativeAi {
         if (result.startsWith("Lỗi:")) {
             throw IllegalStateException(result.removePrefix("Lỗi:").trim())
         }
+        return result
+    }
+    @Synchronized fun loadVisionModel(mmprojPath: String): String {
+        check(loaded) { "Hãy nạp mô hình GGUF chính trước" }
+        val result = loadVisionModelNative(mmprojPath)
+        if (!result.contains("thành công", true)) throw IllegalStateException(result.removePrefix("Lỗi:").trim())
+        return result
+    }
+    @Synchronized fun generateWithImages(prompt: String, images: Array<ByteArray>, maxTokens: Int = 128, temperature: Float = 0.7f): String {
+        check(loaded) { "Bạn cần nạp mô hình GGUF trước" }
+        val result = generateWithImagesNative(prompt, images, maxTokens, temperature)
+        if (result.startsWith("Lỗi:")) throw IllegalStateException(result.removePrefix("Lỗi:").trim())
         return result
     }
     fun prepareGeneration() { if (isAvailable) resetCancellationNative() }
