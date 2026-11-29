@@ -168,7 +168,7 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
         }
         return to_java(e,"Lỗi: Không đọc được mô hình GGUF. Kiểm tra tệp, RAM khả dụng và log native.");
     }
-    auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=64; cp.n_ubatch=64;
+    auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=128; cp.n_ubatch=128;
     cp.n_threads=threads; cp.n_threads_batch=threads;
     cp.abort_callback=inference_abort; cp.abort_callback_data=nullptr;
     g_ctx=llama_init_from_model(g_model,cp);
@@ -219,7 +219,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     llama_memory_clear(llama_get_memory(g_ctx),true);
     // The context can hold thousands of tokens, but the configured decode
     // batch is 512. Prefill in bounded chunks to avoid oversized batches.
-    constexpr int decode_chunk = 64;
+    constexpr int decode_chunk = 128;
     for(int offset = 0; offset < n; offset += decode_chunk) {
         if(g_cancel_requested.load(std::memory_order_relaxed)) return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
         const int chunk = std::min(decode_chunk, n - offset);
