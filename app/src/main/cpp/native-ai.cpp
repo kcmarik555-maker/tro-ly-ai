@@ -152,6 +152,9 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;} if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto mp=llama_model_default_params();
+    // Use Vulkan layer offload when a GPU backend was successfully registered.
+    // If Vulkan is unavailable, preserve the CPU-only fallback.
+    mp.n_gpu_layers = llama_supports_gpu_offload() ? 99 : 0;
     mp.progress_callback = model_load_progress;
     mp.progress_callback_user_data = nullptr;
     g_model=llama_model_load_from_file(p.c_str(),mp);
