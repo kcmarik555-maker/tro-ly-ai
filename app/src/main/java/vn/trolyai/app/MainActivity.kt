@@ -316,7 +316,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     executor.execute { NativeAi.releaseBackend() }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
-                    return false
+                    post("onNativeRuntimeStatus", "Không thể giải phóng mô hình lúc ứng dụng đang đóng.")
                 }
             }
             return true
