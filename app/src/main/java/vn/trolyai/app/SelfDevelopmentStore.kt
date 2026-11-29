@@ -112,12 +112,35 @@ class SelfDevelopmentStore(context: Context) {
     }
 
     private fun readState(): JSONObject {
-        return try {
-            if (stateFile.isFile) JSONObject(stateFile.readText(Charsets.UTF_8))
-            else JSONObject()
+        fun parse(file: File): JSONObject? = try {
+            if (file.isFile) JSONObject(file.readText(Charsets.UTF_8)) else null
         } catch (_: Exception) {
-            JSONObject()
-        }.apply {
+            null
+        }
+
+        val backup = File(stateFile.parentFile, "state.bak")
+        val primaryState = parse(stateFile)
+        val recovered = if (primaryState != null) {
+            primaryState
+        } else {
+            val backupState = parse(backup)
+            if (backupState != null) {
+                stateFile.parentFile?.mkdirs()
+                val restoreTemp = File(stateFile.parentFile, "state.restore.tmp")
+                try {
+                    restoreTemp.writeText(backupState.toString(), Charsets.UTF_8)
+                    if (restoreTemp.renameTo(stateFile)) backupState else backupState
+                } catch (_: Exception) {
+                    backupState
+                } finally {
+                    if (restoreTemp.exists()) restoreTemp.delete()
+                }
+            } else {
+                JSONObject()
+            }
+        }
+
+        return recovered.apply {
             if (optJSONArray("feedback") == null) put("feedback", JSONArray())
             if (optJSONArray("proposals") == null) put("proposals", JSONArray())
         }
