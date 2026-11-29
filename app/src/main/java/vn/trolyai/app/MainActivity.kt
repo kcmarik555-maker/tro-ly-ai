@@ -602,30 +602,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (modelFile.exists() && !modelFile.renameTo(backupFile)) {
                         throw Exception("Không thể sao lưu mô hình hiện tại")
                     }
+                    val selectedMode = prefs.getString("mode", "online") ?: "online"
                     try {
                         if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
-                        modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
-                        post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF vào RAM. Thời gian chờ tùy kích thước mô hình và bộ nhớ còn trống.")
+                        // A model may still be resident from a previous Offline session.
+                        // Release it before replacing its backing file.
                         if (nativeBackendInitialized) {
                             NativeAi.releaseBackend()
                             nativeBackendInitialized = false
                         }
-                        val status = NativeAi.loadModel(modelFile.absolutePath)
-                        if (!status.contains("thành công", true)) throw Exception(status)
-                        nativeBackendInitialized = true
+                        if (selectedMode == "local") {
+                            modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
+                            post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF vào RAM. Thời gian chờ tùy kích thước mô hình và bộ nhớ còn trống.")
+                            val status = NativeAi.loadModel(modelFile.absolutePath)
+                            if (!status.contains("thành công", true)) throw Exception(status)
+                            nativeBackendInitialized = true
+                        }
                         prefs.edit().putString("model_path", modelFile.absolutePath).apply()
                         if (backupFile.exists()) backupFile.delete()
-                        post("onModelLoaded", status)
+                        if (selectedMode == "local") {
+                            post("onModelLoaded", "Đã lưu và nạp mô hình GGUF thành công.")
+                        } else {
+                            post("onNativeRuntimeStatus", "Đã lưu mô hình GGUF. Chưa nạp vào RAM vì ứng dụng đang ở chế độ Online; mô hình sẽ được nạp khi bạn chuyển sang Offline.")
+                        }
                     } catch (loadError: Exception) {
-                        // Restore the previous file and reload it: loadModelNative
-                        // releases the previous context before attempting the new GGUF.
+                        // Restore the previous file; only reload it when Offline mode needs it now.
                         if (modelFile.exists() && !modelFile.delete()) {
-                            throw Exception("Nạp mô hình mới thất bại; không thể dọn tệp lỗi để khôi phục")
+                            throw Exception("Không thể dọn tệp GGUF mới để khôi phục bản trước")
                         }
                         if (backupFile.exists() && !backupFile.renameTo(modelFile)) {
-                            throw Exception("Nạp mô hình mới thất bại; không thể khôi phục tệp mô hình cũ")
+                            throw Exception("Không thể khôi phục tệp mô hình cũ")
                         }
-                        if (modelFile.isFile) {
+                        if (modelFile.isFile && selectedMode == "local") {
                             val restoreStatus = NativeAi.loadModel(modelFile.absolutePath)
                             nativeBackendInitialized = true
                             if (!restoreStatus.contains("thành công", true)) {
@@ -634,8 +642,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             }
                             post("onModelLoaded", "Mô hình mới không nạp được; đã khôi phục mô hình trước đó.")
                         } else {
-                            // llama_backend_init remains active even when model loading fails.
-                            nativeBackendInitialized = true
+                            if (modelFile.isFile) {
+                                post("onNativeRuntimeStatus", "Đã khôi phục tệp GGUF trước đó; mô hình vẫn chưa nạp vì đang ở Online.")
+                            }
                             throw loadError
                         }
                     } finally {
