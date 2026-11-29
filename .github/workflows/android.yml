@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -18,11 +19,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Android SDK and NDK
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
+      - name: Validate Android project
+        run: |
+          test -f settings.gradle
+          test -f app/build.gradle
+          test -f app/src/main/java/vn/trolyai/app/MainActivity.kt
+          test -f app/src/main/java/vn/trolyai/app/MediaProcessor.kt
+          test -f app/src/main/cpp/CMakeLists.txt
+          test -f app/src/main/assets/index.html
+      - name: Build debug APK including llama.cpp native engine
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
