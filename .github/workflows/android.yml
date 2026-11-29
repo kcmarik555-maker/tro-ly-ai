@@ -21,8 +21,8 @@ jobs:
           mkdir -p third_party
           git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git third_party/Vulkan-Headers
           git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers.git third_party/SPIRV-Headers
-          cmake -S third_party/SPIRV-Headers -B third_party/SPIRV-Headers/build \\
-            -DSPIRV_HEADERS_ENABLE_TESTS=OFF \\
+          cmake -S third_party/SPIRV-Headers -B third_party/SPIRV-Headers/build \
+            -DSPIRV_HEADERS_ENABLE_TESTS=OFF \
             -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/third_party/spirv-install"
           cmake --install third_party/SPIRV-Headers/build
           echo "VULKAN_HEADERS_ROOT=$GITHUB_WORKSPACE/third_party/Vulkan-Headers" >> "$GITHUB_ENV"
