@@ -6,6 +6,8 @@ plugins {
 android {
     namespace 'vn.trolyai.app'
     compileSdk 35
+    // Match the tested Android NDK r27c toolchain used by the Mali-G77 Vulkan build.
+    ndkVersion '27.2.12479018'
 
     defaultConfig {
         applicationId 'vn.trolyai.app'
