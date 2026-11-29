@@ -26,6 +26,24 @@ set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod" CACHE STRING "Target ARM CPU architect
 # They are runtime-selected where compatible and provide a safer portable optimization
 # path than forcing global -march flags across heterogeneous big.LITTLE cores.
 set(GGML_CPU_KLEIDIAI ON CACHE BOOL "Enable Arm KleidiAI CPU kernels" FORCE)
+
+# Experimental Mali-G77 Vulkan path. The Android workflow installs host glslc,
+# Vulkan-Headers and SPIRV-Headers; the Vulkan loader itself comes from the NDK.
+set(GGML_VULKAN ON CACHE BOOL "Enable Vulkan backend" FORCE)
+set(GGML_BACKEND_DL ON CACHE BOOL "Load ggml backends dynamically" FORCE)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
+if(DEFINED ENV{VULKAN_HEADERS_ROOT})
+    set(Vulkan_INCLUDE_DIR "$ENV{VULKAN_HEADERS_ROOT}/include" CACHE PATH "Vulkan headers" FORCE)
+endif()
+if(DEFINED ENV{SPIRV_HEADERS_DIR})
+    set(SPIRV-Headers_DIR "$ENV{SPIRV_HEADERS_DIR}" CACHE PATH "SPIR-V headers package" FORCE)
+endif()
+if(DEFINED ENV{VULKAN_GLSLC})
+    set(Vulkan_GLSLC_EXECUTABLE "$ENV{VULKAN_GLSLC}" CACHE FILEPATH "Host GLSL compiler" FORCE)
+endif()
+if(CMAKE_ANDROID_NDK)
+    set(Vulkan_LIBRARY "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/28/libvulkan.so" CACHE FILEPATH "Android Vulkan loader stub" FORCE)
+endif()
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
@@ -36,9 +54,19 @@ FetchContent_Declare(
     GIT_TAG 918fe468dbaae80bcdaf975c1b368023f2578ead
     GIT_SHALLOW FALSE
 )
+FetchContent_GetProperties(llama_cpp)
+if(NOT llama_cpp_POPULATED)
+    FetchContent_Populate(llama_cpp)
+endif()
+
+include(${CMAKE_CURRENT_LIST_DIR}/patch-mali-vulkan.cmake)
 FetchContent_MakeAvailable(llama_cpp)
 
 add_library(trolyai_native SHARED native-ai.cpp)
 target_compile_features(trolyai_native PRIVATE cxx_std_17)
-target_include_directories(trolyai_native PRIVATE ${llama_cpp_SOURCE_DIR}/include ${llama_cpp_SOURCE_DIR}/tools/mtmd)
+target_include_directories(trolyai_native PRIVATE
+    ${llama_cpp_SOURCE_DIR}/include
+    ${llama_cpp_SOURCE_DIR}/tools/mtmd
+    ${llama_cpp_SOURCE_DIR}/ggml/include
+)
 target_link_libraries(trolyai_native PRIVATE llama mtmd android log)
