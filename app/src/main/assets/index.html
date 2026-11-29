@@ -19,8 +19,13 @@
 <b>AI học kiến thức từ Internet</b>
 <p class="hint">Nhập chủ đề để AI tìm kiếm và lưu trích đoạn cùng đường dẫn nguồn vào bộ nhớ trên điện thoại. Khi gặp câu hỏi liên quan, AI sẽ tra cứu lại kho này, kể cả lúc Offline. Nội dung đã lưu là trích đoạn tìm kiếm, không phải tự huấn luyện lại trọng số mô hình.</p>
 <input id="learnQuery" placeholder="Ví dụ: kiến thức mới về pin lithium, Android, khoa học..." style="width:100%;margin:6px 0 10px;padding:10px;border-radius:8px;background:#111318;color:white;border:1px solid #555">
+ <div class="row">
+ <button class="btn" onclick="searchInternetNow()">Tìm kiếm Internet ngay</button>
+ <button class="btn secondary" onclick="learnFromInternet()">Tìm và lưu kiến thức</button>
+ </div>
+ <pre id="internetSearchResults" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#111318;border-radius:8px;padding:10px;margin-top:8px">Kết quả tìm kiếm sẽ hiển thị tại đây. Tìm kiếm web không cần API key.</pre>
 <div class="row">
-<button class="btn" onclick="learnFromInternet()">Học chủ đề này</button>
+<button class="btn" onclick="learnFromInternet()">Lưu kết quả vào kho kiến thức</button>
 <button class="btn secondary" onclick="clearKnowledge()">Xóa kho đã học</button>
 </div>
 <p class="hint" id="knowledgeStatus" style="margin-top:8px">Đang kiểm tra kho kiến thức...</p>
@@ -65,6 +70,9 @@ function pickMmproj(){document.getElementById('mmprojStatus').textContent='Chọ
 function onMmprojSelected(name){document.getElementById('mmprojStatus').textContent='Đã chọn: '+name}
 function refreshKnowledge(){try{onKnowledgeUpdated(Android.getKnowledgeStatus())}catch(e){document.getElementById('knowledgeStatus').textContent='Kho kiến thức chưa khả dụng'}}
 function onKnowledgeUpdated(raw){try{const s=typeof raw==='string'?JSON.parse(raw):raw;document.getElementById('knowledgeStatus').textContent='Đã lưu '+s.count+' mục kiến thức. '+(s.lastUpdated?'Cập nhật gần nhất: '+new Date(s.lastUpdated).toLocaleString():'Chưa có dữ liệu.')}catch(e){document.getElementById('knowledgeStatus').textContent='Không đọc được trạng thái kho kiến thức'}}
+function searchInternetNow(){const q=document.getElementById('learnQuery').value.trim();const out=document.getElementById('internetSearchResults');if(!q){out.textContent='Hãy nhập chủ đề hoặc câu hỏi cần tìm.';return}out.textContent='Đang tìm trên DuckDuckGo; nếu không được sẽ thử Bing...';try{Android.searchInternet(q)}catch(e){out.textContent='Không khởi chạy được tìm kiếm: '+(e.message||String(e))}}
+function onInternetSearchProgress(message){document.getElementById('internetSearchResults').textContent=message}
+function onInternetSearchResults(message){document.getElementById('internetSearchResults').textContent=message}
 function learnFromInternet(){if(chatBusy){document.getElementById('knowledgeStatus').textContent='Hãy đợi câu trả lời hiện tại kết thúc.';return}const q=document.getElementById('learnQuery').value.trim();if(!q){document.getElementById('knowledgeStatus').textContent='Hãy nhập chủ đề muốn học.';return}document.getElementById('knowledgeStatus').textContent='Đang tìm kiếm và lưu kiến thức...';try{Android.learnFromInternet(q)}catch(e){onKnowledgeError(e.message||String(e))}}
 function clearKnowledge(){if(!confirm('Xóa toàn bộ kiến thức đã lưu trên thiết bị?'))return;try{Android.clearLearnedKnowledge()}catch(e){onKnowledgeError(e.message||String(e))}}
 function onKnowledgeProgress(message){document.getElementById('knowledgeStatus').textContent=message}
