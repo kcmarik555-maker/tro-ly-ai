@@ -58,14 +58,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val tempFile = File(modelDir, "selected-model.tmp")
         val backupFile = File(modelDir, "selected-model.backup")
         try {
-            if (!modelFile.exists() && backupFile.isFile) {
+            if (backupFile.isFile) {
+                // A leftover backup means the replacement transaction did not finish cleanup.
+                // Prefer the last known-good model, even if the new file is present.
+                if (modelFile.exists() && !modelFile.delete()) {
+                    return "Không thể thay tệp GGUF dở dang bằng bản sao lưu; hãy kiểm tra bộ nhớ."
+                }
                 if (!backupFile.renameTo(modelFile)) {
                     return "Không thể tự khôi phục mô hình từ bản sao lưu; hãy chọn lại tệp GGUF."
                 }
                 tempFile.delete()
-                return "Đã khôi phục mô hình GGUF sau lần thay tệp bị gián đoạn."
+                return "Đã khôi phục mô hình GGUF an toàn sau lần thay tệp bị gián đoạn."
             }
-            if (modelFile.isFile && backupFile.exists()) backupFile.delete()
             if (tempFile.exists()) tempFile.delete()
         } catch (e: Exception) {
             return "Không thể kiểm tra tệp mô hình cũ: " + (e.message ?: "lỗi không rõ")
