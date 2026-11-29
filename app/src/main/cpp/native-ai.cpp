@@ -16,6 +16,12 @@ static mtmd_context *g_mtmd = nullptr;
 static std::mutex g_mutex;
 static bool g_backend_initialized = false;
 static std::atomic<bool> g_cancel_requested{false};
+
+// llama.cpp invokes this while reading/mapping model tensors. Returning false
+// aborts model loading, so Stop also works before token generation begins.
+static bool model_load_progress(float, void *) {
+    return !g_cancel_requested.load(std::memory_order_relaxed);
+}
 // JNI's GetStringUTFChars uses Modified UTF-8, which differs from UTF-8
 // for supplementary characters (for example emoji). llama.cpp expects UTF-8.
 static std::string from_java(JNIEnv *e, jstring value) {
@@ -131,8 +137,15 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;} if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto mp=llama_model_default_params();
+    mp.progress_callback = model_load_progress;
+    mp.progress_callback_user_data = nullptr;
     g_model=llama_model_load_from_file(p.c_str(),mp);
-    if(!g_model)return to_java(e,"Lỗi: Không đọc được mô hình GGUF.");
+    if(!g_model) {
+        if (g_cancel_requested.load(std::memory_order_relaxed)) {
+            return to_java(e,"Lỗi: Đã dừng nạp mô hình theo yêu cầu.");
+        }
+        return to_java(e,"Lỗi: Không đọc được mô hình GGUF. Kiểm tra tệp, RAM khả dụng và log native.");
+    }
     auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=512;
     cp.n_threads=threads; cp.n_threads_batch=threads;
     g_ctx=llama_init_from_model(g_model,cp);
