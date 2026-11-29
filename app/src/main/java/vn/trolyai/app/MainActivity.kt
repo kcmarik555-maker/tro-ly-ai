@@ -294,6 +294,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             put("models", modelList)
         }.toString()
 
+        @JavascriptInterface fun testModelInference() {
+            executor.execute {
+                val started = System.currentTimeMillis()
+                try {
+                    if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện llama.cpp trong APK.")
+                    val path = prefs.getString("model_path", null)
+                        ?: throw Exception("Chưa chọn mô hình GGUF trong Cài đặt.")
+                    val file = File(path)
+                    if (!file.isFile) throw Exception("Không tìm thấy tệp mô hình đã chọn.")
+                    if (!NativeAi.hasLoadedModel) {
+                        post("onModelSelfTest", JSONObject().put("stage", "loading")
+                            .put("message", "Đang nạp mô hình để thử suy luận...").toString())
+                        val load = NativeAi.loadModel(path, contextSize = 2048, threads = 4)
+                        if (!load.contains("thành công", true)) throw Exception(load)
+                        nativeBackendInitialized = true
+                    }
+                    activeChatCancelled = false
+                    val prompt = "<|im_start|>system\nBạn là trợ lý AI. Trả lời bằng tiếng Việt.\n<|im_end|>\n" +
+                        "<|im_start|>user\nHãy trả lời đúng một câu: Kiểm tra suy luận thành công.\n<|im_end|>\n" +
+                        "<|im_start|>assistant\n"
+                    val answer = NativeAi.generate(prompt, 32, 0.2f)
+                    if (answer.isBlank()) throw Exception("Engine chạy nhưng không sinh được token trả lời.")
+                    post("onModelSelfTest", JSONObject().put("stage", "done")
+                        .put("ok", true).put("elapsedMs", System.currentTimeMillis() - started)
+                        .put("message", "Suy luận thành công trong " +
+                            (System.currentTimeMillis() - started) + " ms.")
+                        .put("sample", answer.take(180)).toString())
+                } catch (e: Exception) {
+                    post("onModelSelfTest", JSONObject().put("stage", "done")
+                        .put("ok", false).put("elapsedMs", System.currentTimeMillis() - started)
+                        .put("message", e.message ?: "Lỗi thử suy luận không xác định.").toString())
+                }
+            }
+        }
+
         @JavascriptInterface fun diagnoseModelStore(): String {
             return try {
                 ModelDiagnostics.inspect(
