@@ -28,6 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private val executor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
+    private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     @Volatile private var nativeBackendInitialized = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +72,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             put("model", prefs.getString("model", "gpt-4o-mini"))
             put("key", prefs.getString("key", ""))
         }.toString()
+
+        @JavascriptInterface fun getSelfDevelopmentStatus(): String = selfDevelopment.dashboard()
+
+        @JavascriptInterface fun rateLastAnswer(helpful: Boolean, answer: String, note: String) {
+            try {
+                val status = selfDevelopment.recordFeedback(helpful, answer, note)
+                post("onSelfDevelopmentUpdated", status)
+            } catch (e: Exception) {
+                post("onError", "Không lưu được phản hồi: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
 
         @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String) {
             prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).putString("key", key).apply()
