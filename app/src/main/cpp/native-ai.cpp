@@ -127,11 +127,9 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject,jstring library_dir){
     std::lock_guard<std::mutex> lock(g_mutex);
     if(!g_backend_initialized){
-        // Android's /proc/self/exe points at app_process, not the APK's native
-        // library directory. Explicitly load dynamic ggml backends from the
-        // app's own lib/arm64 directory before llama_backend_init().
-        const auto dir = from_java(e, library_dir);
-        if (!dir.empty()) ggml_backend_load_all_from_path(dir.c_str());
+        // Stable baseline uses the statically linked CPU backend. Do not infer
+        // GPU readiness from a packaged backend library or a feature probe.
+        (void) library_dir;
         llama_backend_init();
         g_backend_initialized=true;
     }
@@ -156,9 +154,9 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;} if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto mp=llama_model_default_params();
-    // Use Vulkan layer offload when a GPU backend was successfully registered.
-    // If Vulkan is unavailable, preserve the CPU-only fallback.
-    mp.n_gpu_layers = llama_supports_gpu_offload() ? 99 : 0;
+    // CPU-first recovery build: avoid vendor Vulkan driver hangs while the
+    // Mali path is validated independently on the actual handset.
+    mp.n_gpu_layers = 0;
     mp.progress_callback = model_load_progress;
     mp.progress_callback_user_data = nullptr;
     g_model=llama_model_load_from_file(p.c_str(),mp);
@@ -168,7 +166,7 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
         }
         return to_java(e,"Lỗi: Không đọc được mô hình GGUF. Kiểm tra tệp, RAM khả dụng và log native.");
     }
-    auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=512;
+    auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=128; cp.n_ubatch=128;
     cp.n_threads=threads; cp.n_threads_batch=threads;
     cp.abort_callback=inference_abort; cp.abort_callback_data=nullptr;
     g_ctx=llama_init_from_model(g_model,cp);
@@ -219,7 +217,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     llama_memory_clear(llama_get_memory(g_ctx),true);
     // The context can hold thousands of tokens, but the configured decode
     // batch is 512. Prefill in bounded chunks to avoid oversized batches.
-    constexpr int decode_chunk = 512;
+    constexpr int decode_chunk = 128;
     for(int offset = 0; offset < n; offset += decode_chunk) {
         if(g_cancel_requested.load(std::memory_order_relaxed)) return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
         const int chunk = std::min(decode_chunk, n - offset);
@@ -430,7 +428,7 @@ Java_vn_trolyai_app_NativeAi_generateWithImagesNative(JNIEnv *e,jobject,jstring 
     // mtmd's chunk evaluator is synchronous and cannot be interrupted mid-call;
     // check immediately before and after it so cancellation is never ignored.
     if(g_cancel_requested.load(std::memory_order_relaxed)){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");}
-    rc=mtmd_helper_eval_chunks(g_mtmd,g_ctx,chunks,0,0,512,true,&n_past);
+    rc=mtmd_helper_eval_chunks(g_mtmd,g_ctx,chunks,0,0,128,true,&n_past);
     mtmd_input_chunks_free(chunks);
     if(g_cancel_requested.load(std::memory_order_relaxed))return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
     if(rc!=0)return to_java(e,"Lỗi: Engine không xử lý được ảnh. Hãy giảm số ảnh hoặc độ phân giải.");
