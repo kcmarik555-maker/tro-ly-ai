@@ -15,6 +15,16 @@
 <div id="modelDiagResults" class="hint" style="margin-top:8px"></div>
 </section>
 <div id="chat" class="chat"></div>
+<section class="panel" id="knowledge" style="display:block">
+<b>AI học kiến thức từ Internet</b>
+<p class="hint">Nhập chủ đề để AI tìm kiếm và lưu trích đoạn cùng đường dẫn nguồn vào bộ nhớ trên điện thoại. Khi gặp câu hỏi liên quan, AI sẽ tra cứu lại kho này, kể cả lúc Offline. Nội dung đã lưu là trích đoạn tìm kiếm, không phải tự huấn luyện lại trọng số mô hình.</p>
+<input id="learnQuery" placeholder="Ví dụ: kiến thức mới về pin lithium, Android, khoa học..." style="width:100%;margin:6px 0 10px;padding:10px;border-radius:8px;background:#111318;color:white;border:1px solid #555">
+<div class="row">
+<button class="btn" onclick="learnFromInternet()">Học chủ đề này</button>
+<button class="btn secondary" onclick="clearKnowledge()">Xóa kho đã học</button>
+</div>
+<p class="hint" id="knowledgeStatus" style="margin-top:8px">Đang kiểm tra kho kiến thức...</p>
+</section>
 <section class="panel" id="selfDev" style="display:block">
 <b>AI tự cải thiện</b>
 <p class="hint" id="devSummary">Đang tải nhật ký phản hồi...</p>
@@ -51,6 +61,13 @@ function onMediaError(message){document.getElementById('mediaStatus').textConten
 function pickModel(){document.getElementById('status').textContent='Chọn tệp GGUF trong bộ nhớ máy';Android.pickModel()}
 function pickMmproj(){document.getElementById('mmprojStatus').textContent='Chọn tệp mmproj GGUF';Android.pickMmproj()}
 function onMmprojSelected(name){document.getElementById('mmprojStatus').textContent='Đã chọn: '+name}
+function refreshKnowledge(){try{onKnowledgeUpdated(Android.getKnowledgeStatus())}catch(e){document.getElementById('knowledgeStatus').textContent='Kho kiến thức chưa khả dụng'}}
+function onKnowledgeUpdated(raw){try{const s=typeof raw==='string'?JSON.parse(raw):raw;document.getElementById('knowledgeStatus').textContent='Đã lưu '+s.count+' mục kiến thức. '+(s.lastUpdated?'Cập nhật gần nhất: '+new Date(s.lastUpdated).toLocaleString():'Chưa có dữ liệu.')}catch(e){document.getElementById('knowledgeStatus').textContent='Không đọc được trạng thái kho kiến thức'}}
+function learnFromInternet(){if(chatBusy){document.getElementById('knowledgeStatus').textContent='Hãy đợi câu trả lời hiện tại kết thúc.';return}const q=document.getElementById('learnQuery').value.trim();if(!q){document.getElementById('knowledgeStatus').textContent='Hãy nhập chủ đề muốn học.';return}document.getElementById('knowledgeStatus').textContent='Đang tìm kiếm và lưu kiến thức...';try{Android.learnFromInternet(q)}catch(e){onKnowledgeError(e.message||String(e))}}
+function clearKnowledge(){if(!confirm('Xóa toàn bộ kiến thức đã lưu trên thiết bị?'))return;try{Android.clearLearnedKnowledge()}catch(e){onKnowledgeError(e.message||String(e))}}
+function onKnowledgeProgress(message){document.getElementById('knowledgeStatus').textContent=message}
+function onKnowledgeLearned(raw){try{const r=typeof raw==='string'?JSON.parse(raw):raw;document.getElementById('knowledgeStatus').textContent='Đã học và lưu '+r.count+' kết quả cho chủ đề: '+r.query+'.'}catch(e){document.getElementById('knowledgeStatus').textContent='Đã hoàn tất tìm kiếm.'}}
+function onKnowledgeError(message){document.getElementById('knowledgeStatus').textContent='Không học được: '+message}
 function refreshSelfDevelopment(){try{onSelfDevelopmentUpdated(Android.getSelfDevelopmentStatus())}catch(e){document.getElementById('devSummary').textContent='Nhật ký tự cải thiện chưa khả dụng'}}
 function onSelfDevelopmentUpdated(raw){try{const s=typeof raw==='string'?JSON.parse(raw):raw;document.getElementById('devSummary').textContent='Đã ghi nhận '+s.feedbackCount+' phản hồi ('+s.positiveCount+' hữu ích, '+s.negativeCount+' cần cải thiện). Đề xuất đang chờ: '+s.pendingCount+'.';document.getElementById('devNextStep').textContent=s.nextStep||'';const list=document.getElementById('devProposals');list.replaceChildren();(s.proposals||[]).forEach(p=>{const item=document.createElement('div');item.style='padding:8px 0;border-top:1px solid #383b44';const title=document.createElement('div');title.textContent='• '+p.title+(p.detail?' — '+p.detail:'');item.appendChild(title);const actions=document.createElement('div');actions.style='display:flex;gap:8px;margin-top:6px';const done=document.createElement('button');done.className='btn';done.textContent='Đã xem xét';done.onclick=()=>Android.resolveSelfDevProposal(p.id,true);const skip=document.createElement('button');skip.className='btn secondary';skip.textContent='Bỏ qua';skip.onclick=()=>Android.resolveSelfDevProposal(p.id,false);actions.append(done,skip);item.appendChild(actions);list.appendChild(item)})}catch(e){document.getElementById('devSummary').textContent='Không đọc được nhật ký tự cải thiện'}}
 
@@ -69,5 +86,5 @@ function send(){const i=document.getElementById('message'),q=i.value.trim();if(!
 function stopChat(){if(!chatBusy)return;document.getElementById('stopBtn').disabled=true;document.getElementById('status').textContent=activeTaskStage==='loading'?'Đã nhận lệnh dừng. Đang nạp GGUF; cần chờ bước nạp kết thúc vì không thể ngắt an toàn giữa chừng…':'Đã nhận lệnh dừng. llama.cpp sẽ dừng tại điểm kiểm tra hủy tiếp theo…';try{Android.cancelChat()}catch(e){onError(e.message||String(e))}}
 function onAnswer(a){pendingMedia=[];document.getElementById('mediaStatus').textContent='';activeTaskStage='idle';clearReplyWatchdog();const p=document.querySelector('.pending');if(p)p.remove();lastAnswer=a;add(a,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
 function onError(e){activeTaskStage='idle';clearReplyWatchdog();const p=document.querySelector('.pending');if(p)p.remove();add('Lỗi: '+e,'bot');setChatBusy(false);document.getElementById('status').textContent=''}
-function listen(){Android.listen()}function onRecognized(t){document.getElementById('message').value=t;send()}function speakLast(){if(lastAnswer)Android.speak(lastAnswer)}window.onload=()=>{load();refreshSelfDevelopment()};
+function listen(){Android.listen()}function onRecognized(t){document.getElementById('message').value=t;send()}function speakLast(){if(lastAnswer)Android.speak(lastAnswer)}window.onload=()=>{load();refreshSelfDevelopment();refreshKnowledge()};
 </script></body></html>
