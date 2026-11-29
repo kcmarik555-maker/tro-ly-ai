@@ -42,7 +42,12 @@ class MainActivity : Activity() {
         status = TextView(this).apply { text = "Chưa chọn mô hình GGUF" }
         choose = Button(this).apply {
             text = "Chọn mô hình GGUF"
-            setOnClickListener { chooseModel() }
+            isEnabled = true
+            setOnClickListener {
+                status.text = "Đang mở trình chọn tệp…"
+                runCatching { chooseModel() }
+                    .onFailure { status.text = "Không mở được trình chọn tệp: ${it.message}" }
+            }
         }
         transcript = TextView(this).apply {
             text = "Xin chào! Hãy chọn mô hình GGUF để bắt đầu trò chuyện offline.\n"
@@ -50,13 +55,22 @@ class MainActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { addView(transcript) }
         prompt = EditText(this).apply { hint = "Nhập câu hỏi…"; minLines = 2 }
-        send = Button(this).apply { text = "Gửi"; setOnClickListener { submit() } }
+        send = Button(this).apply {
+            text = "Gửi"
+            isEnabled = true
+            setOnClickListener {
+                status.text = "Đã nhận thao tác Gửi"
+                submit()
+            }
+        }
         val stop = Button(this).apply {
             text = "Dừng"
+            isEnabled = true
             setOnClickListener {
                 stopRequested.set(true)
-                synchronized(nativeControlLock) { NativeEngine.stop() }
-                status.text = "Đã gửi yêu cầu dừng…"
+                status.text = "Đã nhận lệnh dừng"
+                runCatching { NativeEngine.stop() }
+                    .onFailure { status.text = "Lệnh dừng: ${it.message}" }
             }
         }
         root.addView(title)
@@ -70,7 +84,10 @@ class MainActivity : Activity() {
         })
         setContentView(root)
         restoreConversation()
-        restoreSavedModel()
+        // Defer loading a previously selected multi-GB model until explicitly requested.
+        choose.isEnabled = true
+        send.isEnabled = true
+        status.text = "Sẵn sàng. Chọn tệp GGUF để bắt đầu."
     }
 
     private fun restoreSavedModel() {
@@ -164,7 +181,10 @@ class MainActivity : Activity() {
 
     private fun submit() {
         val question = prompt.text.toString().trim()
-        if (question.isEmpty()) return
+        if (question.isEmpty()) {
+            status.text = "Hãy nhập câu hỏi trước khi nhấn Gửi"
+            return
+        }
         if (modelPath == null) {
             status.text = "Bạn cần chọn mô hình GGUF trước"
             return
