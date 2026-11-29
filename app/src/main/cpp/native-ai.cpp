@@ -270,6 +270,11 @@ Java_vn_trolyai_app_NativeAi_releaseBackendNative(JNIEnv *,jobject){
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_vn_trolyai_app_NativeAi_resetCancellationNative(JNIEnv *,jobject){
+    g_cancel_requested.store(false, std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_vn_trolyai_app_NativeAi_cancelGenerationNative(JNIEnv *,jobject){
     g_cancel_requested.store(true, std::memory_order_relaxed);
 }
