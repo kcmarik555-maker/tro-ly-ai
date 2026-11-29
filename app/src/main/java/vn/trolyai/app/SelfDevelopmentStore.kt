@@ -126,15 +126,12 @@ class SelfDevelopmentStore(context: Context) {
             val backupState = parse(backup)
             if (backupState != null) {
                 stateFile.parentFile?.mkdirs()
-                val restoreTemp = File(stateFile.parentFile, "state.restore.tmp")
                 try {
-                    restoreTemp.writeText(backupState.toString(), Charsets.UTF_8)
-                    if (restoreTemp.renameTo(stateFile)) backupState else backupState
+                    backup.copyTo(stateFile, overwrite = true)
                 } catch (_: Exception) {
-                    backupState
-                } finally {
-                    if (restoreTemp.exists()) restoreTemp.delete()
+                    // Keep the parsed backup in memory even if disk restoration fails.
                 }
+                backupState
             } else {
                 JSONObject()
             }
