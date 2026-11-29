@@ -135,7 +135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val guidance = selfDevelopment.systemGuidance()
                         val systemPrompt = "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. " + guidance
                         val prompt = StringBuilder("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
-                        for ((role, content) in boundedHistory(history, maxMessages = 12, maxChars = 7000, perMessage = 2500)) {
+                        for ((role, content) in boundedHistory(history, maxMessages = 12, maxChars = 3500, perMessage = 1600)) {
                             prompt.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
                         }
                         prompt.append("<|im_start|>assistant\n")
