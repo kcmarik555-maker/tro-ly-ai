@@ -1,0 +1,96 @@
+package vn.trolyai.app
+
+import android.os.StatFs
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+
+/** Read-only diagnostics for the private GGUF model store. */
+object ModelDiagnostics {
+    fun inspect(
+        modelDir: File,
+        selectedPath: String?,
+        nativeAvailable: Boolean,
+        modelLoaded: Boolean
+    ): String {
+        val checks = JSONArray()
+        var errors = 0
+        var warnings = 0
+        fun add(name: String, status: String, detail: String) {
+            checks.put(JSONObject().put("name", name).put("status", status).put("detail", detail))
+            if (status == "error") errors++
+            if (status == "warning") warnings++
+        }
+
+        val dirOk = modelDir.exists() || modelDir.mkdirs()
+        add("Kho mô hình", if (dirOk && modelDir.isDirectory && modelDir.canRead()) "ok" else "error",
+            if (dirOk && modelDir.isDirectory && modelDir.canRead()) "Thư mục riêng của ứng dụng có thể đọc."
+            else "Không thể tạo hoặc đọc thư mục models.")
+
+        val files = if (modelDir.isDirectory) modelDir.listFiles() ?: emptyArray() else emptyArray()
+        val gguf = files.filter { it.isFile && it.extension.equals("gguf", true) }
+        val selected = selectedPath?.let { File(it).canonicalFile }
+        val selectedInside = try {
+            selected != null && selected.parentFile == modelDir.canonicalFile
+        } catch (_: Exception) { false }
+        val selectedFile = if (selectedInside) selected else null
+
+        add("Danh sách GGUF", if (gguf.isNotEmpty()) "ok" else "warning",
+            if (gguf.isNotEmpty()) "Tìm thấy ${gguf.size} tệp GGUF trong kho."
+            else "Chưa tìm thấy tệp .gguf. Hãy nhập mô hình bằng nút Thêm mô hình GGUF.")
+
+        val temp = files.filter { it.name.endsWith(".tmp", true) }
+        val backup = files.filter { it.name.endsWith(".backup", true) }
+        add("Tệp nhập dở dang", if (temp.isEmpty() && backup.isEmpty()) "ok" else "warning",
+            if (temp.isEmpty() && backup.isEmpty()) "Không phát hiện tệp tạm hoặc bản sao lưu tồn đọng."
+            else "Có ${temp.size} tệp .tmp và ${backup.size} tệp .backup; lần nhập trước có thể bị gián đoạn.")
+
+        if (selectedPath.isNullOrBlank()) {
+            add("Mô hình đang chọn", "warning", "Chưa chọn mô hình mặc định.")
+        } else if (selectedFile == null || !selectedFile.isFile) {
+            add("Mô hình đang chọn", "error", "Đường dẫn đã lưu không còn tồn tại hoặc nằm ngoài kho mô hình. Hãy chọn lại GGUF.")
+        } else {
+            val length = selectedFile.length()
+            val headerOk = try {
+                FileInputStream(selectedFile).use { input ->
+                    val magic = ByteArray(4)
+                    var offset = 0
+                    while (offset < 4) {
+                        val n = input.read(magic, offset, 4 - offset)
+                        if (n < 0) break
+                        offset += n
+                    }
+                    offset == 4 && String(magic, Charsets.US_ASCII) == "GGUF"
+                }
+            } catch (_: Exception) { false }
+            val validSize = length >= 1024L * 1024L
+            add("Tệp mô hình", if (headerOk && validSize && selectedFile.canRead()) "ok" else "error",
+                when {
+                    !selectedFile.canRead() -> "Không có quyền đọc tệp mô hình."
+                    !validSize -> "Tệp quá nhỏ hoặc rỗng (${length} byte). Có thể tải chưa hoàn tất."
+                    !headerOk -> "Sai chữ ký GGUF. Tệp có thể hỏng hoặc không phải mô hình GGUF."
+                    else -> "${selectedFile.name} — ${"%.2f".format(java.util.Locale.US, length / 1073741824.0)} GB; chữ ký GGUF hợp lệ."
+                })
+        }
+
+        val free = try { StatFs(modelDir.absolutePath).availableBytes } catch (_: Exception) { -1L }
+        add("Dung lượng lưu trữ", if (free < 0) "warning" else if (free < 512L * 1024L * 1024L) "warning" else "ok",
+            if (free < 0) "Không đọc được dung lượng trống."
+            else "Còn ${"%.2f".format(java.util.Locale.US, free / 1073741824.0)} GB trống.")
+
+        add("Thư viện llama.cpp", if (nativeAvailable) "ok" else "error",
+            if (nativeAvailable) "Thư viện native đã nạp." else "Không nạp được libtrolyai_native.so hoặc thư viện phụ thuộc.")
+        add("Trạng thái nạp", if (modelLoaded) "ok" else "warning",
+            if (modelLoaded) "Mô hình đang được nạp trong RAM."
+            else "Chưa có mô hình trong RAM; cần chọn Offline và nạp mô hình trước khi chat.")
+
+        val advice = when {
+            errors > 0 -> "Phát hiện lỗi kho mô hình hoặc thư viện. Sửa các mục màu đỏ rồi chạy chẩn đoán lại."
+            warnings > 0 -> "Chưa thấy lỗi nghiêm trọng. Kiểm tra các cảnh báo; nếu chat vẫn treo, cần lấy log lúc nạp và sinh token."
+            else -> "Các kiểm tra cơ bản đều đạt. Chẩn đoán này chưa thay thế kiểm thử suy luận thực tế."
+        }
+        return JSONObject().put("errorCount", errors).put("warningCount", warnings)
+            .put("checks", checks).put("advice", advice).toString()
+    }
+}
