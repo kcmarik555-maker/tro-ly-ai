@@ -116,43 +116,43 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint nctx,jint threads){
     std::lock_guard<std::mutex> lock(g_mutex);
     if (nctx < 512 || nctx > 8192) {
-        return to_java(e,"Kích thước ngữ cảnh phải nằm trong khoảng 512 đến 8192 token.");
+        return to_java(e,"Lỗi: Kích thước ngữ cảnh phải nằm trong khoảng 512 đến 8192 token.");
     }
     if (threads < 1 || threads > 8) {
-        return to_java(e,"Số luồng CPU phải nằm trong khoảng 1 đến 8.");
+        return to_java(e,"Lỗi: Số luồng CPU phải nằm trong khoảng 1 đến 8.");
     }
     auto p=from_java(e,path);
-    if (p.empty()) return to_java(e,"Đường dẫn mô hình không hợp lệ.");
+    if (p.empty()) return to_java(e,"Lỗi: Đường dẫn mô hình không hợp lệ.");
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto mp=llama_model_default_params();
     g_model=llama_model_load_from_file(p.c_str(),mp);
-    if(!g_model)return to_java(e,"Không đọc được mô hình GGUF.");
+    if(!g_model)return to_java(e,"Lỗi: Không đọc được mô hình GGUF.");
     auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=512;
     cp.n_threads=threads; cp.n_threads_batch=threads;
     g_ctx=llama_init_from_model(g_model,cp);
-    if(!g_ctx){llama_model_free(g_model);g_model=nullptr;return to_java(e,"Không tạo được ngữ cảnh AI.");}
+    if(!g_ctx){llama_model_free(g_model);g_model=nullptr;return to_java(e,"Lỗi: Không tạo được ngữ cảnh AI.");}
     return to_java(e,"Đã nạp mô hình GGUF thành công.");
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jint max_tokens,jfloat temperature){
     std::lock_guard<std::mutex> lock(g_mutex);
-    if(!g_model||!g_ctx)return to_java(e,"Mô hình chưa được nạp.");
-    if (max_tokens < 1) return to_java(e,"Số token trả lời phải lớn hơn 0.");
+    if(!g_model||!g_ctx)return to_java(e,"Lỗi: Mô hình chưa được nạp.");
+    if (max_tokens < 1) return to_java(e,"Lỗi: Số token trả lời phải lớn hơn 0.");
     const int safe_max_tokens = std::min((int)max_tokens, 1024);
     const float safe_temperature = std::isfinite(temperature)
         ? (temperature > 0.0f ? std::clamp(temperature, 0.1f, 2.0f) : 0.7f)
         : 0.7f;
-    if (!prompt) return to_java(e,"Nội dung đầu vào không hợp lệ.");
+    if (!prompt) return to_java(e,"Lỗi: Nội dung đầu vào không hợp lệ.");
     auto input=from_java(e,prompt);
     constexpr size_t max_prompt_bytes = 1024 * 1024;
     if (input.size() > max_prompt_bytes) {
-        return to_java(e,"Nội dung đầu vào vượt giới hạn 1 MB. Hãy rút gọn lịch sử trò chuyện.");
+        return to_java(e,"Lỗi: Nội dung đầu vào vượt giới hạn 1 MB. Hãy rút gọn lịch sử trò chuyện.");
     }
     const auto *v=llama_model_get_vocab(g_model);
     const int context_limit = (int)llama_n_ctx(g_ctx);
-    if (context_limit < 8) return to_java(e,"Ngữ cảnh mô hình không hợp lệ.");
+    if (context_limit < 8) return to_java(e,"Lỗi: Ngữ cảnh mô hình không hợp lệ.");
     // Never size the token vector from raw prompt bytes: token count is
     // bounded by the configured context, not by an arbitrarily large input.
     std::vector<llama_token> toks((size_t)context_limit);
@@ -162,17 +162,17 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         // Widen before negation so even an unexpected INT_MIN cannot overflow.
         const int64_t required_signed = -(int64_t)n;
         if (required_signed <= 0 || required_signed > (int64_t)(context_limit - 4)) {
-            return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
+            return to_java(e,"Lỗi: Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
         }
         const size_t required = (size_t)required_signed;
         toks.resize(required);
         n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
     }
-    if(n<=0)return to_java(e,"Không mã hóa được nội dung.");
+    if(n<=0)return to_java(e,"Lỗi: Không mã hóa được nội dung.");
     // Validate the tokenizer's returned count before resizing the vector.
     // This keeps even an unexpected positive return value within the context cap.
     if(n > context_limit - 4 || (size_t)n > toks.size()) {
-        return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
+        return to_java(e,"Lỗi: Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
     }
     toks.resize((size_t)n);
     llama_memory_clear(llama_get_memory(g_ctx),true);
@@ -183,20 +183,20 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         const int chunk = std::min(decode_chunk, n - offset);
         auto batch = llama_batch_get_one(toks.data() + offset, chunk);
         if(llama_decode(g_ctx, batch) != 0)
-            return to_java(e,"Lỗi xử lý prompt. Hãy rút gọn nội dung hoặc kiểm tra bộ nhớ.");
+            return to_java(e,"Lỗi: Lỗi xử lý prompt. Hãy rút gọn nội dung hoặc kiểm tra bộ nhớ.");
     }
     const int generation_limit = std::max(0, std::min(safe_max_tokens, context_limit - n - 1));
-    if(generation_limit == 0) return to_java(e,"Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
+    if(generation_limit == 0) return to_java(e,"Lỗi: Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
     auto sp=llama_sampler_chain_default_params();
     auto *sampler=llama_sampler_chain_init(sp);
-    if(!sampler) return to_java(e,"Không khởi tạo được bộ lấy mẫu.");
+    if(!sampler) return to_java(e,"Lỗi: Không khởi tạo được bộ lấy mẫu.");
     auto *temp_sampler=llama_sampler_init_temp(safe_temperature);
     auto *dist_sampler=llama_sampler_init_dist(LLAMA_DEFAULT_SEED);
     if(!temp_sampler || !dist_sampler) {
         if(temp_sampler) llama_sampler_free(temp_sampler);
         if(dist_sampler) llama_sampler_free(dist_sampler);
         llama_sampler_free(sampler);
-        return to_java(e,"Không đủ bộ nhớ để khởi tạo bộ lấy mẫu.");
+        return to_java(e,"Lỗi: Không đủ bộ nhớ để khởi tạo bộ lấy mẫu.");
     }
     llama_sampler_chain_add(sampler,temp_sampler);
     llama_sampler_chain_add(sampler,dist_sampler);
@@ -214,13 +214,13 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
             const size_t required = (size_t)(-(int64_t)count);
             if(required == 0 || required > max_token_piece_bytes) {
                 llama_sampler_free(sampler);
-                return to_java(e,"Token đầu ra vượt giới hạn bộ nhớ an toàn.");
+                return to_java(e,"Lỗi: Token đầu ra vượt giới hạn bộ nhớ an toàn.");
             }
             larger.resize(required);
             count=llama_token_to_piece(v,token,larger.data(),(int32_t)larger.size(),0,true);
             if (count < 0 || (size_t)count > larger.size()) {
                 llama_sampler_free(sampler);
-                return to_java(e,"Không thể giải mã token đầu ra an toàn.");
+                return to_java(e,"Lỗi: Không thể giải mã token đầu ra an toàn.");
             }
             piece_data = larger.data();
         }
@@ -228,7 +228,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
             const size_t piece_capacity = larger.empty() ? sizeof(piece) : larger.size();
             if ((size_t)count > piece_capacity) {
                 llama_sampler_free(sampler);
-                return to_java(e,"Kích thước token đầu ra không hợp lệ.");
+                return to_java(e,"Lỗi: Kích thước token đầu ra không hợp lệ.");
             }
             const size_t remaining = max_output_bytes - out.size();
             // Keep UTF-8 token pieces intact; never truncate in the middle
@@ -239,7 +239,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         }
         if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0) {
             llama_sampler_free(sampler);
-            return to_java(e,"Lỗi giải mã trong lúc tạo câu trả lời. Hãy thử lại hoặc giảm độ dài nội dung.");
+            return to_java(e,"Lỗi: Lỗi giải mã trong lúc tạo câu trả lời. Hãy thử lại hoặc giảm độ dài nội dung.");
         }
     }
     llama_sampler_free(sampler);
