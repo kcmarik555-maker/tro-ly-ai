@@ -37,6 +37,24 @@ class SelfDevelopmentStore(context: Context) {
     fun dashboard(): String = dashboardJson(readState())
 
     @Synchronized
+    fun resolveProposal(id: String, accepted: Boolean): String {
+        val state = readState()
+        val proposals = state.optJSONArray("proposals") ?: JSONArray()
+        var found = false
+        for (i in 0 until proposals.length()) {
+            val item = proposals.optJSONObject(i) ?: continue
+            if (item.optString("id") == id) {
+                item.put("status", if (accepted) "accepted_for_followup" else "dismissed")
+                item.put("updatedAt", System.currentTimeMillis())
+                found = true
+                break
+            }
+        }
+        if (found) writeState(state)
+        return dashboardJson(state)
+    }
+
+    @Synchronized
     fun systemGuidance(): String {
         val proposals = readState().optJSONArray("proposals") ?: JSONArray()
         val categories = linkedSetOf<String>()
@@ -109,8 +127,16 @@ class SelfDevelopmentStore(context: Context) {
         stateFile.parentFile?.mkdirs()
         val temp = File(stateFile.parentFile, "state.tmp")
         temp.writeText(state.toString(), Charsets.UTF_8)
-        if (stateFile.exists() && !stateFile.delete()) throw IllegalStateException("Không thể cập nhật nhật ký tự cải thiện")
-        if (!temp.renameTo(stateFile)) throw IllegalStateException("Không thể lưu nhật ký tự cải thiện")
+        val backup = File(stateFile.parentFile, "state.bak")
+        if (stateFile.exists()) {
+            if (backup.exists()) backup.delete()
+            if (!stateFile.renameTo(backup)) throw IllegalStateException("Không thể sao lưu nhật ký tự cải thiện")
+        }
+        if (!temp.renameTo(stateFile)) {
+            if (backup.exists()) backup.renameTo(stateFile)
+            throw IllegalStateException("Không thể lưu nhật ký tự cải thiện")
+        }
+        if (backup.exists()) backup.delete()
     }
 
     private fun dashboardJson(state: JSONObject): String {
