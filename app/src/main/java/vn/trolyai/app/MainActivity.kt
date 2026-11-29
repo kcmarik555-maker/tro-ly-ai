@@ -798,36 +798,76 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun importMmproj(uri: android.net.Uri) {
         executor.execute {
+            val modelDir = File(filesDir, "models").apply { mkdirs() }
+            val temp = File(modelDir, "vision-projector.tmp")
+            val target = File(modelDir, "vision-projector.gguf")
+            val backup = File(modelDir, "vision-projector.backup")
             try {
-                val modelDir = File(filesDir, "models").apply { mkdirs() }
-                val temp = File(modelDir, "vision-projector.tmp")
-                val target = File(modelDir, "vision-projector.gguf")
+                temp.delete()
+                backup.delete()
                 contentResolver.openInputStream(uri)?.use { input ->
                     val magic = ByteArray(4)
                     var offset = 0
-                    while (offset < 4) { val n = input.read(magic, offset, 4-offset); if (n < 0) break; offset += n }
-                    if (offset != 4 || String(magic, Charsets.US_ASCII) != "GGUF") throw Exception("Tệp mmproj không có chữ ký GGUF hợp lệ")
+                    while (offset < 4) {
+                        val n = input.read(magic, offset, 4 - offset)
+                        if (n < 0) break
+                        offset += n
+                    }
+                    if (offset != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                        throw Exception("Tệp mmproj không có chữ ký GGUF hợp lệ")
+                    }
                 } ?: throw Exception("Không đọc được tệp mmproj")
                 contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(temp).use { output ->
-                        val buffer = ByteArray(1024*1024)
-                        var copied=0L
-                        while(true) {
-                            val n=input.read(buffer); if(n<0) break
+                        val buffer = ByteArray(1024 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
                             copied += n
-                            if(copied > 4L*1024*1024*1024) throw Exception("mmproj vượt giới hạn 4 GB")
-                            if(StatFs(filesDir.absolutePath).availableBytes < n + 128L*1024*1024) throw Exception("Không đủ dung lượng trống")
-                            output.write(buffer,0,n)
+                            if (copied > 4L * 1024 * 1024 * 1024) {
+                                throw Exception("mmproj vượt giới hạn 4 GB")
+                            }
+                            if (StatFs(filesDir.absolutePath).availableBytes < n.toLong() + 128L * 1024 * 1024) {
+                                throw Exception("Không đủ dung lượng trống")
+                            }
+                            output.write(buffer, 0, n)
                         }
                         output.fd.sync()
                     }
                 } ?: throw Exception("Không thể sao chép mmproj")
-                if(temp.length()<8L) throw Exception("Tệp mmproj quá nhỏ hoặc bị lỗi")
-                if(target.exists() && !target.delete()) throw Exception("Không thể thay mmproj cũ")
-                if(!temp.renameTo(target)) throw Exception("Không thể lưu mmproj")
-                prefs.edit().putString("mmproj_path",target.absolutePath).commit()
-                post("onMmprojSelected",target.name)
-            } catch(e:Exception) { post("onMediaError",e.message ?: "Không nhập được mmproj") }
+                if (temp.length() < 8L) throw Exception("Tệp mmproj quá nhỏ hoặc bị lỗi")
+                FileInputStream(temp).use { copied ->
+                    val magic = ByteArray(4)
+                    val count = copied.read(magic)
+                    if (count != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                        throw Exception("Tệp mmproj sau khi sao chép không hợp lệ")
+                    }
+                }
+                if (target.exists() && !target.renameTo(backup)) {
+                    throw Exception("Không thể sao lưu mmproj đang dùng")
+                }
+                try {
+                    if (!temp.renameTo(target)) throw Exception("Không thể lưu mmproj mới")
+                    if (!prefs.edit().putString("mmproj_path", target.absolutePath).commit()) {
+                        throw Exception("Không thể lưu lựa chọn mmproj")
+                    }
+                    if (backup.exists()) backup.delete()
+                    post("onMmprojSelected", target.name)
+                } catch (replaceError: Exception) {
+                    if (target.exists() && !target.delete()) {
+                        throw Exception("Không thể dọn mmproj mới để khôi phục bản trước")
+                    }
+                    if (backup.exists() && !backup.renameTo(target)) {
+                        throw Exception("Không thể khôi phục mmproj trước đó")
+                    }
+                    throw replaceError
+                }
+            } catch (e: Exception) {
+                post("onMediaError", e.message ?: "Không nhập được mmproj")
+            } finally {
+                if (temp.exists()) temp.delete()
+            }
         }
     }
 
