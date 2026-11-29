@@ -351,7 +351,17 @@ Java_vn_trolyai_app_NativeAi_generateWithImagesNative(JNIEnv *e,jobject,jstring 
             return to_java(e,"Lỗi: Ảnh vượt giới hạn 2 MB mỗi ảnh hoặc 8 MB mỗi lượt.");
         }
         total_bytes+=(size_t)len;
+        if(g_cancel_requested.load(std::memory_order_relaxed)){
+            e->DeleteLocalRef(arr);
+            for(auto *b:owned) mtmd_bitmap_free(b);
+            return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
+        }
         jbyte *raw=e->GetByteArrayElements(arr,nullptr);
+        if(!raw){
+            e->DeleteLocalRef(arr);
+            for(auto *b:owned) mtmd_bitmap_free(b);
+            return to_java(e,"Lỗi: Không đủ bộ nhớ để đọc dữ liệu ảnh.");
+        }
         auto opt=mtmd_helper_init_opt_default();
         auto wrapper=mtmd_helper_bitmap_init_from_buf(g_mtmd,(const unsigned char*)raw,(size_t)len,false,opt);
         e->ReleaseByteArrayElements(arr,raw,JNI_ABORT);
@@ -373,10 +383,15 @@ Java_vn_trolyai_app_NativeAi_generateWithImagesNative(JNIEnv *e,jobject,jstring 
     for(auto *b:owned) mtmd_bitmap_free(b);
     if(rc!=0){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Không mã hóa được ảnh bằng mmproj.");}
     if(g_cancel_requested.load(std::memory_order_relaxed)){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");}
+    if(max_tokens<1){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Số token trả lời phải lớn hơn 0.");}
     llama_memory_clear(llama_get_memory(g_ctx),true);
     llama_pos n_past=0;
+    // mtmd's chunk evaluator is synchronous and cannot be interrupted mid-call;
+    // check immediately before and after it so cancellation is never ignored.
+    if(g_cancel_requested.load(std::memory_order_relaxed)){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");}
     rc=mtmd_helper_eval_chunks(g_mtmd,g_ctx,chunks,0,0,512,true,&n_past);
     mtmd_input_chunks_free(chunks);
+    if(g_cancel_requested.load(std::memory_order_relaxed))return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
     if(rc!=0)return to_java(e,"Lỗi: Engine không xử lý được ảnh. Hãy giảm số ảnh hoặc độ phân giải.");
     const auto *v=llama_model_get_vocab(g_model);
     const int limit=std::min((int)max_tokens,256);
