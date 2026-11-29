@@ -104,12 +104,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return ""
     }
 
+    private fun isPrivateOrLoopbackHost(rawHost: String): Boolean {
+        val host = rawHost.trim().removePrefix("[").removeSuffix("]").lowercase()
+        if (host == "localhost" || host.endsWith(".localhost") || host == "::1") return true
+        if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true
+        val octets = host.split(".")
+        if (octets.size != 4) return false
+        val ip = octets.map { it.toIntOrNull() ?: return false }
+        if (ip.any { it !in 0..255 }) return false
+        return ip[0] == 10 ||
+            ip[0] == 127 ||
+            (ip[0] == 172 && ip[1] in 16..31) ||
+            (ip[0] == 192 && ip[1] == 168) ||
+            (ip[0] == 169 && ip[1] == 254)
+    }
+
     private fun validatedApiUrl(endpoint: String, mode: String): URL {
         val parsed = URL(endpoint)
         val secure = parsed.protocol.equals("https", ignoreCase = true)
-        val explicitlyLocalMode = mode == "local" && parsed.protocol.equals("http", ignoreCase = true)
-        require(parsed.host.isNotBlank() && (secure || explicitlyLocalMode)) {
-            "Kết nối online bắt buộc dùng HTTPS để bảo vệ khóa API. HTTP chỉ được phép khi kiểm tra máy chủ ở chế độ local."
+        val localHttp = mode == "local" &&
+            parsed.protocol.equals("http", ignoreCase = true) &&
+            isPrivateOrLoopbackHost(parsed.host)
+        require(parsed.host.isNotBlank() && (secure || localHttp)) {
+            "Dùng HTTPS cho máy chủ online. HTTP chỉ được phép với máy chủ local trong mạng riêng hoặc localhost."
         }
         return parsed
     }
