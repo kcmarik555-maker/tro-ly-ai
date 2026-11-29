@@ -1,0 +1,114 @@
+package vn.trolyai.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/**
+ * On-device learning journal. It stores user feedback and improvement proposals;
+ * it never edits executable code or silently changes model weights.
+ */
+class SelfDevelopmentStore(context: Context) {
+    private val stateFile = File(context.filesDir, "self-development/state.json")
+
+    @Synchronized
+    fun recordFeedback(helpful: Boolean, answer: String, note: String): String {
+        val state = readState()
+        val feedback = state.optJSONArray("feedback") ?: JSONArray()
+        val cleanNote = note.trim().take(500)
+        feedback.put(JSONObject().apply {
+            put("id", UUID.randomUUID().toString())
+            put("createdAt", System.currentTimeMillis())
+            put("helpful", helpful)
+            put("answerExcerpt", answer.trim().take(240))
+            put("note", cleanNote)
+        })
+        while (feedback.length() > 100) feedback.remove(0)
+        state.put("feedback", feedback)
+
+        if (!helpful) addProposalIfNeeded(state, cleanNote)
+        writeState(state)
+        return dashboardJson(state)
+    }
+
+    @Synchronized
+    fun dashboard(): String = dashboardJson(readState())
+
+    private fun addProposalIfNeeded(state: JSONObject, note: String) {
+        val proposals = state.optJSONArray("proposals") ?: JSONArray()
+        val category = when {
+            note.contains("sai", true) || note.contains("nhầm", true) || note.contains("không đúng", true) -> "accuracy"
+            note.contains("dài", true) || note.contains("ngắn", true) || note.contains("dễ hiểu", true) -> "style"
+            note.contains("chậm", true) || note.contains("treo", true) || note.contains("lag", true) -> "performance"
+            note.contains("thiếu", true) || note.contains("bổ sung", true) -> "coverage"
+            else -> "review"
+        }
+        val duplicate = (0 until proposals.length()).any { i ->
+            proposals.optJSONObject(i)?.optString("category") == category &&
+                proposals.optJSONObject(i)?.optString("status") == "pending"
+        }
+        if (duplicate) return
+
+        val title = when (category) {
+            "accuracy" -> "Cải thiện độ chính xác và kiểm tra lại thông tin"
+            "style" -> "Điều chỉnh độ dài và cách trình bày câu trả lời"
+            "performance" -> "Điều tra tốc độ phản hồi và độ ổn định"
+            "coverage" -> "Bổ sung kiến thức cho chủ đề còn thiếu"
+            else -> "Rà soát câu trả lời bị đánh giá chưa tốt"
+        }
+        proposals.put(JSONObject().apply {
+            put("id", UUID.randomUUID().toString())
+            put("createdAt", System.currentTimeMillis())
+            put("category", category)
+            put("title", title)
+            put("detail", note.ifBlank { "Người dùng đánh dấu câu trả lời chưa hữu ích; cần xem lại ngữ cảnh và chất lượng." })
+            put("status", "pending")
+        })
+        while (proposals.length() > 30) proposals.remove(0)
+        state.put("proposals", proposals)
+    }
+
+    private fun readState(): JSONObject {
+        return try {
+            if (stateFile.isFile) JSONObject(stateFile.readText(Charsets.UTF_8))
+            else JSONObject()
+        } catch (_: Exception) {
+            JSONObject()
+        }.apply {
+            if (optJSONArray("feedback") == null) put("feedback", JSONArray())
+            if (optJSONArray("proposals") == null) put("proposals", JSONArray())
+        }
+    }
+
+    private fun writeState(state: JSONObject) {
+        stateFile.parentFile?.mkdirs()
+        val temp = File(stateFile.parentFile, "state.tmp")
+        temp.writeText(state.toString(), Charsets.UTF_8)
+        if (stateFile.exists() && !stateFile.delete()) throw IllegalStateException("Không thể cập nhật nhật ký tự cải thiện")
+        if (!temp.renameTo(stateFile)) throw IllegalStateException("Không thể lưu nhật ký tự cải thiện")
+    }
+
+    private fun dashboardJson(state: JSONObject): String {
+        val feedback = state.optJSONArray("feedback") ?: JSONArray()
+        val proposals = state.optJSONArray("proposals") ?: JSONArray()
+        var positive = 0
+        for (i in 0 until feedback.length()) if (feedback.optJSONObject(i)?.optBoolean("helpful") == true) positive++
+        val pending = JSONArray()
+        for (i in 0 until proposals.length()) {
+            val proposal = proposals.optJSONObject(i) ?: continue
+            if (proposal.optString("status") == "pending") pending.put(proposal)
+        }
+        return JSONObject().apply {
+            put("feedbackCount", feedback.length())
+            put("positiveCount", positive)
+            put("negativeCount", feedback.length() - positive)
+            put("pendingCount", pending.length())
+            put("proposals", pending)
+            put("nextStep", if (pending.length() > 0)
+                "Xem các đề xuất, kiểm chứng bằng thử nghiệm rồi mới đưa thay đổi vào phiên bản ứng dụng."
+            else "Tiếp tục thu thập phản hồi để nhận diện điểm cần cải thiện.")
+        }.toString()
+    }
+}
