@@ -664,12 +664,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
                         val savedModel = prefs.getString("model_path", null)
                             ?: throw Exception("Hãy chọn tệp mô hình GGUF trong Cài đặt trước")
-                        if (!NativeAi.hasLoadedModel) {
+                        val requiredContext = if (media.length() > 0) 4096 else 1024
+                        if (!NativeAi.hasLoadedModel || (media.length() > 0 && NativeAi.loadedContextSize < requiredContext)) {
                             val modelFile = File(savedModel)
                             if (!modelFile.isFile) throw Exception("Không tìm thấy tệp GGUF đã chọn. Hãy chọn lại mô hình trong Cài đặt.")
                             modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
-                            post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF lần đầu. Vui lòng chờ; không gửi lặp câu hỏi.")
-                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 1024, threads = 2)
+                            post("onNativeRuntimeStatus", if (media.length() > 0)
+                                "Đang nạp lại mô hình với ngữ cảnh 4096 để xử lý ảnh/video. Vui lòng chờ..."
+                            else "Đang nạp mô hình GGUF lần đầu. Vui lòng chờ; không gửi lặp câu hỏi.")
+                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = requiredContext, threads = 2)
                             if (!loadStatus.contains("thành công", true)) throw Exception(loadStatus)
                             nativeBackendInitialized = true
                             post("onModelLoaded", loadStatus)
