@@ -9,11 +9,71 @@ static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static std::mutex g_mutex;
 static bool g_backend_initialized = false;
-static std::string from_java(JNIEnv *e, jstring s) {
-    const char *p=e->GetStringUTFChars(s,nullptr); std::string r=p?p:"";
-    if(p)e->ReleaseStringUTFChars(s,p); return r;
+// JNI's GetStringUTFChars uses Modified UTF-8, which differs from UTF-8
+// for supplementary characters (for example emoji). llama.cpp expects UTF-8.
+static std::string from_java(JNIEnv *e, jstring value) {
+    if (!value) return {};
+    const jchar *chars = e->GetStringChars(value, nullptr);
+    if (!chars) return {};
+    const jsize length = e->GetStringLength(value);
+    std::string out;
+    out.reserve((size_t)length * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < length) {
+            uint32_t low = chars[i + 1];
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                ++i;
+            }
+        }
+        if (cp <= 0x7F) out.push_back((char)cp);
+        else if (cp <= 0x7FF) {
+            out.push_back((char)(0xC0 | (cp >> 6)));
+            out.push_back((char)(0x80 | (cp & 0x3F)));
+        } else if (cp <= 0xFFFF) {
+            out.push_back((char)(0xE0 | (cp >> 12)));
+            out.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back((char)(0x80 | (cp & 0x3F)));
+        } else {
+            out.push_back((char)(0xF0 | (cp >> 18)));
+            out.push_back((char)(0x80 | ((cp >> 12) & 0x3F)));
+            out.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back((char)(0x80 | (cp & 0x3F)));
+        }
+    }
+    e->ReleaseStringChars(value, chars);
+    return out;
 }
-static jstring to_java(JNIEnv *e,const std::string &s){return e->NewStringUTF(s.c_str());}
+
+static jstring to_java(JNIEnv *e, const std::string &value) {
+    std::vector<jchar> out;
+    out.reserve(value.size());
+    size_t i = 0;
+    while (i < value.size()) {
+        const uint8_t first = (uint8_t)value[i++];
+        uint32_t cp = 0xFFFD;
+        size_t extra = 0;
+        if (first <= 0x7F) cp = first;
+        else if ((first & 0xE0) == 0xC0) { cp = first & 0x1F; extra = 1; }
+        else if ((first & 0xF0) == 0xE0) { cp = first & 0x0F; extra = 2; }
+        else if ((first & 0xF8) == 0xF0) { cp = first & 0x07; extra = 3; }
+        bool valid = i + extra <= value.size();
+        for (size_t j = 0; valid && j < extra; ++j) {
+            const uint8_t next = (uint8_t)value[i++];
+            if ((next & 0xC0) != 0x80) valid = false;
+            else cp = (cp << 6) | (next & 0x3F);
+        }
+        if (!valid || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+        if (cp <= 0xFFFF) out.push_back((jchar)cp);
+        else {
+            cp -= 0x10000;
+            out.push_back((jchar)(0xD800 + (cp >> 10)));
+            out.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    return e->NewString(out.data(), (jsize)out.size());
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject){
