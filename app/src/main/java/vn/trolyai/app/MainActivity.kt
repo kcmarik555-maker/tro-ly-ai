@@ -38,6 +38,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     @Volatile private var ttsReady = false
     private val executor = Executors.newSingleThreadExecutor()
+    // Network lookups and media decoding must not wait behind a long local inference.
+    private val webExecutor = Executors.newFixedThreadPool(2)
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
@@ -235,11 +238,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return output.toString().take(6500)
     }
 
+    private fun parseBingRss(xml: String): String {
+        val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET qua Bing RSS (dữ liệu bên ngoài, cần kiểm chứng):\\n")
+        fun decode(value: String): String {
+            val cleaned = value.replace(Regex("(?is)<!\\[CDATA\\[(.*?)\\]\\]>")) { it.groupValues[1] }
+            return android.text.Html.fromHtml(cleaned, android.text.Html.FROM_HTML_MODE_LEGACY)
+                .toString().replace(Regex("\\s+"), " ").trim()
+        }
+        val items = Regex("""(?is)<item\\b[^>]*>(.*?)</item>""").findAll(xml).take(8)
+        var count = 0
+        for (item in items) {
+            val chunk = item.groupValues[1]
+            fun field(tag: String): String =
+                Regex("""(?is)<$tag(?:\\s[^>]*)?>(.*?)</$tag>""").find(chunk)?.groupValues?.get(1).orEmpty()
+            val title = decode(field("title"))
+            val description = decode(field("description"))
+            val link = decode(field("link")).replace("&amp;", "&").trim()
+            if (title.isBlank() || !link.startsWith("https://")) continue
+            count++
+            output.append("[").append(count).append("] ").append(title.take(220)).append("\\n")
+            if (description.isNotBlank()) output.append(description.take(700)).append("\\n")
+            output.append("Nguồn: ").append(link.take(500)).append("\\n\\n")
+        }
+        if (count == 0) throw Exception("Bing RSS không trả kết quả đọc được.")
+        return output.toString().take(6500)
+    }
+
     private fun searchWeb(query: String, honorChatCancellation: Boolean = true): String {
         val encoded = java.net.URLEncoder.encode(query.take(240), "UTF-8")
         val engines = listOf(
             "DuckDuckGo" to "https://html.duckduckgo.com/html/?q=$encoded",
-            "Bing" to "https://www.bing.com/search?q=$encoded"
+            "Bing RSS" to "https://www.bing.com/search?format=rss&q=$encoded"
         )
         var lastError = "Không có phản hồi"
         for ((engine, address) in engines) {
@@ -258,12 +287,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val code = connection.responseCode
                 if (code !in 200..299) throw Exception("HTTP $code")
                 val html = readBoundedResponse(connection.inputStream, 1_400_000)
-                return parseSearchResults(html, engine)
+                return if (engine == "Bing RSS") parseBingRss(html) else parseSearchResults(html, engine)
             } catch (e: Exception) {
                 if (honorChatCancellation && activeChatCancelled) throw InterruptedException("Đã dừng tìm kiếm theo yêu cầu.")
                 lastError = "$engine: ${e.message ?: "lỗi mạng"}"
             } finally {
-                if (activeConnection === connection) activeConnection = null
+                if (honorChatCancellation && activeConnection === connection) activeConnection = null
                 connection?.disconnect()
             }
         }
