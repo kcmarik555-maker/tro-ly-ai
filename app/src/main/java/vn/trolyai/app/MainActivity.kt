@@ -549,7 +549,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         for ((role, content) in turns) {
                             prompt.append("<|im_start|>").append(role).append("\n").append(content)
                             if (role == "user" && media.length() > 0 && content == message) {
-                                for (i in 0 until minOf(media.length(), 4)) prompt.append("\n").append("<__media__>")
+                                for (i in 0 until minOf(media.length(), 4)) {
+                                    val mediaItem = media.optJSONObject(i)
+                                    val label = mediaItem?.optString("label").orEmpty()
+                                    if (label.isNotBlank()) prompt.append("\n").append(label).append(": ")
+                                    prompt.append("<__media__>")
+                                }
                             }
                             prompt.append("<|im_end|>\n")
                         }
