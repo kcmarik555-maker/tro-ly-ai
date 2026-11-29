@@ -15,7 +15,7 @@ object NativeAi {
     private external fun resetCancellationNative()
     private external fun cancelGenerationNative()
     private external fun releaseBackendNative()
-    private external fun runtimeInfoNative(): String
+    private external fun runtimeInfoNative(libraryDir: String): String
     private external fun modelInfoNative(): String
 
     @Synchronized fun loadModel(path: String, contextSize: Int = 4096, threads: Int = 4): String {
