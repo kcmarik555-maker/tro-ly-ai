@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.UUID
 
 /**
  * A small, bounded on-device knowledge cache built from explicitly searched web snippets.
@@ -35,6 +36,7 @@ class KnowledgeStore(context: Context) {
                 }
             }
             val item = JSONObject().apply {
+                put("id", UUID.randomUUID().toString())
                 put("query", query.trim().take(180))
                 put("title", title.take(220))
                 put("text", body)
@@ -71,6 +73,75 @@ class KnowledgeStore(context: Context) {
             output.append(entry)
         }
         return output.toString().take(maxChars)
+    }
+
+    @Synchronized
+    fun listItems(): String {
+        val state = readState()
+        val items = state.optJSONArray("items") ?: JSONArray()
+        var migrated = false
+        val entries = ArrayList<JSONObject>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            if (item.optString("id").isBlank()) {
+                item.put("id", UUID.randomUUID().toString())
+                migrated = true
+            }
+            entries.add(item)
+        }
+        if (migrated) writeState(state)
+        entries.sortByDescending { it.optLong("savedAt") }
+        val sorted = JSONArray()
+        entries.forEach { sorted.put(it) }
+        return JSONObject().put("count", sorted.length()).put("items", sorted).toString()
+    }
+
+    @Synchronized
+    fun updateItem(id: String, title: String, text: String): String {
+        if (id.isBlank()) return JSONObject().put("ok", false).put("error", "Mã kiến thức không hợp lệ").toString()
+        val cleanTitle = title.trim().take(220)
+        val cleanText = text.trim().take(1800)
+        if (cleanTitle.isBlank() || cleanText.isBlank()) {
+            return JSONObject().put("ok", false).put("error", "Tiêu đề và nội dung không được để trống").toString()
+        }
+        val state = readState()
+        val items = state.optJSONArray("items") ?: JSONArray()
+        var found = false
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            if (item.optString("id") == id) {
+                item.put("title", cleanTitle)
+                item.put("text", cleanText)
+                item.put("editedAt", System.currentTimeMillis())
+                found = true
+                break
+            }
+        }
+        if (!found) return JSONObject().put("ok", false).put("error", "Không tìm thấy mục kiến thức").toString()
+        writeState(state)
+        return JSONObject().put("ok", true).put("count", items.length()).toString()
+    }
+
+    @Synchronized
+    fun deleteItem(id: String): String {
+        if (id.isBlank()) return JSONObject().put("ok", false).put("error", "Mã kiến thức không hợp lệ").toString()
+        val state = readState()
+        val items = state.optJSONArray("items") ?: JSONArray()
+        val filtered = JSONArray()
+        var removed = false
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            if (!removed && item.optString("id") == id) {
+                removed = true
+            } else {
+                filtered.put(item)
+            }
+        }
+        if (removed) {
+            state.put("items", filtered)
+            writeState(state)
+        }
+        return JSONObject().put("ok", removed).put("count", filtered.length()).toString()
     }
 
     @Synchronized
