@@ -7,6 +7,7 @@ object NativeAi {
     val isAvailable: Boolean = try { System.loadLibrary("trolyai_native"); true } catch (_: Throwable) { false }
     private external fun loadModelNative(path: String, contextSize: Int, threads: Int): String
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
+    private external fun cancelGenerationNative()
     private external fun releaseBackendNative()
     private external fun runtimeInfoNative(): String
     @Synchronized fun loadModel(path: String, contextSize: Int = 4096, threads: Int = 4): String {
@@ -23,6 +24,7 @@ object NativeAi {
         }
         return result
     }
+    fun cancelGeneration() { if (isAvailable) cancelGenerationNative() }
     fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
     @Synchronized fun releaseBackend() {
         if (isAvailable) releaseBackendNative()
