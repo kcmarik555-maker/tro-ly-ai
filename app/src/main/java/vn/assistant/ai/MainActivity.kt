@@ -70,6 +70,37 @@ class MainActivity : Activity() {
         })
         setContentView(root)
         restoreConversation()
+        restoreSavedModel()
+    }
+
+    private fun restoreSavedModel() {
+        val savedPath = prefs.getString("model_path", null) ?: return
+        val file = File(savedPath)
+        if (!file.isFile || file.length() == 0L) {
+            prefs.edit().remove("model_path").apply()
+            return
+        }
+        if (!busy.compareAndSet(false, true)) return
+        choose.isEnabled = false
+        send.isEnabled = false
+        status.text = "Đang nạp lại mô hình đã chọn…"
+        worker.execute {
+            val result = runCatching {
+                val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+                NativeEngine.loadModel(file.absolutePath, 4096, threads)
+            }.getOrElse { "Lỗi nạp lại mô hình: ${it.message}" }
+            runOnUiThread {
+                if (result.startsWith("Đã nạp")) modelPath = file.absolutePath
+                else {
+                    modelPath = null
+                    prefs.edit().remove("model_path").apply()
+                }
+                status.text = result
+                send.isEnabled = modelPath != null
+                choose.isEnabled = true
+                busy.set(false)
+            }
+        }
     }
 
     private fun chooseModel() {
