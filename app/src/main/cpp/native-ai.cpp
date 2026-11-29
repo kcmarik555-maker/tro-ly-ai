@@ -183,12 +183,19 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     }
     llama_sampler_chain_add(sampler,temp_sampler);
     llama_sampler_chain_add(sampler,dist_sampler);
-    std::string out; char piece[1024];
+    std::string out;
+    char piece[1024];
     for(int i=0;i<generation_limit;i++){
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
         if(llama_vocab_is_eog(v,token)) break;
-        int count=llama_token_to_piece(v,token,piece,sizeof(piece),0,true);
-        if(count>0) out.append(piece,(size_t)count);
+        int count=llama_token_to_piece(v,token,piece,(int32_t)sizeof(piece),0,true);
+        if(count < 0) {
+            std::vector<char> larger((size_t)(-count));
+            count=llama_token_to_piece(v,token,larger.data(),(int32_t)larger.size(),0,true);
+            if(count > 0) out.append(larger.data(),(size_t)count);
+        } else if(count > 0) {
+            out.append(piece,(size_t)count);
+        }
         if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0) {
             llama_sampler_free(sampler);
             return to_java(e,"Lỗi giải mã trong lúc tạo câu trả lời. Hãy thử lại hoặc giảm độ dài nội dung.");
