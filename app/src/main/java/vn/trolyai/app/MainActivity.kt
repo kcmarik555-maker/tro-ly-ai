@@ -362,7 +362,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!NativeAi.hasLoadedModel) {
                         post("onModelSelfTest", JSONObject().put("stage", "loading")
                             .put("message", "Đang nạp mô hình để thử suy luận...").toString())
-                        val load = NativeAi.loadModel(path, contextSize = 2048, threads = 4)
+                        val load = NativeAi.loadModel(path, contextSize = 1024, threads = 2)
                         if (!load.contains("thành công", true)) throw Exception(load)
                         nativeBackendInitialized = true
                     }
@@ -580,7 +580,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!modelFile.isFile) throw Exception("Không tìm thấy tệp GGUF đã chọn. Hãy chọn lại mô hình trong Cài đặt.")
                             modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
                             post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF lần đầu. Vui lòng chờ; không gửi lặp câu hỏi.")
-                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 2048, threads = 4)
+                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 1024, threads = 2)
                             if (!loadStatus.contains("thành công", true)) throw Exception(loadStatus)
                             nativeBackendInitialized = true
                             post("onModelLoaded", loadStatus)
@@ -1021,7 +1021,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (selectedMode == "local") {
                             modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
                             post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF vào RAM. Thời gian chờ tùy kích thước mô hình và bộ nhớ còn trống.")
-                            val status = NativeAi.loadModel(modelFile.absolutePath)
+                            val status = NativeAi.loadModel(modelFile.absolutePath, contextSize = 1024, threads = 2)
                             if (!status.contains("thành công", true)) throw Exception(status)
                             nativeBackendInitialized = true
                         }
