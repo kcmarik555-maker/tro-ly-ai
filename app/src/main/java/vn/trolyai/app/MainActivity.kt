@@ -332,11 +332,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun diagnoseModelStore(): String {
             return try {
+                val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                val memoryInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
                 ModelDiagnostics.inspect(
                     File(filesDir, "models"),
                     prefs.getString("model_path", null),
                     NativeAi.isAvailable,
-                    NativeAi.hasLoadedModel
+                    NativeAi.hasLoadedModel,
+                    memoryInfo.availMem,
+                    memoryInfo.totalMem,
+                    memoryInfo.lowMemory,
+                    activityManager.memoryClass
                 )
             } catch (e: Exception) {
                 JSONObject().put("errorCount", 1).put("warningCount", 0)
