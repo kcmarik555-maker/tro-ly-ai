@@ -397,17 +397,43 @@ Java_vn_trolyai_app_NativeAi_generateWithImagesNative(JNIEnv *e,jobject,jstring 
     const int limit=std::min((int)max_tokens,256);
     auto *sampler=llama_sampler_chain_init(llama_sampler_chain_default_params());
     if(!sampler)return to_java(e,"Lỗi: Không khởi tạo được bộ lấy mẫu.");
-    llama_sampler_chain_add(sampler,llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler,llama_sampler_init_top_p(0.90f,1));
-    llama_sampler_chain_add(sampler,llama_sampler_init_temp(std::isfinite(temperature)?std::clamp(temperature,0.1f,2.0f):0.7f));
-    llama_sampler_chain_add(sampler,llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    auto *top_k=llama_sampler_init_top_k(40);
+    auto *top_p=llama_sampler_init_top_p(0.90f,1);
+    auto *temp=llama_sampler_init_temp(std::isfinite(temperature)?std::clamp(temperature,0.1f,2.0f):0.7f);
+    auto *dist=llama_sampler_init_dist(LLAMA_DEFAULT_SEED);
+    if(!top_k||!top_p||!temp||!dist){
+        if(top_k)llama_sampler_free(top_k);
+        if(top_p)llama_sampler_free(top_p);
+        if(temp)llama_sampler_free(temp);
+        if(dist)llama_sampler_free(dist);
+        llama_sampler_free(sampler);
+        return to_java(e,"Lỗi: Không đủ bộ nhớ để khởi tạo bộ lấy mẫu vision.");
+    }
+    llama_sampler_chain_add(sampler,top_k);
+    llama_sampler_chain_add(sampler,top_p);
+    llama_sampler_chain_add(sampler,temp);
+    llama_sampler_chain_add(sampler,dist);
     std::string out; char piece[1024];
+    constexpr size_t max_vision_output_bytes=256*1024;
     for(int i=0;i<limit && n_past<llama_n_ctx(g_ctx)-1;i++){
         if(g_cancel_requested.load(std::memory_order_relaxed)){llama_sampler_free(sampler);return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");}
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
         if(llama_vocab_is_eog(v,token))break;
         int n=llama_token_to_piece(v,token,piece,sizeof(piece),0,true);
-        if(n>0)out.append(piece,(size_t)n);
+        std::vector<char> larger;
+        const char *data=piece;
+        if(n<0){
+            const size_t needed=(size_t)(-(int64_t)n);
+            if(needed==0||needed>64*1024){llama_sampler_free(sampler);return to_java(e,"Lỗi: Token vision vượt giới hạn bộ nhớ.");}
+            larger.resize(needed);
+            n=llama_token_to_piece(v,token,larger.data(),(int32_t)larger.size(),0,true);
+            if(n<0||(size_t)n>larger.size()){llama_sampler_free(sampler);return to_java(e,"Lỗi: Không giải mã được token vision.");}
+            data=larger.data();
+        }
+        if(n>0){
+            if((size_t)n>max_vision_output_bytes-out.size())break;
+            out.append(data,(size_t)n);
+        }
         if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0){llama_sampler_free(sampler);return to_java(e,"Lỗi: Lỗi giải mã khi tạo câu trả lời.");}
         n_past++;
     }
