@@ -378,6 +378,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (expectedSize > 0L && tempFile.length() != expectedSize) {
                         throw Exception("Tệp mô hình sao chép chưa đầy đủ")
                     }
+                    // Validate the copied file itself, not only the source URI:
+                    // providers may return different streams on successive opens.
+                    java.io.FileInputStream(tempFile).use { copied ->
+                        val copiedMagic = ByteArray(4)
+                        var offset = 0
+                        while (offset < copiedMagic.size) {
+                            val count = copied.read(copiedMagic, offset, copiedMagic.size - offset)
+                            if (count < 0) break
+                            offset += count
+                        }
+                        if (offset != 4 || String(copiedMagic, Charsets.US_ASCII) != "GGUF") {
+                            throw Exception("Tệp GGUF sau khi sao chép không hợp lệ")
+                        }
+                    }
                     if (backupFile.exists() && !backupFile.delete()) throw Exception("Không thể dọn bản sao lưu cũ")
                     if (modelFile.exists() && !modelFile.renameTo(backupFile)) {
                         throw Exception("Không thể sao lưu mô hình hiện tại")
