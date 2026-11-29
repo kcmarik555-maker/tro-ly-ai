@@ -235,7 +235,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return output.toString().take(6500)
     }
 
-    private fun searchWeb(query: String): String {
+    private fun searchWeb(query: String, honorChatCancellation: Boolean = true): String {
         val encoded = java.net.URLEncoder.encode(query.take(240), "UTF-8")
         val engines = listOf(
             "DuckDuckGo" to "https://html.duckduckgo.com/html/?q=$encoded",
@@ -260,7 +260,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val html = readBoundedResponse(connection.inputStream, 1_400_000)
                 return parseSearchResults(html, engine)
             } catch (e: Exception) {
-                if (activeChatCancelled) throw InterruptedException("Đã dừng tìm kiếm theo yêu cầu.")
+                if (honorChatCancellation && activeChatCancelled) throw InterruptedException("Đã dừng tìm kiếm theo yêu cầu.")
                 lastError = "$engine: ${e.message ?: "lỗi mạng"}"
             } finally {
                 if (activeConnection === connection) activeConnection = null
@@ -473,7 +473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             executor.execute {
                 try {
                     post("onInternetSearchProgress", "Đang tìm trên DuckDuckGo, nếu không được sẽ thử Bing...")
-                    val result = searchWeb(cleanQuery)
+                    val result = searchWeb(cleanQuery, honorChatCancellation = false)
                     post("onInternetSearchResults", result)
                 } catch (e: Exception) {
                     post("onInternetSearchResults", "Tìm kiếm thất bại: " + (e.message ?: "lỗi mạng"))
