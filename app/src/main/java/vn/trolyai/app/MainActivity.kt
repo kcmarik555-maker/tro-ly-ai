@@ -375,7 +375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "<|im_start|>user\nHãy trả lời đúng một câu: Kiểm tra suy luận thành công.\n<|im_end|>\n" +
                         "<|im_start|>assistant\n"
                     post("onModelSelfTest", JSONObject().put("stage", "generating")
-                        .put("message", "Đã nạp mô hình. Đang thử sinh 8 token trên CPU...").toString())
+                        .put("message", "Đã nạp mô hình. Đang thử sinh 8 token (CPU/GPU tùy backend)...").toString())
                     val answer = NativeAi.generate(prompt, 8, 0.2f)
                     if (answer.isBlank()) throw Exception("Engine chạy nhưng không sinh được token trả lời.")
                     post("onModelSelfTest", JSONObject().put("stage", "done")
@@ -608,7 +608,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                         prompt.append("<|im_start|>assistant\n")
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
-                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang xử lý bằng CPU...")
+                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang suy luận trên thiết bị (CPU/GPU tùy backend)...")
                         val answer = if (media.length() > 0) {
                             val mmproj = prefs.getString("mmproj_path", null)
                                 ?: throw Exception("Chưa chọn tệp mmproj. Mở Cài đặt và thêm mmproj tương thích với mô hình vision.")
