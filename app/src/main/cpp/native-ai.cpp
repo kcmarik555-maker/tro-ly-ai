@@ -127,9 +127,11 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject,jstring library_dir){
     std::lock_guard<std::mutex> lock(g_mutex);
     if(!g_backend_initialized){
-        // Stable baseline uses the statically linked CPU backend. Do not infer
-        // GPU readiness from a packaged backend library or a feature probe.
-        (void) library_dir;
+        // Load the packaged Vulkan backend from this app's native library directory
+        // before initializing llama.cpp. If the Mali driver/backend is unavailable,
+        // llama.cpp keeps the CPU backend as a safe fallback.
+        const auto dir = from_java(e, library_dir);
+        if (!dir.empty()) ggml_backend_load_all_from_path(dir.c_str());
         llama_backend_init();
         g_backend_initialized=true;
     }
@@ -154,9 +156,9 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;} if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto mp=llama_model_default_params();
-    // CPU-first recovery build: avoid vendor Vulkan driver hangs while the
-    // Mali path is validated independently on the actual handset.
-    mp.n_gpu_layers = 0;
+    // Offload all transformer layers when a Vulkan backend is registered.
+    // If the device driver rejects Vulkan, retain CPU inference as fallback.
+    mp.n_gpu_layers = llama_supports_gpu_offload() ? 99 : 0;
     mp.progress_callback = model_load_progress;
     mp.progress_callback_user_data = nullptr;
     g_model=llama_model_load_from_file(p.c_str(),mp);
