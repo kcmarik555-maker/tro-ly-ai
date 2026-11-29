@@ -107,7 +107,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun isPrivateOrLoopbackHost(rawHost: String): Boolean {
         val host = rawHost.trim().removePrefix("[").removeSuffix("]").lowercase()
         if (host == "localhost" || host.endsWith(".localhost") || host == "::1") return true
-        if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true
+        if (host.contains(":")) {
+            return try {
+                val address = java.net.InetAddress.getByName(host)
+                address is java.net.Inet6Address &&
+                    (address.isLoopbackAddress || address.isLinkLocalAddress ||
+                        ((address.address[0].toInt() and 0xFE) == 0xFC))
+            } catch (_: Exception) {
+                false
+            }
+        }
         val octets = host.split(".")
         if (octets.size != 4) return false
         val ip = octets.map { it.toIntOrNull() ?: return false }
