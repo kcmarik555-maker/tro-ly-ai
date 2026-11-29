@@ -222,7 +222,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return true
-                return uri.scheme != "file" || uri.path != "/android_asset/index.html"
+                // Match the complete canonical asset URL; path-only checks can
+                // accidentally admit file URLs with an authority, query or fragment.
+                return uri.toString() != "file:///android_asset/index.html"
             }
 
             @Suppress("DEPRECATION")
