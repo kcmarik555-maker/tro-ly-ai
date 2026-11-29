@@ -125,6 +125,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun chat(message: String, historyJson: String) {
             executor.execute {
+                var conn: HttpURLConnection? = null
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
                     if (mode == "local") {
@@ -144,7 +145,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = prefs.getString("key", "") ?: ""
-                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 30000
                         readTimeout = 120000
@@ -167,14 +168,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         put("model", model)
                         put("messages", conversation)
                     }.toString()
-                    conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
-                    val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-                    val response = stream.bufferedReader().use { it.readText() }
-                    if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}: $response")
+                    conn!!.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+                    val responseCode = conn!!.responseCode
+                    val stream = if (responseCode in 200..299) conn!!.inputStream else conn!!.errorStream
+                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (responseCode !in 200..299) throw Exception("HTTP $responseCode: $response")
                     val answer = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                     post("onAnswer", answer)
                 } catch (e: Exception) {
                     post("onError", e.message ?: "Không kết nối được AI")
+                } finally {
+                    conn?.disconnect()
                 }
             }
         }
