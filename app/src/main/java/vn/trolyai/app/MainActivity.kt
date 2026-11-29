@@ -34,6 +34,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var web: WebView
@@ -46,6 +47,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val webExecutor = Executors.newFixedThreadPool(2)
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val mediaLock = Any()
+    // Short-lived cache avoids repeating network round trips for identical queries.
+    private val searchCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private var pendingMediaJson: JSONArray? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
@@ -271,6 +274,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun searchWeb(query: String, honorChatCancellation: Boolean = true): String {
+        val cacheKey = query.trim().lowercase(Locale.ROOT).take(240)
+        val now = System.currentTimeMillis()
+        searchCache[cacheKey]?.let { cached ->
+            if (now - cached.first < 180_000L) return cached.second
+            searchCache.remove(cacheKey, cached)
+        }
         val encoded = java.net.URLEncoder.encode(query.take(240), "UTF-8")
         val engines = listOf(
             "DuckDuckGo" to "https://html.duckduckgo.com/html/?q=$encoded",
@@ -293,7 +302,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val code = connection.responseCode
                 if (code !in 200..299) throw Exception("HTTP $code")
                 val html = readBoundedResponse(connection.inputStream, 1_400_000)
-                return if (engine == "Bing RSS") parseBingRss(html) else parseSearchResults(html, engine)
+                val parsed = if (engine == "Bing RSS") parseBingRss(html) else parseSearchResults(html, engine)
+                searchCache[cacheKey] = System.currentTimeMillis() to parsed
+                if (searchCache.size > 40) {
+                    val cutoff = System.currentTimeMillis() - 180_000L
+                    searchCache.entries.removeIf { it.value.first < cutoff }
+                }
+                return parsed
             } catch (e: Exception) {
                 if (honorChatCancellation && activeChatCancelled) throw InterruptedException("Đã dừng tìm kiếm theo yêu cầu.")
                 lastError = "$engine: ${e.message ?: "lỗi mạng"}"
