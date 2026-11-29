@@ -453,7 +453,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = history.optJSONObject(i) ?: continue
             val role = if (item.optString("who") == "user") "user" else "assistant"
             val remaining = maxChars - used
-            val content = item.optString("text").trim().take(minOf(perMessage, remaining))
+            val rawContent = item.optString("text").trim()
+            val contentLimit = minOf(perMessage, remaining)
+            var start = maxOf(0, rawContent.length - contentLimit)
+            // Avoid starting on the low half of a UTF-16 surrogate pair.
+            if (start > 0 && start < rawContent.length &&
+                Character.isLowSurrogate(rawContent[start]) &&
+                Character.isHighSurrogate(rawContent[start - 1])) {
+                start++
+            }
+            val content = rawContent.substring(start)
             if (content.isBlank()) continue
             selected.add(role to content)
             used += content.length
