@@ -1,7 +1,7 @@
 name: Xay dung ung dung AI APK
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feature/native-offline-ai]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,18 +21,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Cai Android SDK
+      - name: Cai Android SDK va NDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Kiem tra ma nguon
         run: |
           test -f settings.gradle
           test -d app
           test -f app/src/main/java/vn/trolyai/app/MainActivity.kt
           test -f app/src/main/assets/index.html
-      - name: Bien dich APK
+          test -f app/src/main/cpp/CMakeLists.txt
+      - name: Bien dich APK va native engine
         run: gradle assembleDebug --no-daemon
       - name: Tai APK
         uses: actions/upload-artifact@v4
