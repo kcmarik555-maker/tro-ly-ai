@@ -292,6 +292,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .put("selected", file.absolutePath == prefs.getString("model_path", null)))
             }
             put("models", modelList)
+            put("mmprojPath", prefs.getString("mmproj_path", ""))
         }.toString()
 
         @JavascriptInterface fun testModelInference() {
@@ -444,6 +445,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        @JavascriptInterface fun pickMmproj() {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+                startActivityForResult(intent, 105)
+            }
+        }
+
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
 
@@ -455,7 +463,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
                     val media = JSONArray(mediaJson)
-                    if (mode == "local" && media.length() > 0) throw Exception("GGUF hiện tại chỉ hỗ trợ văn bản; chuyển Online để phân tích ảnh/video bằng mô hình vision.")
                     if (mode == "local") {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
                         val savedModel = prefs.getString("model_path", null)
@@ -473,14 +480,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val history = JSONArray(historyJson)
                         val guidance = selfDevelopment.systemGuidance()
                         val systemPrompt = "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. " + guidance
+                        val turns = boundedHistory(history, maxMessages = 12, maxChars = 3500, perMessage = 1600)
                         val prompt = StringBuilder("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
-                        for ((role, content) in boundedHistory(history, maxMessages = 12, maxChars = 3500, perMessage = 1600)) {
-                            prompt.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
+                        for ((role, content) in turns) {
+                            prompt.append("<|im_start|>").append(role).append("\n").append(content)
+                            if (role == "user" && media.length() > 0 && content == message) {
+                                for (i in 0 until minOf(media.length(), 4)) prompt.append("\n").append("<__media__>")
+                            }
+                            prompt.append("<|im_end|>\n")
                         }
                         prompt.append("<|im_start|>assistant\n")
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
-                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang tạo câu trả lời bằng CPU...")
-                        val answer = NativeAi.generate(prompt.toString(), 128, 0.7f)
+                        post("onNativeRuntimeStatus", "Đã nạp mô hình. Đang xử lý bằng CPU...")
+                        val answer = if (media.length() > 0) {
+                            val mmproj = prefs.getString("mmproj_path", null)
+                                ?: throw Exception("Chưa chọn tệp mmproj. Mở Cài đặt và thêm mmproj tương thích với mô hình vision.")
+                            if (!File(mmproj).isFile) throw Exception("Không tìm thấy tệp mmproj đã chọn. Hãy chọn lại.")
+                            NativeAi.loadVisionModel(mmproj)
+                            val imageBytes = Array(minOf(media.length(), 4)) { i ->
+                                val encoded = media.getJSONObject(i).getString("data")
+                                android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                            }
+                            NativeAi.generateWithImages(prompt.toString(), imageBytes, 128, 0.7f)
+                        } else NativeAi.generate(prompt.toString(), 128, 0.7f)
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
                         post("onAnswer", answer)
                         return@execute
@@ -701,6 +723,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun importMmproj(uri: android.net.Uri) {
+        executor.execute {
+            try {
+                val modelDir = File(filesDir, "models").apply { mkdirs() }
+                val temp = File(modelDir, "vision-projector.tmp")
+                val target = File(modelDir, "vision-projector.gguf")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val magic = ByteArray(4)
+                    var offset = 0
+                    while (offset < 4) { val n = input.read(magic, offset, 4-offset); if (n < 0) break; offset += n }
+                    if (offset != 4 || String(magic, Charsets.US_ASCII) != "GGUF") throw Exception("Tệp mmproj không có chữ ký GGUF hợp lệ")
+                } ?: throw Exception("Không đọc được tệp mmproj")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(temp).use { output ->
+                        val buffer = ByteArray(1024*1024)
+                        var copied=0L
+                        while(true) {
+                            val n=input.read(buffer); if(n<0) break
+                            copied += n
+                            if(copied > 4L*1024*1024*1024) throw Exception("mmproj vượt giới hạn 4 GB")
+                            if(StatFs(filesDir.absolutePath).availableBytes < n + 128L*1024*1024) throw Exception("Không đủ dung lượng trống")
+                            output.write(buffer,0,n)
+                        }
+                        output.fd.sync()
+                    }
+                } ?: throw Exception("Không thể sao chép mmproj")
+                if(temp.length()<8L) throw Exception("Tệp mmproj quá nhỏ hoặc bị lỗi")
+                if(target.exists() && !target.delete()) throw Exception("Không thể thay mmproj cũ")
+                if(!temp.renameTo(target)) throw Exception("Không thể lưu mmproj")
+                prefs.edit().putString("mmproj_path",target.absolutePath).commit()
+                post("onMmprojSelected",target.name)
+            } catch(e:Exception) { post("onMediaError",e.message ?: "Không nhập được mmproj") }
+        }
+    }
+
     private fun processSelectedMedia(uri: android.net.Uri, isVideo: Boolean) {
         executor.execute {
             try { post("onMediaSelected", MediaProcessor.process(this@MainActivity, uri, isVideo).toString()) }
@@ -716,6 +773,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else if ((requestCode == 103 || requestCode == 104) && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             processSelectedMedia(uri, requestCode == 104)
+        } else if (requestCode == 105 && resultCode == RESULT_OK) {
+            data?.data?.let { importMmproj(it) }
         } else if (requestCode == 102 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             executor.execute {
