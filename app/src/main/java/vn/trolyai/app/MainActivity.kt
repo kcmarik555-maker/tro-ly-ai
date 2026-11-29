@@ -35,6 +35,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var web: WebView
     private lateinit var tts: TextToSpeech
+    @Volatile private var ttsReady = false
     private val executor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
@@ -417,7 +418,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        @JavascriptInterface fun speak(text: String) { runOnUiThread { tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant-answer") } }
+        @JavascriptInterface fun speak(text: String) {
+            val content = text.trim()
+            if (content.isEmpty()) return
+            runOnUiThread {
+                if (!ttsReady || !::tts.isInitialized) {
+                    post("onError", "Giọng đọc chưa sẵn sàng. Kiểm tra dữ liệu tiếng Việt trong cài đặt TTS.")
+                    return@runOnUiThread
+                }
+                val result = tts.speak(content, TextToSpeech.QUEUE_FLUSH, null, "assistant-answer")
+                if (result == TextToSpeech.ERROR) post("onError", "Không phát được giọng đọc. Hãy kiểm tra dịch vụ TTS.")
+            }
+        }
         @JavascriptInterface fun listen() {
             runOnUiThread {
                 if (ActivityCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -607,10 +619,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale("vi", "VN")
-            val voice = tts.voices?.firstOrNull { it.locale.language == "vi" && (it.name.contains("female", true) || it.name.contains("woman", true)) }
-            if (voice != null) tts.voice = voice
+        if (status != TextToSpeech.SUCCESS) {
+            ttsReady = false
+            post("onError", "Không khởi tạo được giọng đọc trên thiết bị")
+            return
+        }
+        try {
+            val vietnamese = Locale("vi", "VN")
+            val languageStatus = tts.isLanguageAvailable(vietnamese)
+            if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
+                ttsReady = false
+                post("onError", "Thiết bị chưa có dữ liệu giọng đọc tiếng Việt. Hãy cài tiếng Việt trong cài đặt Chuyển văn bản thành giọng nói.")
+                return
+            }
+            tts.language = vietnamese
+            val vietnameseVoices = tts.voices.orEmpty()
+                .filter { it.locale.language == "vi" }
+            // Prefer a voice explicitly labelled female, then any locally
+            // available Vietnamese voice. Android voice names are not
+            // standardized, so gender cannot be guaranteed on every device.
+            val selectedVoice = vietnameseVoices.firstOrNull {
+                (it.name.contains("female", true) || it.name.contains("woman", true)) &&
+                    !it.isNetworkConnectionRequired
+            } ?: vietnameseVoices.firstOrNull { !it.isNetworkConnectionRequired }
+                ?: vietnameseVoices.firstOrNull()
+            if (selectedVoice != null) tts.voice = selectedVoice
+            ttsReady = true
+        } catch (_: Exception) {
+            ttsReady = false
+            post("onError", "Không thiết lập được giọng đọc tiếng Việt")
         }
     }
 
