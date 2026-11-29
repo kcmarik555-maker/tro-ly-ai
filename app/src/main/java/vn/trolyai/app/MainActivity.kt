@@ -506,6 +506,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         nativeBackendInitialized = false
                     }
                     if (mode == "local") {
+                        // A previous Stop leaves the native cancellation flag set.
+                        // Clear it before starting a deliberate model switch.
+                        NativeAi.prepareGeneration()
                         modelMemoryWarning(candidate)?.let { post("onNativeRuntimeStatus", it) }
                         post("onNativeRuntimeStatus", "Đang chuyển sang mô hình " + candidate.name + "...")
                         val status = NativeAi.loadModel(candidate.absolutePath, contextSize = 2048, threads = 4)
