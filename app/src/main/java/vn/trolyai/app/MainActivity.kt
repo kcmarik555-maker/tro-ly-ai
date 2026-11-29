@@ -118,11 +118,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val guidance = selfDevelopment.systemGuidance()
                         val systemPrompt = "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. " + guidance
                         val prompt = StringBuilder("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
-                        val start = (history.length() - 20).coerceAtLeast(0)
-                        for (i in start until history.length()) {
-                            val item = history.getJSONObject(i)
-                            val role = if (item.optString("who") == "user") "user" else "assistant"
-                            prompt.append("<|im_start|>").append(role).append("\n").append(item.optString("text").take(4000)).append("<|im_end|>\n")
+                        for ((role, content) in boundedHistory(history, maxMessages = 12, maxChars = 7000, perMessage = 2500)) {
+                            prompt.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
                         }
                         prompt.append("<|im_start|>assistant\n")
                         post("onAnswer", NativeAi.generate(prompt.toString(), 512, 0.7f))
@@ -144,12 +141,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. Nếu không chắc, hãy nói rõ giới hạn. " + selfDevelopment.systemGuidance()))
                     try {
                         val history = JSONArray(historyJson)
-                        val start = (history.length() - 20).coerceAtLeast(0)
-                        for (i in start until history.length()) {
-                            val item = history.getJSONObject(i)
-                            val role = if (item.optString("who") == "user") "user" else "assistant"
-                            val content = item.optString("text").take(6000)
-                            if (content.isNotBlank()) conversation.put(JSONObject().put("role", role).put("content", content))
+                        for ((role, content) in boundedHistory(history, maxMessages = 20, maxChars = 24000, perMessage = 5000)) {
+                            conversation.put(JSONObject().put("role", role).put("content", content))
                         }
                     } catch (_: Exception) {
                         conversation.put(JSONObject().put("role", "user").put("content", message))
@@ -226,6 +219,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try { startActivityForResult(intent, 101) } catch (_: Exception) { post("onError", "Không mở được nhận diện giọng nói") }
             }
         }
+    }
+
+    /**
+     * Keeps the newest turns while enforcing a conservative character budget.
+     * This prevents long chat histories from overflowing the local model context.
+     */
+    private fun boundedHistory(
+        history: JSONArray,
+        maxMessages: Int,
+        maxChars: Int,
+        perMessage: Int
+    ): List<Pair<String, String>> {
+        val selected = ArrayList<Pair<String, String>>()
+        var used = 0
+        for (i in history.length() - 1 downTo 0) {
+            if (selected.size >= maxMessages || used >= maxChars) break
+            val item = history.optJSONObject(i) ?: continue
+            val role = if (item.optString("who") == "user") "user" else "assistant"
+            val remaining = maxChars - used
+            val content = item.optString("text").trim().take(minOf(perMessage, remaining))
+            if (content.isBlank()) continue
+            selected.add(role to content)
+            used += content.length
+        }
+        selected.reverse()
+        return selected
     }
 
     private fun post(fn: String, value: String) {
