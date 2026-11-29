@@ -62,7 +62,7 @@ object NativeAi {
 
     fun prepareGeneration() { if (isAvailable) resetCancellationNative() }
     fun cancelGeneration() { if (isAvailable) cancelGenerationNative() }
-    fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
+    fun runtimeInfo(libraryDir: String): String { check(isAvailable); return runtimeInfoNative(libraryDir) }
     @Synchronized fun modelInfo(): String { check(isAvailable); return modelInfoNative() }
     @Synchronized fun releaseBackend() {
         if (isAvailable) releaseBackendNative()
