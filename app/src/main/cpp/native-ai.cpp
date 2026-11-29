@@ -169,7 +169,7 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
         return to_java(e,"Lỗi: Không đọc được mô hình GGUF. Kiểm tra tệp, RAM khả dụng và log native.");
     }
     auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=128; cp.n_ubatch=128;
-    cp.n_threads=threads; cp.n_threads_batch=threads;
+    cp.n_threads=threads; cp.n_threads_batch=std::min(threads + 2, 8);
     cp.abort_callback=inference_abort; cp.abort_callback_data=nullptr;
     g_ctx=llama_init_from_model(g_model,cp);
     if(!g_ctx){llama_model_free(g_model);g_model=nullptr;return to_java(e,"Lỗi: Không tạo được ngữ cảnh AI.");}
