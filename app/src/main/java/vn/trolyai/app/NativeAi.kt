@@ -3,6 +3,7 @@ package vn.trolyai.app
 /** JNI bridge to llama.cpp. Model files are GGUF and remain on device. */
 object NativeAi {
     @Volatile private var loaded = false
+    val hasLoadedModel: Boolean get() = loaded
     val isAvailable: Boolean = try { System.loadLibrary("trolyai_native"); true } catch (_: Throwable) { false }
     private external fun loadModelNative(path: String, contextSize: Int, threads: Int): String
     private external fun generateNative(prompt: String, maxTokens: Int, temperature: Float): String
