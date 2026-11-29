@@ -57,7 +57,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     constexpr int decode_chunk = 512;
     for(int offset = 0; offset < n; offset += decode_chunk) {
         const int chunk = std::min(decode_chunk, n - offset);
-        auto batch = llama_batch_get_one(toks.data() + offset, chunk, offset, 0);
+        auto batch = llama_batch_get_one(toks.data() + offset, chunk);
         if(llama_decode(g_ctx, batch) != 0)
             return to_java(e,"Lỗi xử lý prompt. Hãy rút gọn nội dung hoặc kiểm tra bộ nhớ.");
     }
