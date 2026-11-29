@@ -143,6 +143,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     const float safe_temperature = std::isfinite(temperature)
         ? (temperature > 0.0f ? std::clamp(temperature, 0.1f, 2.0f) : 0.7f)
         : 0.7f;
+    if (!prompt) return to_java(e,"Nội dung đầu vào không hợp lệ.");
     auto input=from_java(e,prompt);
     constexpr size_t max_prompt_bytes = 1024 * 1024;
     if (input.size() > max_prompt_bytes) {
@@ -194,17 +195,30 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     llama_sampler_chain_add(sampler,temp_sampler);
     llama_sampler_chain_add(sampler,dist_sampler);
     std::string out;
+    constexpr size_t max_output_bytes = 1024 * 1024;
+    constexpr size_t max_token_piece_bytes = 64 * 1024;
     char piece[1024];
     for(int i=0;i<generation_limit;i++){
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
         if(llama_vocab_is_eog(v,token)) break;
         int count=llama_token_to_piece(v,token,piece,(int32_t)sizeof(piece),0,true);
+        const char *piece_data = piece;
+        std::vector<char> larger;
         if(count < 0) {
-            std::vector<char> larger((size_t)(-count));
+            const size_t required = (size_t)(-(int64_t)count);
+            if(required == 0 || required > max_token_piece_bytes) {
+                llama_sampler_free(sampler);
+                return to_java(e,"Token đầu ra vượt giới hạn bộ nhớ an toàn.");
+            }
+            larger.resize(required);
             count=llama_token_to_piece(v,token,larger.data(),(int32_t)larger.size(),0,true);
-            if(count > 0) out.append(larger.data(),(size_t)count);
-        } else if(count > 0) {
-            out.append(piece,(size_t)count);
+            piece_data = larger.data();
+        }
+        if(count > 0) {
+            const size_t remaining = max_output_bytes - out.size();
+            const size_t append_count = std::min(remaining,(size_t)count);
+            if(append_count > 0) out.append(piece_data,append_count);
+            if(out.size() >= max_output_bytes) break;
         }
         if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0) {
             llama_sampler_free(sampler);
