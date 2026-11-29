@@ -298,26 +298,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     nativeBackendInitialized = true
                     post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
                     recoverModelFiles()?.let { post("onNativeRuntimeStatus", it) }
-                    val backupFile = File(File(filesDir, "models"), "selected-model.backup")
-                    if (backupFile.exists()) {
-                        // Do not load a possibly half-replaced model if recovery could not finish.
-                        post("onNativeRuntimeStatus", "Chưa nạp mô hình: bản sao lưu vẫn cần được khôi phục. Hãy kiểm tra dung lượng và chọn lại GGUF nếu cần.")
+                    val savedModel = prefs.getString("model_path", null)
+                    if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
+                        // Do not perform a multi-minute model load during app startup.
+                        // The model is loaded on demand after the user sends the first
+                        // Offline message or explicitly runs the self-test.
+                        post("onNativeRuntimeStatus",
+                            "Engine đã sẵn sàng. Đã tìm thấy mô hình " +
+                            File(savedModel).name +
+                            "; chưa nạp vào RAM để tránh treo giao diện khi mở ứng dụng.")
+                    } else if (!savedModel.isNullOrBlank()) {
+                        prefs.edit().remove("model_path").apply()
+                        post("onNativeRuntimeStatus",
+                            "Không tìm thấy tệp GGUF đã chọn trước đây. Hãy chọn lại mô hình ngoại tuyến.")
                     } else {
-                        val savedModel = prefs.getString("model_path", null)
-                        if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
-                            val selectedMode = prefs.getString("mode", "online") ?: "online"
-                            if (selectedMode == "local") {
-                                modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
-                                post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF đã chọn. Lần đầu có thể mất vài phút; không cần bấm gửi câu hỏi lúc này.")
-                                val loadStatus = NativeAi.loadModel(savedModel, contextSize = 2048, threads = 4)
-                                post("onModelLoaded", loadStatus)
-                            } else {
-                                post("onNativeRuntimeStatus", "Đang ở chế độ Online; mô hình GGUF chưa được nạp để tiết kiệm RAM. Chuyển sang Offline khi muốn dùng AI trên máy.")
-                            }
-                        } else if (!savedModel.isNullOrBlank()) {
-                            prefs.edit().remove("model_path").apply()
-                            post("onNativeRuntimeStatus", "Không tìm thấy tệp GGUF đã chọn trước đây. Hãy chọn lại mô hình ngoại tuyến.")
-                        }
+                        post("onNativeRuntimeStatus",
+                            "Engine CPU đã sẵn sàng. Chọn tệp GGUF trong Cài đặt để bắt đầu.")
                     }
                 } else {
                     post("onNativeRuntimeStatus", "Chưa nạp được thư viện AI trên thiết bị này")
