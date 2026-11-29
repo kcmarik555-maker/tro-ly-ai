@@ -804,7 +804,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val backup = File(modelDir, "vision-projector.backup")
             try {
                 temp.delete()
-                backup.delete()
+                if (backup.exists()) {
+                    if (target.exists() && !target.delete()) {
+                        throw Exception("Không thể khôi phục mmproj sau lần nhập trước")
+                    }
+                    if (!backup.renameTo(target)) {
+                        throw Exception("Không thể khôi phục bản mmproj trước đó")
+                    }
+                }
                 contentResolver.openInputStream(uri)?.use { input ->
                     val magic = ByteArray(4)
                     var offset = 0
