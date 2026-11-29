@@ -99,9 +99,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         for (i in start until history.length()) {
                             val item = history.getJSONObject(i)
                             val role = if (item.optString("who") == "user") "user" else "assistant"
-                            prompt.append("<|im_start|>").append(role).append("\n").append(item.optString("text").take(4000)).append("<|im_end|>\\n")
+                            prompt.append("<|im_start|>").append(role).append("\n").append(item.optString("text").take(4000)).append("<|im_end|>\n")
                         }
-                        prompt.append("<|im_start|>assistant\\n")
+                        prompt.append("<|im_start|>assistant\n")
                         post("onAnswer", NativeAi.generate(prompt.toString(), 512, 0.7f))
                         return@execute
                     }
