@@ -248,6 +248,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val savedModel = prefs.getString("model_path", null)
                         if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
                             modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
+                            post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF đã chọn. Lần đầu có thể mất vài phút; không cần bấm gửi câu hỏi lúc này.")
                             val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
                             post("onModelLoaded", loadStatus)
                         } else if (!savedModel.isNullOrBlank()) {
@@ -576,6 +577,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     try {
                         if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
                         modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
+                        post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF vào RAM. Thời gian chờ tùy kích thước mô hình và bộ nhớ còn trống.")
                         if (nativeBackendInitialized) {
                             NativeAi.releaseBackend()
                             nativeBackendInitialized = false
