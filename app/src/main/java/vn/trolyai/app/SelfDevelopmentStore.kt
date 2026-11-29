@@ -36,6 +36,29 @@ class SelfDevelopmentStore(context: Context) {
     @Synchronized
     fun dashboard(): String = dashboardJson(readState())
 
+    @Synchronized
+    fun systemGuidance(): String {
+        val proposals = readState().optJSONArray("proposals") ?: JSONArray()
+        val categories = linkedSetOf<String>()
+        for (i in 0 until proposals.length()) {
+            val item = proposals.optJSONObject(i) ?: continue
+            if (item.optString("status") == "pending") categories.add(item.optString("category"))
+        }
+        if (categories.isEmpty()) return ""
+        val guidance = categories.mapNotNull { category ->
+            when (category) {
+                "accuracy" -> "Ưu tiên kiểm tra tính chính xác, nêu rõ điều chưa chắc chắn và không suy đoán."
+                "style" -> "Điều chỉnh độ dài và cách diễn đạt theo phản hồi; trình bày dễ hiểu, đúng trọng tâm."
+                "performance" -> "Trả lời trực tiếp, tránh phần thừa và giữ quy trình xử lý gọn nhẹ."
+                "coverage" -> "Kiểm tra xem câu trả lời đã bao quát các khía cạnh quan trọng chưa."
+                "review" -> "Tự rà soát câu trả lời trước khi gửi để tránh bỏ sót yêu cầu."
+                else -> null
+            }
+        }
+        return if (guidance.isEmpty()) "" else "Các ưu tiên cải thiện rút ra từ phản hồi trước đây:\\n- " + guidance.joinToString("\\n- ")
+    }
+
+
     private fun addProposalIfNeeded(state: JSONObject, note: String) {
         val proposals = state.optJSONArray("proposals") ?: JSONArray()
         val category = when {
