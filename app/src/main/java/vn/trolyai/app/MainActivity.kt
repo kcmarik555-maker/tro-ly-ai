@@ -40,6 +40,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val executor = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
+    private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
     @Volatile private var nativeBackendInitialized = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeChatCancelled = false
@@ -215,7 +216,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } catch (_: Exception) { }
                 if (!link.startsWith("https://") && !link.startsWith("http://")) return@forEachIndexed
-                output.append("[\${index + 1}] ").append(title.take(220)).append("\n")
+                output.append("[").append(index + 1).append("] ").append(title.take(220)).append("\n")
                 if (index < snippets.size && snippets[index].isNotBlank()) output.append(snippets[index].take(700)).append("\n")
                 output.append("Nguồn: ").append(link.take(500)).append("\n\n")
             }
@@ -414,6 +415,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        @JavascriptInterface fun getKnowledgeStatus(): String = knowledgeStore.dashboard()
+
+        @JavascriptInterface fun clearLearnedKnowledge() {
+            try {
+                post("onKnowledgeUpdated", knowledgeStore.clear())
+            } catch (e: Exception) {
+                post("onKnowledgeError", e.message ?: "Không xóa được kho kiến thức")
+            }
+        }
+
+        @JavascriptInterface fun learnFromInternet(query: String) {
+            val cleanQuery = query.trim().take(200)
+            if (cleanQuery.isBlank()) {
+                post("onKnowledgeError", "Hãy nhập chủ đề muốn AI học.")
+                return
+            }
+            executor.execute {
+                try {
+                    post("onKnowledgeProgress", "Đang tìm tài liệu trên Internet về: " + cleanQuery)
+                    val results = searchWeb(cleanQuery)
+                    val count = knowledgeStore.ingest(cleanQuery, results)
+                    post("onKnowledgeLearned", JSONObject().put("count", count)
+                        .put("query", cleanQuery).toString())
+                    post("onKnowledgeUpdated", knowledgeStore.dashboard())
+                } catch (e: Exception) {
+                    post("onKnowledgeError", e.message ?: "Không học được từ Internet")
+                }
+            }
+        }
+
         @JavascriptInterface fun getSelfDevelopmentStatus(): String = selfDevelopment.dashboard()
 
         @JavascriptInterface fun rateLastAnswer(helpful: Boolean, answer: String, note: String) {
@@ -531,6 +562,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             "Không truy cập được tìm kiếm Internet: ${searchError.message ?: "lỗi mạng"}. Hãy trả lời dựa trên kiến thức sẵn có và nói rõ chưa xác minh được thông tin mới."
                         }
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
+                        if (webContext.startsWith("KẾT QUẢ TÌM KIẾM INTERNET")) {
+                            val savedCount = knowledgeStore.ingest(message, webContext)
+                            if (savedCount > 0) post("onKnowledgeUpdated", knowledgeStore.dashboard())
+                        }
+                    }
+                    val rememberedKnowledge = knowledgeStore.relevant(message)
+                    if (rememberedKnowledge.isNotBlank()) {
+                        webContext = listOf(webContext, rememberedKnowledge).filter { it.isNotBlank() }
+                            .joinToString("\n\n")
                     }
                     if (mode == "local") {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
