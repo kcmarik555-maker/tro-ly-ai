@@ -26,6 +26,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var activeConnection: HttpURLConnection? = null
+    @Volatile private var cancelRequested = false
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun chat(message: String, historyJson: String) {
             executor.execute {
+                cancelRequested = false
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
                     val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
@@ -95,17 +97,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val response = stream.bufferedReader().use { it.readText() }
                     if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}: $response")
                     val answer = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
-                    post("onAnswer", answer)
+                    if (!cancelRequested) post("onAnswer", answer)
                 } catch (e: Exception) {
-                    post("onError", e.message ?: "Không kết nối được AI")
+                    if (!cancelRequested) post("onError", e.message ?: "Không kết nối được AI")
                 } finally {
                     activeConnection?.disconnect()
                     activeConnection = null
+                    cancelRequested = false
                 }
             }
         }
 
-        @JavascriptInterface fun cancelChat() { activeConnection?.disconnect() }
+        @JavascriptInterface fun cancelChat() { cancelRequested = true; activeConnection?.disconnect() }
 
         @JavascriptInterface fun testConnection() {
             executor.execute {
