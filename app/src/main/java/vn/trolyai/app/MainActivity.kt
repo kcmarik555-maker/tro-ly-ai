@@ -232,9 +232,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String) {
-            prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).apply()
-            if (!saveApiKey(key)) post("onError", "Không thể mã hóa và lưu khóa API an toàn trên thiết bị")
+        @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String): Boolean {
+            // Save the credential first. Do not report settings as saved if encryption fails.
+            if (!saveApiKey(key)) return false
+            return prefs.edit()
+                .putString("mode", mode)
+                .putString("endpoint", endpoint)
+                .putString("model", model)
+                .commit()
         }
 
         @JavascriptInterface fun pickModel() {
