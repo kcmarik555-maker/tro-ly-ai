@@ -255,7 +255,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (selectedMode == "local") {
                                 modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
                                 post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF đã chọn. Lần đầu có thể mất vài phút; không cần bấm gửi câu hỏi lúc này.")
-                                val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
+                                val loadStatus = NativeAi.loadModel(savedModel, contextSize = 2048, threads = 4)
                                 post("onModelLoaded", loadStatus)
                             } else {
                                 post("onNativeRuntimeStatus", "Đang ở chế độ Online; mô hình GGUF chưa được nạp để tiết kiệm RAM. Chuyển sang Offline khi muốn dùng AI trên máy.")
@@ -355,7 +355,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (mode == "local") {
                         modelMemoryWarning(candidate)?.let { post("onNativeRuntimeStatus", it) }
                         post("onNativeRuntimeStatus", "Đang chuyển sang mô hình " + candidate.name + "...")
-                        val status = NativeAi.loadModel(candidate.absolutePath, contextSize = 4096, threads = 4)
+                        val status = NativeAi.loadModel(candidate.absolutePath, contextSize = 2048, threads = 4)
                         if (!status.contains("thành công", true)) throw Exception(status)
                         nativeBackendInitialized = true
                     }
@@ -396,7 +396,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!modelFile.isFile) throw Exception("Không tìm thấy tệp GGUF đã chọn. Hãy chọn lại mô hình trong Cài đặt.")
                             modelMemoryWarning(modelFile)?.let { post("onNativeRuntimeStatus", it) }
                             post("onNativeRuntimeStatus", "Đang nạp mô hình GGUF lần đầu. Vui lòng chờ; không gửi lặp câu hỏi.")
-                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
+                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 2048, threads = 4)
                             if (!loadStatus.contains("thành công", true)) throw Exception(loadStatus)
                             nativeBackendInitialized = true
                             post("onModelLoaded", loadStatus)
@@ -479,7 +479,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var conn: HttpURLConnection? = null
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
-                    val endpoint = prefs.getString("endpoint", if (mode == "local") "http://127.0.0.1:8080/v1/chat/completions" else "https://api.openai.com/v1/chat/completions")!!
+                    // Offline mode uses the in-process llama.cpp engine; it must not
+                    // probe a localhost HTTP server that is intentionally not running.
+                    if (mode == "local") {
+                        val localStatus = when {
+                            !NativeAi.isAvailable -> "Thiếu thư viện AI ngoại tuyến trong APK."
+                            NativeAi.hasLoadedModel -> "AI ngoại tuyến sẵn sàng: mô hình GGUF đã được nạp trực tiếp trên thiết bị."
+                            prefs.getString("model_path", null).isNullOrBlank() ->
+                                "Chưa chọn mô hình GGUF. Mở Cài đặt và chọn tệp mô hình trước."
+                            else -> "Đã chọn mô hình GGUF nhưng chưa nạp. Gửi câu hỏi để ứng dụng nạp mô hình, hoặc chọn lại mô hình trong Cài đặt."
+                        }
+                        post("onConnectionTest", localStatus)
+                        return@execute
+                    }
+                    val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
                     val key = getApiKey()
                     if (mode != "local" && key.isBlank()) {
