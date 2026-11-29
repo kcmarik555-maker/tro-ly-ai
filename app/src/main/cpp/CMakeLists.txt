@@ -13,6 +13,15 @@ set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+# The current delivery is an installable debug APK, but llama.cpp itself must
+# not be compiled with CMAKE_BUILD_TYPE=Debug (-O0): that makes CPU inference
+# appear to hang on mobile. Keep symbols optional, but optimize all native
+# llama.cpp/ggml targets even in the debug Android variant.
+set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "Optimized native debug C flags" FORCE)
+set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "Optimized native debug C++ flags" FORCE)
+# Dimensity 1200 (Cortex-A78/A55) supports ARMv8.2 dot-product instructions.
+# This APK targets the user's arm64 K40 Gaming device.
+set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod" CACHE STRING "Target ARM CPU architecture" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
