@@ -294,7 +294,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         executor.execute {
             try {
                 if (NativeAi.isAvailable) {
-                    val info = NativeAi.runtimeInfo()
+                    val info = NativeAi.runtimeInfo(applicationInfo.nativeLibraryDir)
                     nativeBackendInitialized = true
                     post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
                     recoverModelFiles()?.let { post("onNativeRuntimeStatus", it) }
