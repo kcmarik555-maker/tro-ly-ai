@@ -18,7 +18,7 @@ object NativeAi {
     private external fun runtimeInfoNative(libraryDir: String): String
     private external fun modelInfoNative(): String
 
-    @Synchronized fun loadModel(path: String, contextSize: Int = 4096, threads: Int = 4): String {
+    @Synchronized fun loadModel(path: String, contextSize: Int = 1024, threads: Int = 2): String {
         check(isAvailable) { "Thiếu thư viện AI ngoại tuyến" }
         val result = loadModelNative(path, contextSize, threads)
         loaded = result.contains("thành công", true)
