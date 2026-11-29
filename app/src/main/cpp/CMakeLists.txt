@@ -60,7 +60,10 @@ if(NOT llama_cpp_POPULATED)
 endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/patch-mali-vulkan.cmake)
-FetchContent_MakeAvailable(llama_cpp)
+# Populate was done above so we could patch ggml-vulkan.cpp before configuration.
+# Add the fetched project explicitly; FetchContent_MakeAvailable does not add an
+# already-populated dependency on every supported CMake version.
+add_subdirectory(${llama_cpp_SOURCE_DIR} ${llama_cpp_BINARY_DIR})
 
 add_library(trolyai_native SHARED native-ai.cpp)
 target_compile_features(trolyai_native PRIVATE cxx_std_17)
