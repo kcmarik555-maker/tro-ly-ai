@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <mutex>
 #include "llama.h"
 
@@ -44,14 +45,22 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     std::vector<llama_token> toks(input.size()+32);
     int n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
     if(n<0){toks.resize((size_t)-n);n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);}
-    if(n<=0)return to_java(e,"Không mã hóa được nội dung."); toks.resize((size_t)n);
+    if(n<=0)return to_java(e,"Không mã hóa được nội dung.");
+    toks.resize((size_t)n);
+    const int context_limit = (int)llama_n_ctx(g_ctx);
+    if(n > context_limit - 4) {
+        return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
+    }
     llama_memory_clear(llama_get_memory(g_ctx),true);
-    if(llama_decode(g_ctx,llama_batch_get_one(toks.data(),n))!=0)return to_java(e,"Lỗi xử lý prompt.");
+    if(llama_decode(g_ctx,llama_batch_get_one(toks.data(),n))!=0)
+        return to_java(e,"Lỗi xử lý prompt. Có thể nội dung vượt giới hạn batch hoặc bộ nhớ.");
+    const int generation_limit = std::max(0, std::min((int)max_tokens, context_limit - n - 1));
+    if(generation_limit == 0) return to_java(e,"Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
     auto sp=llama_sampler_chain_default_params(); auto *sampler=llama_sampler_chain_init(sp);
     llama_sampler_chain_add(sampler,llama_sampler_init_temp(temperature>0?temperature:0.7f));
     llama_sampler_chain_add(sampler,llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     std::string out; char piece[1024];
-    for(int i=0;i<max_tokens;i++){
+    for(int i=0;i<generation_limit;i++){
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
         if(llama_vocab_is_eog(v,token))break;
         int count=llama_token_to_piece(v,token,piece,sizeof(piece),0,true);
