@@ -845,7 +845,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } ?: throw Exception("Không thể sao chép mmproj")
                 if (temp.length() < 8L) throw Exception("Tệp mmproj quá nhỏ hoặc bị lỗi")
-                FileInputStream(temp).use { copied ->
+                temp.inputStream().use { copied ->
                     val magic = ByteArray(4)
                     val count = copied.read(magic)
                     if (count != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
