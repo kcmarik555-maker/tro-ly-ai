@@ -143,7 +143,12 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     const float safe_temperature = std::isfinite(temperature)
         ? (temperature > 0.0f ? std::clamp(temperature, 0.1f, 2.0f) : 0.7f)
         : 0.7f;
-    auto input=from_java(e,prompt); const auto *v=llama_model_get_vocab(g_model);
+    auto input=from_java(e,prompt);
+    constexpr size_t max_prompt_bytes = 1024 * 1024;
+    if (input.size() > max_prompt_bytes) {
+        return to_java(e,"Nội dung đầu vào vượt giới hạn 1 MB. Hãy rút gọn lịch sử trò chuyện.");
+    }
+    const auto *v=llama_model_get_vocab(g_model);
     std::vector<llama_token> toks(input.size()+32);
     int n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
     if(n<0){toks.resize((size_t)-n);n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);}
