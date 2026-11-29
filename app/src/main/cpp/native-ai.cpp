@@ -135,7 +135,11 @@ Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject,jstring library
         llama_backend_init();
         g_backend_initialized=true;
     }
-    return to_java(e,llama_print_system_info());
+    const bool gpu_available = llama_supports_gpu_offload();
+    const std::string info = std::string(gpu_available
+        ? "GPU backend detected; "
+        : "CPU backend only; ") + llama_print_system_info();
+    return to_java(e,info);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
