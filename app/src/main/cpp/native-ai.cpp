@@ -149,12 +149,22 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         return to_java(e,"Nội dung đầu vào vượt giới hạn 1 MB. Hãy rút gọn lịch sử trò chuyện.");
     }
     const auto *v=llama_model_get_vocab(g_model);
-    std::vector<llama_token> toks(input.size()+32);
+    const int context_limit = (int)llama_n_ctx(g_ctx);
+    if (context_limit < 8) return to_java(e,"Ngữ cảnh mô hình không hợp lệ.");
+    // Never size the token vector from raw prompt bytes: token count is
+    // bounded by the configured context, not by an arbitrarily large input.
+    std::vector<llama_token> toks((size_t)context_limit);
     int n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
-    if(n<0){toks.resize((size_t)-n);n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);}
+    if(n<0) {
+        const size_t required = (size_t)(-n);
+        if (required > (size_t)(context_limit - 4)) {
+            return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
+        }
+        toks.resize(required);
+        n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
+    }
     if(n<=0)return to_java(e,"Không mã hóa được nội dung.");
     toks.resize((size_t)n);
-    const int context_limit = (int)llama_n_ctx(g_ctx);
     if(n > context_limit - 4) {
         return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
     }
