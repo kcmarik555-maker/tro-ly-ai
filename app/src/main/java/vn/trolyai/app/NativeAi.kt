@@ -11,6 +11,7 @@ object NativeAi {
     private external fun cancelGenerationNative()
     private external fun releaseBackendNative()
     private external fun runtimeInfoNative(): String
+    private external fun modelInfoNative(): String
     @Synchronized fun loadModel(path: String, contextSize: Int = 4096, threads: Int = 4): String {
         check(isAvailable) { "Thiếu thư viện AI ngoại tuyến" }
         val result = loadModelNative(path, contextSize, threads)
@@ -30,6 +31,7 @@ object NativeAi {
     fun prepareGeneration() { if (isAvailable) resetCancellationNative() }
     fun cancelGeneration() { if (isAvailable) cancelGenerationNative() }
     fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
+    @Synchronized fun modelInfo(): String { check(isAvailable); return modelInfoNative() }
     @Synchronized fun releaseBackend() {
         if (isAvailable) releaseBackendNative()
         loaded = false
