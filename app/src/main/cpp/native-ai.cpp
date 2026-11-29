@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 #include <mutex>
 #include "llama.h"
 
@@ -137,6 +138,11 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jint max_tokens,jfloat temperature){
     std::lock_guard<std::mutex> lock(g_mutex);
     if(!g_model||!g_ctx)return to_java(e,"Mô hình chưa được nạp.");
+    if (max_tokens < 1) return to_java(e,"Số token trả lời phải lớn hơn 0.");
+    const int safe_max_tokens = std::min((int)max_tokens, 1024);
+    const float safe_temperature = std::isfinite(temperature)
+        ? (temperature > 0.0f ? std::clamp(temperature, 0.1f, 2.0f) : 0.7f)
+        : 0.7f;
     auto input=from_java(e,prompt); const auto *v=llama_model_get_vocab(g_model);
     std::vector<llama_token> toks(input.size()+32);
     int n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
@@ -157,12 +163,12 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         if(llama_decode(g_ctx, batch) != 0)
             return to_java(e,"Lỗi xử lý prompt. Hãy rút gọn nội dung hoặc kiểm tra bộ nhớ.");
     }
-    const int generation_limit = std::max(0, std::min((int)max_tokens, context_limit - n - 1));
+    const int generation_limit = std::max(0, std::min(safe_max_tokens, context_limit - n - 1));
     if(generation_limit == 0) return to_java(e,"Không còn dung lượng ngữ cảnh để tạo câu trả lời.");
     auto sp=llama_sampler_chain_default_params();
     auto *sampler=llama_sampler_chain_init(sp);
     if(!sampler) return to_java(e,"Không khởi tạo được bộ lấy mẫu.");
-    auto *temp_sampler=llama_sampler_init_temp(temperature>0?temperature:0.7f);
+    auto *temp_sampler=llama_sampler_init_temp(safe_temperature);
     auto *dist_sampler=llama_sampler_init_dist(LLAMA_DEFAULT_SEED);
     if(!temp_sampler || !dist_sampler) {
         if(temp_sampler) llama_sampler_free(temp_sampler);
