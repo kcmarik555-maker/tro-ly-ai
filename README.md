@@ -31,3 +31,5 @@ The first native build fetches the pinned llama.cpp revision from the upstream r
 
 
 CI validation: this branch is built by the Android APK workflow on pull requests.
+
+Build pipeline update: Android SDK setup now installs published SDK packages directly and no longer requests the removed legacy `tools` package.
