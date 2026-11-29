@@ -51,6 +51,17 @@ jobs:
           test -f app/src/main/java/vn/trolyai/app/MediaProcessor.kt
           test -f app/src/main/cpp/CMakeLists.txt
           test -f app/src/main/assets/index.html
+      - name: Validate WebView JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          html = Path("app/src/main/assets/index.html").read_text(encoding="utf-8")
+          if "<script>" not in html or "</script>" not in html:
+              raise SystemExit("Missing WebView script block")
+          script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+          Path("/tmp/tro-ly-ai-web.js").write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/tro-ly-ai-web.js
       - name: Build debug APK including llama.cpp native engine
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify Mali Vulkan backend is packaged
