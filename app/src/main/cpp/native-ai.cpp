@@ -7,9 +7,12 @@
 #include <mutex>
 #include <atomic>
 #include "llama.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
+static mtmd_context *g_mtmd = nullptr;
 static std::mutex g_mutex;
 static bool g_backend_initialized = false;
 static std::atomic<bool> g_cancel_requested{false};
@@ -126,7 +129,7 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
     auto p=from_java(e,path);
     if (p.empty()) return to_java(e,"Lỗi: Đường dẫn mô hình không hợp lệ.");
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
-    if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
+    if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;} if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto mp=llama_model_default_params();
     g_model=llama_model_load_from_file(p.c_str(),mp);
     if(!g_model)return to_java(e,"Lỗi: Không đọc được mô hình GGUF.");
@@ -295,7 +298,7 @@ Java_vn_trolyai_app_NativeAi_modelInfoNative(JNIEnv *e,jobject){
 extern "C" JNIEXPORT void JNICALL
 Java_vn_trolyai_app_NativeAi_releaseBackendNative(JNIEnv *,jobject){
     std::lock_guard<std::mutex> lock(g_mutex);
-    if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
+    if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;} if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     if(g_backend_initialized){llama_backend_free();g_backend_initialized=false;}
 }
 
@@ -307,4 +310,92 @@ Java_vn_trolyai_app_NativeAi_resetCancellationNative(JNIEnv *,jobject){
 extern "C" JNIEXPORT void JNICALL
 Java_vn_trolyai_app_NativeAi_cancelGenerationNative(JNIEnv *,jobject){
     g_cancel_requested.store(true, std::memory_order_relaxed);
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_vn_trolyai_app_NativeAi_loadVisionModelNative(JNIEnv *e,jobject,jstring mmproj_path){
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if(!g_model || !g_ctx) return to_java(e,"Lỗi: Hãy nạp mô hình GGUF chính trước.");
+    auto path=from_java(e,mmproj_path);
+    if(path.empty()) return to_java(e,"Lỗi: Đường dẫn mmproj không hợp lệ.");
+    if(g_mtmd){mtmd_free(g_mtmd);g_mtmd=nullptr;}
+    auto params=mtmd_context_params_default();
+    params.use_gpu=false;
+    params.n_threads=4;
+    params.print_timings=false;
+    params.warmup=false;
+    g_mtmd=mtmd_init_from_file(path.c_str(),g_model,params);
+    if(!g_mtmd) return to_java(e,"Lỗi: Không nạp được mmproj. Hãy kiểm tra đúng tệp projector tương thích với mô hình GGUF.");
+    if(!mtmd_support_vision(g_mtmd)){mtmd_free(g_mtmd);g_mtmd=nullptr;return to_java(e,"Lỗi: mmproj này không hỗ trợ ảnh.");}
+    return to_java(e,"Đã nạp mmproj vision thành công.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_vn_trolyai_app_NativeAi_generateWithImagesNative(JNIEnv *e,jobject,jstring prompt,jobjectArray image_arrays,jint max_tokens,jfloat temperature){
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if(!g_model||!g_ctx||!g_mtmd) return to_java(e,"Lỗi: Chưa nạp mô hình vision và mmproj.");
+    if(!prompt||!image_arrays) return to_java(e,"Lỗi: Thiếu câu hỏi hoặc dữ liệu ảnh.");
+    const jsize count=e->GetArrayLength(image_arrays);
+    if(count<1||count>4) return to_java(e,"Lỗi: Chỉ hỗ trợ từ 1 đến 4 ảnh/khung hình mỗi lượt.");
+    std::string input=from_java(e,prompt);
+    std::vector<mtmd_bitmap*> owned;
+    std::vector<const mtmd_bitmap*> bitmaps;
+    size_t total_bytes=0;
+    for(jsize i=0;i<count;i++){
+        auto arr=(jbyteArray)e->GetObjectArrayElement(image_arrays,i);
+        if(!arr) { for(auto *b:owned) mtmd_bitmap_free(b); return to_java(e,"Lỗi: Dữ liệu ảnh không hợp lệ."); }
+        jsize len=e->GetArrayLength(arr);
+        if(len<=0 || len>2*1024*1024 || total_bytes+(size_t)len>8*1024*1024){
+            e->DeleteLocalRef(arr); for(auto *b:owned) mtmd_bitmap_free(b);
+            return to_java(e,"Lỗi: Ảnh vượt giới hạn 2 MB mỗi ảnh hoặc 8 MB mỗi lượt.");
+        }
+        total_bytes+=(size_t)len;
+        jbyte *raw=e->GetByteArrayElements(arr,nullptr);
+        auto opt=mtmd_helper_init_opt_default();
+        auto wrapper=mtmd_helper_bitmap_init_from_buf(g_mtmd,(const unsigned char*)raw,(size_t)len,false,opt);
+        e->ReleaseByteArrayElements(arr,raw,JNI_ABORT);
+        e->DeleteLocalRef(arr);
+        if(!wrapper.bitmap){for(auto *b:owned) mtmd_bitmap_free(b);return to_java(e,"Lỗi: Không giải mã được ảnh. Hãy dùng JPEG hoặc PNG.");}
+        owned.push_back(wrapper.bitmap);
+        bitmaps.push_back(wrapper.bitmap);
+    }
+    size_t markers=0,pos=0;
+    const std::string marker=mtmd_default_marker();
+    while((pos=input.find(marker,pos))!=std::string::npos){markers++;pos+=marker.size();}
+    if(markers!=(size_t)count){
+        for(auto *b:owned) mtmd_bitmap_free(b);
+        return to_java(e,"Lỗi: Số dấu ảnh trong prompt không khớp dữ liệu ảnh.");
+    }
+    mtmd_input_chunks *chunks=mtmd_input_chunks_init();
+    mtmd_input_text txt{input.data(),input.size(),true,true};
+    int rc=mtmd_tokenize(g_mtmd,chunks,&txt,bitmaps.data(),bitmaps.size());
+    for(auto *b:owned) mtmd_bitmap_free(b);
+    if(rc!=0){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Không mã hóa được ảnh bằng mmproj.");}
+    if(g_cancel_requested.load(std::memory_order_relaxed)){mtmd_input_chunks_free(chunks);return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");}
+    llama_memory_clear(llama_get_memory(g_ctx),true);
+    llama_pos n_past=0;
+    rc=mtmd_helper_eval_chunks(g_mtmd,g_ctx,chunks,0,0,512,true,&n_past);
+    mtmd_input_chunks_free(chunks);
+    if(rc!=0)return to_java(e,"Lỗi: Engine không xử lý được ảnh. Hãy giảm số ảnh hoặc độ phân giải.");
+    const auto *v=llama_model_get_vocab(g_model);
+    const int limit=std::min((int)max_tokens,256);
+    auto *sampler=llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if(!sampler)return to_java(e,"Lỗi: Không khởi tạo được bộ lấy mẫu.");
+    llama_sampler_chain_add(sampler,llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler,llama_sampler_init_top_p(0.90f,1));
+    llama_sampler_chain_add(sampler,llama_sampler_init_temp(std::isfinite(temperature)?std::clamp(temperature,0.1f,2.0f):0.7f));
+    llama_sampler_chain_add(sampler,llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    std::string out; char piece[1024];
+    for(int i=0;i<limit && n_past<llama_n_ctx(g_ctx)-1;i++){
+        if(g_cancel_requested.load(std::memory_order_relaxed)){llama_sampler_free(sampler);return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");}
+        auto token=llama_sampler_sample(sampler,g_ctx,-1);
+        if(llama_vocab_is_eog(v,token))break;
+        int n=llama_token_to_piece(v,token,piece,sizeof(piece),0,true);
+        if(n>0)out.append(piece,(size_t)n);
+        if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0){llama_sampler_free(sampler);return to_java(e,"Lỗi: Lỗi giải mã khi tạo câu trả lời.");}
+        n_past++;
+    }
+    llama_sampler_free(sampler);
+    return to_java(e,out);
 }
