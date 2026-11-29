@@ -179,34 +179,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun shouldSearchWeb(query: String): Boolean {
         if (!prefs.getBoolean("web_search_enabled", true)) return false
         val q = query.lowercase(Locale.ROOT)
-        val triggers = listOf("mới nhất","mới đây","hiện nay","hiện tại","hôm nay","hôm qua","tuần này","tháng này","năm nay","ngày mai","tin tức","thời tiết","tỷ giá","tỉ giá","giá vàng","giá xăng","giá hiện tại","giá mới","cập nhật","phiên bản mới","lịch thi đấu","đang diễn ra","kết quả hôm nay","bao nhiêu tiền","giá bán","mức giá","đánh giá mới","so sánh giá","tra cứu","tìm trên mạng","tìm trên internet","tìm web","trên internet","trên mạng","latest","today","current","this week","this month","news","weather","exchange rate","stock price","search the web")
+        val triggers = listOf(
+            "mới nhất","mới đây","hiện nay","hiện tại","hôm nay","hôm qua","tuần này","tháng này","năm nay","ngày mai",
+            "tin tức","thời tiết","tỷ giá","tỉ giá","giá vàng","giá xăng","giá hiện tại","giá mới","cập nhật",
+            "phiên bản mới","lịch thi đấu","đang diễn ra","kết quả hôm nay","bao nhiêu tiền","giá bán","mức giá",
+            "đánh giá mới","so sánh giá","tra cứu","tìm kiếm","tìm giúp","hãy tìm","tìm trên mạng","tìm trên internet",
+            "tìm web","trên internet","trên mạng","latest","today","current","this week","this month","news","weather",
+            "exchange rate","stock price","search the web","search online"
+        )
         return triggers.any { q.contains(it) }
     }
 
-    private fun searchWeb(query: String): String {
-        var connection: HttpURLConnection? = null
-        try {
-            val encoded = java.net.URLEncoder.encode(query.take(240), "UTF-8")
-            connection = (URL("https://html.duckduckgo.com/html/?q=$encoded").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 12000; readTimeout = 15000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-                setRequestProperty("Accept-Language", "vi,en;q=0.8")
-            }
-            activeConnection = connection
-            val code = connection.responseCode
-            if (code !in 200..299) throw Exception("Máy tìm kiếm trả HTTP $code")
-            val html = readBoundedResponse(connection.inputStream, 1_200_000)
-            val anchorRegex = Regex("""(?is)<a\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>(.*?)</a>""")
+    private fun parseSearchResults(html: String, engine: String): String {
+        val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET qua $engine (dữ liệu bên ngoài, cần kiểm chứng):\\n")
+        val entries = mutableListOf<Triple<String, String, String>>()
+        if (engine == "DuckDuckGo") {
+            val anchorRegex = Regex("""(?is)<a\\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>(.*?)</a>""")
             val snippetRegex = Regex("""(?is)<(?:a|div)[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>(.*?)</(?:a|div)>""")
-            val anchors = anchorRegex.findAll(html).take(6).toList()
-            val snippets = snippetRegex.findAll(html).map { android.text.Html.fromHtml(it.groupValues[1], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim() }.toList()
-            if (anchors.isEmpty()) throw Exception("Không lấy được kết quả tìm kiếm (có thể máy tìm kiếm yêu cầu xác minh).")
-            val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET (dữ liệu bên ngoài, có thể chưa đầy đủ):\n")
-            anchors.forEachIndexed { index, match ->
+            val snippets = snippetRegex.findAll(html).map {
+                android.text.Html.fromHtml(it.groupValues[1], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+            }.toList()
+            anchorRegex.findAll(html).take(8).forEachIndexed { index, match ->
                 val attrs = match.groupValues[1]
                 val rawHref = Regex("""(?i)href=["']([^"']+)["']""").find(attrs)?.groupValues?.get(1) ?: ""
-                val title = android.text.Html.fromHtml(match.groupValues[2], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
                 var link = rawHref.replace("&amp;", "&")
                 try {
                     val parsed = URL(link)
@@ -215,16 +210,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!target.isNullOrBlank()) link = java.net.URLDecoder.decode(target, "UTF-8")
                     }
                 } catch (_: Exception) { }
-                if (!link.startsWith("https://") && !link.startsWith("http://")) return@forEachIndexed
-                output.append("[").append(index + 1).append("] ").append(title.take(220)).append("\n")
-                if (index < snippets.size && snippets[index].isNotBlank()) output.append(snippets[index].take(700)).append("\n")
-                output.append("Nguồn: ").append(link.take(500)).append("\n\n")
+                val title = android.text.Html.fromHtml(match.groupValues[2], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                val snippet = snippets.getOrNull(index).orEmpty()
+                if (title.isNotBlank() && link.startsWith("https://")) entries.add(Triple(title, snippet, link))
             }
-            return output.toString().take(5000)
-        } finally {
-            if (activeConnection === connection) activeConnection = null
-            connection?.disconnect()
+        } else {
+            val resultRegex = Regex("""(?is)<li[^>]*class=["'][^"']*b_algo[^"']*["'][^>]*>(.*?)</li>""")
+            for (item in resultRegex.findAll(html).take(8)) {
+                val chunk = item.groupValues[1]
+                val a = Regex("""(?is)<h2[^>]*>\\s*<a[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""").find(chunk) ?: continue
+                val link = a.groupValues[1].replace("&amp;", "&")
+                val title = android.text.Html.fromHtml(a.groupValues[2], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                val snippetRaw = Regex("""(?is)<p[^>]*>(.*?)</p>""").find(chunk)?.groupValues?.get(1).orEmpty()
+                val snippet = android.text.Html.fromHtml(snippetRaw, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                if (title.isNotBlank() && link.startsWith("https://")) entries.add(Triple(title, snippet, link))
+            }
         }
+        if (entries.isEmpty()) throw Exception("Máy tìm kiếm không trả kết quả đọc được.")
+        entries.forEachIndexed { index, entry ->
+            output.append("[").append(index + 1).append("] ").append(entry.first.take(220)).append("\\n")
+            if (entry.second.isNotBlank()) output.append(entry.second.take(700)).append("\\n")
+            output.append("Nguồn: ").append(entry.third.take(500)).append("\\n\\n")
+        }
+        return output.toString().take(6500)
+    }
+
+    private fun searchWeb(query: String): String {
+        val encoded = java.net.URLEncoder.encode(query.take(240), "UTF-8")
+        val engines = listOf(
+            "DuckDuckGo" to "https://html.duckduckgo.com/html/?q=$encoded",
+            "Bing" to "https://www.bing.com/search?q=$encoded"
+        )
+        var lastError = "Không có phản hồi"
+        for ((engine, address) in engines) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 9000
+                    readTimeout = 12000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                    setRequestProperty("Accept-Language", "vi,en;q=0.8")
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml")
+                }
+                activeConnection = connection
+                val code = connection.responseCode
+                if (code !in 200..299) throw Exception("HTTP $code")
+                val html = readBoundedResponse(connection.inputStream, 1_400_000)
+                return parseSearchResults(html, engine)
+            } catch (e: Exception) {
+                if (activeChatCancelled) throw InterruptedException("Đã dừng tìm kiếm theo yêu cầu.")
+                lastError = "$engine: ${e.message ?: "lỗi mạng"}"
+            } finally {
+                if (activeConnection === connection) activeConnection = null
+                connection?.disconnect()
+            }
+        }
+        throw Exception("Không kết nối được các máy tìm kiếm. $lastError. Kiểm tra Wi-Fi/4G, DNS hoặc VPN.")
     }
 
     // Recover an interrupted GGUF replacement before attempting to load the saved model.
@@ -418,6 +461,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onKnowledgeUpdated", knowledgeStore.clear())
             } catch (e: Exception) {
                 post("onKnowledgeError", e.message ?: "Không xóa được kho kiến thức")
+            }
+        }
+
+        @JavascriptInterface fun searchInternet(query: String) {
+            val cleanQuery = query.trim().take(240)
+            if (cleanQuery.isBlank()) {
+                post("onInternetSearchResults", "Hãy nhập nội dung cần tìm.")
+                return
+            }
+            executor.execute {
+                try {
+                    post("onInternetSearchProgress", "Đang tìm trên DuckDuckGo, nếu không được sẽ thử Bing...")
+                    val result = searchWeb(cleanQuery)
+                    post("onInternetSearchResults", result)
+                } catch (e: Exception) {
+                    post("onInternetSearchResults", "Tìm kiếm thất bại: " + (e.message ?: "lỗi mạng"))
+                }
             }
         }
 
