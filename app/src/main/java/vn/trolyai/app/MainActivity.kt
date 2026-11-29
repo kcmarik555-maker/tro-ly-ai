@@ -506,8 +506,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. Nếu không chắc, hãy nói rõ giới hạn. " + selfDevelopment.systemGuidance()))
                     try {
                         val history = JSONArray(historyJson)
-                        for ((role, content) in boundedHistory(history, maxMessages = 20, maxChars = 24000, perMessage = 5000)) {
-                            conversation.put(JSONObject().put("role", role).put("content", content))
+                        val bounded = boundedHistory(history, maxMessages = 20, maxChars = 24000, perMessage = 5000)
+                        for ((role, content) in bounded) {
+                            if (role == "user" && content == message && media.length() > 0) {
+                                val parts = JSONArray().put(JSONObject().put("type", "text").put("text", content))
+                                for (m in 0 until media.length()) {
+                                    val item = media.getJSONObject(m)
+                                    val dataUrl = "data:" + item.getString("mime") + ";base64," + item.getString("data")
+                                    parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUrl).put("detail", "high")))
+                                }
+                                conversation.put(JSONObject().put("role", role).put("content", parts))
+                            } else conversation.put(JSONObject().put("role", role).put("content", content))
                         }
                     } catch (_: Exception) {
                         conversation.put(JSONObject().put("role", "user").put("content", message))
@@ -683,11 +692,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun openMediaPicker(requestCode: Int, mime: String) {
+        runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = mime }
+                startActivityForResult(intent, requestCode)
+            } catch (e: Exception) { post("onMediaError", e.message ?: "Không mở được trình chọn tệp") }
+        }
+    }
+
+    private fun processSelectedMedia(uri: android.net.Uri, isVideo: Boolean) {
+        executor.execute {
+            try { post("onMediaSelected", MediaProcessor.process(this@MainActivity, uri, isVideo).toString()) }
+            catch (e: Exception) { post("onMediaError", e.message ?: "Không xử lý được tệp đa phương tiện") }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 101 && resultCode == RESULT_OK) {
             val result = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             post("onRecognized", result)
+        } else if ((requestCode == 103 || requestCode == 104) && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            processSelectedMedia(uri, requestCode == 104)
         } else if (requestCode == 102 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             executor.execute {
