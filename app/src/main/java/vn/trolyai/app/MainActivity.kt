@@ -106,7 +106,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!NativeAi.isAvailable) throw Exception("Thiếu thư viện AI ngoại tuyến trong APK")
                         if (prefs.getString("model_path", null) == null) throw Exception("Hãy chọn tệp mô hình GGUF trong Cài đặt trước")
                         val history = JSONArray(historyJson)
-                        val prompt = StringBuilder("<|im_start|>system\nBạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực.<|im_end|>\n")
+                        val guidance = selfDevelopment.systemGuidance()
+                        val systemPrompt = "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. " + guidance
+                        val prompt = StringBuilder("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
                         val start = (history.length() - 20).coerceAtLeast(0)
                         for (i in start until history.length()) {
                             val item = history.getJSONObject(i)
@@ -129,7 +131,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
                     }
                     val conversation = JSONArray()
-                    conversation.put(JSONObject().put("role", "system").put("content", "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. Nếu không chắc, hãy nói rõ giới hạn."))
+                    conversation.put(JSONObject().put("role", "system").put("content",
+                        "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. Nếu không chắc, hãy nói rõ giới hạn. " + selfDevelopment.systemGuidance()))
                     try {
                         val history = JSONArray(historyJson)
                         val start = (history.length() - 20).coerceAtLeast(0)
