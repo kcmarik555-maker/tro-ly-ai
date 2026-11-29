@@ -220,9 +220,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     val modelDir = File(filesDir, "models").apply { mkdirs() }
                     val modelFile = File(modelDir, "selected-model.gguf")
+                    val tempFile = File(modelDir, "selected-model.tmp")
+                    if (tempFile.exists()) tempFile.delete()
                     contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(modelFile).use { output -> input.copyTo(output) }
+                        val magic = ByteArray(4)
+                        if (input.read(magic) != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                            throw Exception("Tệp không có chữ ký GGUF hợp lệ")
+                        }
                     } ?: throw Exception("Không đọc được tệp mô hình")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            input.copyTo(output)
+                            output.fd.sync()
+                        }
+                    } ?: throw Exception("Không thể sao chép tệp mô hình")
+                    if (nativeBackendInitialized) NativeAi.releaseBackend()
+                    if (modelFile.exists() && !modelFile.delete()) throw Exception("Không thể thay thế mô hình cũ")
+                    if (!tempFile.renameTo(modelFile)) throw Exception("Không thể lưu mô hình vào bộ nhớ ứng dụng")
                     val status = NativeAi.loadModel(modelFile.absolutePath)
                     if (!status.contains("thành công", true)) throw Exception(status)
                     prefs.edit().putString("model_path", modelFile.absolutePath).apply()
