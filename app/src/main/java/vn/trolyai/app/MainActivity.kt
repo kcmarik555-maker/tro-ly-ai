@@ -258,9 +258,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::tts.isInitialized) { tts.stop(); tts.shutdown() }
+        // Queue native cleanup behind any active inference/model-load task.
+        // The single-thread executor prevents freeing llama.cpp while generation is running.
         if (nativeBackendInitialized) {
-            try { NativeAi.releaseBackend() } catch (_: Exception) { }
-            nativeBackendInitialized = false
+            try {
+                executor.execute {
+                    try { NativeAi.releaseBackend() } catch (_: Exception) { }
+                    nativeBackendInitialized = false
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
         }
         executor.shutdown()
         super.onDestroy()
