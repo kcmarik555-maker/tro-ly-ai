@@ -328,7 +328,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } ?: throw Exception("Không đọc được tệp mô hình")
                     contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(tempFile).use { output ->
-                            input.copyTo(output)
+                            val buffer = ByteArray(1024 * 1024)
+                            var copied = 0L
+                            val reserveBytes = 256L * 1024L * 1024L
+                            val maxModelBytes = 8L * 1024L * 1024L * 1024L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copied += count
+                                if (copied > maxModelBytes) {
+                                    throw Exception("Mô hình vượt giới hạn dung lượng 8 GB")
+                                }
+                                val available = StatFs(filesDir.absolutePath).availableBytes
+                                if (available < count.toLong() + reserveBytes) {
+                                    throw Exception("Không đủ dung lượng trống để tiếp tục sao chép mô hình")
+                                }
+                                output.write(buffer, 0, count)
+                            }
                             output.fd.sync()
                         }
                     } ?: throw Exception("Không thể sao chép tệp mô hình")
