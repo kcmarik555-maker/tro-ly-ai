@@ -191,10 +191,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun parseSearchResults(html: String, engine: String): String {
-        val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET qua $engine (dữ liệu bên ngoài, cần kiểm chứng):\\n")
+        val output = StringBuilder("KẾT QUẢ TÌM KIẾM INTERNET qua $engine (dữ liệu bên ngoài, cần kiểm chứng):\n")
         val entries = mutableListOf<Triple<String, String, String>>()
         if (engine == "DuckDuckGo") {
-            val anchorRegex = Regex("""(?is)<a\\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>(.*?)</a>""")
+            val anchorRegex = Regex("""(?is)<a\b([^>]*class=["'][^"']*result__a[^"']*["'][^>]*)>(.*?)</a>""")
             val snippetRegex = Regex("""(?is)<(?:a|div)[^>]*class=["'][^"']*result__snippet[^"']*["'][^>]*>(.*?)</(?:a|div)>""")
             val snippets = snippetRegex.findAll(html).map {
                 android.text.Html.fromHtml(it.groupValues[1], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
@@ -218,7 +218,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val resultRegex = Regex("""(?is)<li[^>]*class=["'][^"']*b_algo[^"']*["'][^>]*>(.*?)</li>""")
             for (item in resultRegex.findAll(html).take(8)) {
                 val chunk = item.groupValues[1]
-                val a = Regex("""(?is)<h2[^>]*>\\s*<a[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""").find(chunk) ?: continue
+                val a = Regex("""(?is)<h2[^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""").find(chunk) ?: continue
                 val link = a.groupValues[1].replace("&amp;", "&")
                 val title = android.text.Html.fromHtml(a.groupValues[2], android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
                 val snippetRaw = Regex("""(?is)<p[^>]*>(.*?)</p>""").find(chunk)?.groupValues?.get(1).orEmpty()
@@ -228,9 +228,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (entries.isEmpty()) throw Exception("Máy tìm kiếm không trả kết quả đọc được.")
         entries.forEachIndexed { index, entry ->
-            output.append("[").append(index + 1).append("] ").append(entry.first.take(220)).append("\\n")
-            if (entry.second.isNotBlank()) output.append(entry.second.take(700)).append("\\n")
-            output.append("Nguồn: ").append(entry.third.take(500)).append("\\n\\n")
+            output.append("[").append(index + 1).append("] ").append(entry.first.take(220)).append("\n")
+            if (entry.second.isNotBlank()) output.append(entry.second.take(700)).append("\n")
+            output.append("Nguồn: ").append(entry.third.take(500)).append("\n\n")
         }
         return output.toString().take(6500)
     }
