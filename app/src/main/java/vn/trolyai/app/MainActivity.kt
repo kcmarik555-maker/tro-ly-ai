@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.StatFs
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -19,6 +21,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -32,6 +38,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     @Volatile private var nativeBackendInitialized = false
+
+    private val apiKeyAlias = "trolyai_api_key_v1"
+
+    private fun apiKeySecretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(apiKeyAlias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            apiKeyAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+
+    private fun encryptApiKey(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, apiKeySecretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
+        return android.util.Base64.encodeToString(cipher.iv + encrypted, android.util.Base64.NO_WRAP)
+    }
+
+    private fun decryptApiKey(value: String): String {
+        val payload = android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
+        if (payload.size <= 12) throw IllegalArgumentException("Dữ liệu khóa API không hợp lệ")
+        val iv = payload.copyOfRange(0, 12)
+        val ciphertext = payload.copyOfRange(12, payload.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, apiKeySecretKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
+    }
+
+    private fun getApiKey(): String {
+        val encrypted = prefs.getString("key_encrypted", null)
+        if (!encrypted.isNullOrBlank()) {
+            return try { decryptApiKey(encrypted) } catch (_: Exception) { "" }
+        }
+        // One-time migration from older releases that stored the key as plain text.
+        val legacy = prefs.getString("key", "") ?: ""
+        if (legacy.isNotBlank()) {
+            try {
+                val protected = encryptApiKey(legacy)
+                prefs.edit().putString("key_encrypted", protected).remove("key").apply()
+                return legacy
+            } catch (_: Exception) {
+                return ""
+            }
+        }
+        return ""
+    }
+
+    private fun saveApiKey(value: String): Boolean {
+        return try {
+            val editor = prefs.edit().remove("key")
+            if (value.isBlank()) editor.remove("key_encrypted")
+            else editor.putString("key_encrypted", encryptApiKey(value))
+            editor.commit()
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     // Bound server responses so a broken or hostile endpoint cannot exhaust app memory.
     private fun readBoundedResponse(stream: java.io.InputStream?, maxChars: Int = 2 * 1024 * 1024): String {
@@ -131,7 +200,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             put("mode", prefs.getString("mode", "online"))
             put("endpoint", prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions"))
             put("model", prefs.getString("model", "gpt-4o-mini"))
-            put("key", prefs.getString("key", ""))
+            put("key", getApiKey())
         }.toString()
 
         @JavascriptInterface fun getSelfDevelopmentStatus(): String = selfDevelopment.dashboard()
@@ -155,7 +224,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun saveConfig(mode: String, endpoint: String, model: String, key: String) {
-            prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).putString("key", key).apply()
+            prefs.edit().putString("mode", mode).putString("endpoint", endpoint).putString("model", model).apply()
+            if (!saveApiKey(key)) post("onError", "Không thể mã hóa và lưu khóa API an toàn trên thiết bị")
         }
 
         @JavascriptInterface fun pickModel() {
@@ -189,7 +259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions")!!
                     val model = prefs.getString("model", if (mode == "local") "qwen2.5-3b-instruct" else "gpt-4o-mini")!!
-                    val key = prefs.getString("key", "") ?: ""
+                    val key = getApiKey()
                     conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 30000
