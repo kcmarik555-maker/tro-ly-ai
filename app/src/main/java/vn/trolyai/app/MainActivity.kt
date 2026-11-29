@@ -338,6 +338,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val key = getApiKey()
                     conn = (validatedApiUrl(endpoint, mode).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
+                        // Never forward a bearer API key through an HTTP redirect.
+                        instanceFollowRedirects = false
                         connectTimeout = 30000
                         readTimeout = 120000
                         doOutput = true
@@ -384,6 +386,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val key = getApiKey()
                     conn = (validatedApiUrl(endpoint, mode).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
+                        // Never forward a bearer API key through an HTTP redirect.
+                        instanceFollowRedirects = false
                         connectTimeout = 15000
                         readTimeout = 20000
                         doOutput = true
