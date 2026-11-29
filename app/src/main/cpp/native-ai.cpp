@@ -169,10 +169,12 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
         n=llama_tokenize(v,input.c_str(),(int32_t)input.size(),toks.data(),(int32_t)toks.size(),true,true);
     }
     if(n<=0)return to_java(e,"Không mã hóa được nội dung.");
-    toks.resize((size_t)n);
-    if(n > context_limit - 4) {
+    // Validate the tokenizer's returned count before resizing the vector.
+    // This keeps even an unexpected positive return value within the context cap.
+    if(n > context_limit - 4 || (size_t)n > toks.size()) {
         return to_java(e,"Lịch sử và câu hỏi quá dài so với ngữ cảnh mô hình. Hãy rút gọn nội dung rồi thử lại.");
     }
+    toks.resize((size_t)n);
     llama_memory_clear(llama_get_memory(g_ctx),true);
     // The context can hold thousands of tokens, but the configured decode
     // batch is 512. Prefill in bounded chunks to avoid oversized batches.
