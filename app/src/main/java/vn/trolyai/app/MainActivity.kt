@@ -76,17 +76,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun getApiKey(): String {
         val encrypted = prefs.getString("key_encrypted", null)
         if (!encrypted.isNullOrBlank()) {
-            return try { decryptApiKey(encrypted) } catch (_: Exception) { "" }
+            return try {
+                decryptApiKey(encrypted)
+            } catch (e: Exception) {
+                // Never silently downgrade to an unauthenticated request when a saved
+                // credential cannot be decrypted (for example after key invalidation).
+                throw IllegalStateException(
+                    "Không giải mã được khóa API đã lưu. Hãy nhập và lưu lại khóa API.", e
+                )
+            }
         }
         // One-time migration from older releases that stored the key as plain text.
         val legacy = prefs.getString("key", "") ?: ""
         if (legacy.isNotBlank()) {
             try {
                 val protected = encryptApiKey(legacy)
-                prefs.edit().putString("key_encrypted", protected).remove("key").apply()
+                if (!prefs.edit().putString("key_encrypted", protected).remove("key").commit()) {
+                    throw IllegalStateException("Không thể lưu khóa API đã mã hóa")
+                }
                 return legacy
-            } catch (_: Exception) {
-                return ""
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "Không thể chuyển khóa API cũ sang bộ nhớ mã hóa. Hãy nhập và lưu lại khóa.", e
+                )
             }
         }
         return ""
