@@ -16,7 +16,8 @@ object ModelDiagnostics {
         availableRamBytes: Long,
         totalRamBytes: Long,
         lowMemory: Boolean,
-        appMemoryClassMb: Int
+        appMemoryClassMb: Int,
+        modelInfo: String? = null
     ): String {
         val checks = JSONArray()
         var errors = 0
@@ -101,6 +102,28 @@ object ModelDiagnostics {
 
         add("Thư viện llama.cpp", if (nativeAvailable) "ok" else "error",
             if (nativeAvailable) "Thư viện native đã nạp." else "Không nạp được libtrolyai_native.so hoặc thư viện phụ thuộc.")
+        if (modelLoaded && !modelInfo.isNullOrBlank()) {
+            val meta = modelInfo.lineSequence().mapNotNull { line ->
+                val p = line.indexOf('=')
+                if (p > 0) line.substring(0, p) to line.substring(p + 1) else null
+            }.toMap()
+            val params = meta["parameters"]?.toLongOrNull()
+            val paramText = params?.let {
+                when {
+                    it >= 1_000_000_000L -> "%.2fB".format(java.util.Locale.US, it / 1_000_000_000.0)
+                    it >= 1_000_000L -> "%.1fM".format(java.util.Locale.US, it / 1_000_000.0)
+                    else -> it.toString()
+                }
+            } ?: "chưa xác định"
+            val identity = listOfNotNull(meta["name"]?.takeIf { it.isNotBlank() },
+                meta["description"]?.takeIf { it.isNotBlank() }).distinct().joinToString(" — ")
+            val detail = "Kiến trúc: ${meta["architecture"]?.ifBlank { "không rõ" } ?: "không đọc được"}; tham số: $paramText; GGUF file_type: ${meta["file_type"]?.ifBlank { "không rõ" } ?: "không đọc được"}." +
+                if (identity.isNotBlank()) " Nhận diện: $identity." else ""
+            add("Nhận diện mô hình thực tế", if (meta["architecture"].isNullOrBlank()) "warning" else "ok", detail)
+        } else if (modelLoaded) {
+            add("Nhận diện mô hình thực tế", "warning", "Mô hình đã nạp nhưng chưa lấy được metadata từ llama.cpp.")
+        }
+
         add("Trạng thái nạp", if (modelLoaded) "ok" else "warning",
             if (modelLoaded) "Mô hình đang được nạp trong RAM."
             else "Chưa có mô hình trong RAM; cần chọn Offline và nạp mô hình trước khi chat.")
