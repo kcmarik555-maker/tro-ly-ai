@@ -24,7 +24,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var web: WebView
     private lateinit var tts: TextToSpeech
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor()\n    @Volatile private var activeConnection: HttpURLConnection? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +70,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         setRequestProperty("Content-Type", "application/json")
                         if (key.isNotBlank()) setRequestProperty("Authorization", "Bearer $key")
                     }
-                    val conversation = JSONArray()
+                    activeConnection = conn\n                    val conversation = JSONArray()
                     conversation.put(JSONObject().put("role", "system").put("content", "Bạn là Trợ lý AI, trả lời bằng tiếng Việt rõ ràng, hữu ích và trung thực. Nếu không chắc, hãy nói rõ giới hạn."))
                     try {
                         val history = JSONArray(historyJson)
@@ -100,7 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        @JavascriptInterface fun testConnection() {
+        @JavascriptInterface fun cancelChat() { activeConnection?.disconnect() }\n\n        @JavascriptInterface fun testConnection() {
             executor.execute {
                 var conn: HttpURLConnection? = null
                 try {
