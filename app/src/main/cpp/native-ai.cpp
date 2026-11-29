@@ -7,6 +7,7 @@
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static std::mutex g_mutex;
+static bool g_backend_initialized = false;
 static std::string from_java(JNIEnv *e, jstring s) {
     const char *p=e->GetStringUTFChars(s,nullptr); std::string r=p?p:"";
     if(p)e->ReleaseStringUTFChars(s,p); return r;
@@ -14,11 +15,16 @@ static std::string from_java(JNIEnv *e, jstring s) {
 static jstring to_java(JNIEnv *e,const std::string &s){return e->NewStringUTF(s.c_str());}
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject){return to_java(e,llama_print_system_info());}
+Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject){
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
+    return to_java(e,llama_print_system_info());
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint nctx,jint threads){
     std::lock_guard<std::mutex> lock(g_mutex);
+    if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     auto p=from_java(e,path); auto mp=llama_model_default_params();
     g_model=llama_model_load_from_file(p.c_str(),mp);
@@ -58,4 +64,5 @@ extern "C" JNIEXPORT void JNICALL
 Java_vn_trolyai_app_NativeAi_releaseBackendNative(JNIEnv *,jobject){
     std::lock_guard<std::mutex> lock(g_mutex);
     if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
+    if(g_backend_initialized){llama_backend_free();g_backend_initialized=false;}
 }
