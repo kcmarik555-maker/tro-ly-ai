@@ -220,9 +220,16 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
             piece_data = larger.data();
         }
         if(count > 0) {
+            const size_t piece_capacity = larger.empty() ? sizeof(piece) : larger.size();
+            if ((size_t)count > piece_capacity) {
+                llama_sampler_free(sampler);
+                return to_java(e,"Kích thước token đầu ra không hợp lệ.");
+            }
             const size_t remaining = max_output_bytes - out.size();
-            const size_t append_count = std::min(remaining,(size_t)count);
-            if(append_count > 0) out.append(piece_data,append_count);
+            // Keep UTF-8 token pieces intact; never truncate in the middle
+            // of a multibyte character at the output boundary.
+            if ((size_t)count > remaining) break;
+            out.append(piece_data,(size_t)count);
             if(out.size() >= max_output_bytes) break;
         }
         if(llama_decode(g_ctx,llama_batch_get_one(&token,1))!=0) {
