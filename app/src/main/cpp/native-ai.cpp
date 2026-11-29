@@ -113,9 +113,17 @@ Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject){
 extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint nctx,jint threads){
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (nctx < 512 || nctx > 8192) {
+        return to_java(e,"Kích thước ngữ cảnh phải nằm trong khoảng 512 đến 8192 token.");
+    }
+    if (threads < 1 || threads > 8) {
+        return to_java(e,"Số luồng CPU phải nằm trong khoảng 1 đến 8.");
+    }
+    auto p=from_java(e,path);
+    if (p.empty()) return to_java(e,"Đường dẫn mô hình không hợp lệ.");
     if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
     if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
-    auto p=from_java(e,path); auto mp=llama_model_default_params();
+    auto mp=llama_model_default_params();
     g_model=llama_model_load_from_file(p.c_str(),mp);
     if(!g_model)return to_java(e,"Không đọc được mô hình GGUF.");
     auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)nctx; cp.n_batch=512;
