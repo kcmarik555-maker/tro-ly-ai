@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <atomic>
 #include "llama.h"
 
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static std::mutex g_mutex;
 static bool g_backend_initialized = false;
+static std::atomic<bool> g_cancel_requested{false};
 // JNI's GetStringUTFChars uses Modified UTF-8, which differs from UTF-8
 // for supplementary characters (for example emoji). llama.cpp expects UTF-8.
 static std::string from_java(JNIEnv *e, jstring value) {
@@ -138,6 +140,7 @@ Java_vn_trolyai_app_NativeAi_loadModelNative(JNIEnv *e,jobject,jstring path,jint
 extern "C" JNIEXPORT jstring JNICALL
 Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jint max_tokens,jfloat temperature){
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_cancel_requested.store(false, std::memory_order_relaxed);
     if(!g_model||!g_ctx)return to_java(e,"Lỗi: Mô hình chưa được nạp.");
     if (max_tokens < 1) return to_java(e,"Lỗi: Số token trả lời phải lớn hơn 0.");
     const int safe_max_tokens = std::min((int)max_tokens, 1024);
@@ -180,6 +183,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     // batch is 512. Prefill in bounded chunks to avoid oversized batches.
     constexpr int decode_chunk = 512;
     for(int offset = 0; offset < n; offset += decode_chunk) {
+        if(g_cancel_requested.load(std::memory_order_relaxed)) return to_java(e,"Lỗi: Đã dừng theo yêu cầu.");
         const int chunk = std::min(decode_chunk, n - offset);
         auto batch = llama_batch_get_one(toks.data() + offset, chunk);
         if(llama_decode(g_ctx, batch) != 0)
@@ -218,6 +222,7 @@ Java_vn_trolyai_app_NativeAi_generateNative(JNIEnv *e,jobject,jstring prompt,jin
     constexpr size_t max_token_piece_bytes = 64 * 1024;
     char piece[1024];
     for(int i=0;i<generation_limit;i++){
+        if(g_cancel_requested.load(std::memory_order_relaxed)) { llama_sampler_free(sampler); return to_java(e,"Lỗi: Đã dừng theo yêu cầu."); }
         auto token=llama_sampler_sample(sampler,g_ctx,-1);
         if(llama_vocab_is_eog(v,token)) break;
         int count=llama_token_to_piece(v,token,piece,(int32_t)sizeof(piece),0,true);
@@ -263,4 +268,9 @@ Java_vn_trolyai_app_NativeAi_releaseBackendNative(JNIEnv *,jobject){
     std::lock_guard<std::mutex> lock(g_mutex);
     if(g_ctx){llama_free(g_ctx);g_ctx=nullptr;} if(g_model){llama_model_free(g_model);g_model=nullptr;}
     if(g_backend_initialized){llama_backend_free();g_backend_initialized=false;}
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_vn_trolyai_app_NativeAi_cancelGenerationNative(JNIEnv *,jobject){
+    g_cancel_requested.store(true, std::memory_order_relaxed);
 }
