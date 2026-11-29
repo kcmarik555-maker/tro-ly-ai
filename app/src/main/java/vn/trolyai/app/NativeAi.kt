@@ -19,15 +19,15 @@ object NativeAi {
     }
     @Synchronized fun generate(prompt: String, maxTokens: Int = 512, temperature: Float = 0.7f): String {
         check(loaded) { "Bạn cần nạp mô hình GGUF trước" }
-        // Reset before entering JNI. Never clear the flag inside native generation:
-        // a Stop request arriving after this point must remain observable.
-        resetCancellationNative()
+        // Cancellation is reset by the task owner before loading/preparing the model.
+        // Never reset here: Stop may have been pressed while the model was loading.
         val result = generateNative(prompt, maxTokens, temperature)
         if (result.startsWith("Lỗi:")) {
             throw IllegalStateException(result.removePrefix("Lỗi:").trim())
         }
         return result
     }
+    fun prepareGeneration() { if (isAvailable) resetCancellationNative() }
     fun cancelGeneration() { if (isAvailable) cancelGenerationNative() }
     fun runtimeInfo(): String { check(isAvailable); return runtimeInfoNative() }
     @Synchronized fun releaseBackend() {
