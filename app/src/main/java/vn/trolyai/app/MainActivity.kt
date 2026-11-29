@@ -419,7 +419,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     contentResolver.openInputStream(uri)?.use { input ->
                         val magic = ByteArray(4)
-                        if (input.read(magic) != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
+                        var offset = 0
+                        while (offset < magic.size) {
+                            val count = input.read(magic, offset, magic.size - offset)
+                            if (count < 0) break
+                            offset += count
+                        }
+                        if (offset != 4 || String(magic, Charsets.US_ASCII) != "GGUF") {
                             throw Exception("Tệp không có chữ ký GGUF hợp lệ")
                         }
                     } ?: throw Exception("Không đọc được tệp mô hình")
