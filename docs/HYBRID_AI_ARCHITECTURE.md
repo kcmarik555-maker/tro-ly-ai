@@ -18,9 +18,10 @@ Giữ APK nhẹ, có AI online và AI chạy thật trên thiết bị khi khôn
 
 ### 2. Model mặc định
 
-- Model đầu tiên: Qwen2.5-1.5B-Instruct GGUF.
-- Quant mặc định: Q4_K_M (khoảng 1 GB, tùy bản phân phối). Đây là điểm cân bằng chất lượng/dung lượng để bắt đầu, không tuyên bố là model tốt nhất tuyệt đối.
-- Preset tùy chọn: Q5_K_M khi người dùng ưu tiên chất lượng và còn đủ bộ nhớ; Q3_K_M khi cần tiết kiệm dung lượng/RAM.
+- Model chính đề xuất: Qwen2.5-3B-Instruct GGUF.
+- Quant mặc định: Q4_K_M (khoảng 1.9–2.1 GB tùy bản phân phối), ưu tiên chất lượng tiếng Việt hơn bản 1.5B. Trên thiết bị 12 GB RAM, đây là cấu hình mục tiêu ban đầu; phải đo RAM thực tế và tự giảm context nếu thiếu bộ nhớ.
+- Preset tiết kiệm: Q3_K_M (khoảng 1.6–1.7 GB). Preset chất lượng cao: Q5_K_M (khoảng 2.2–2.4 GB) chỉ khi benchmark xác nhận còn đủ RAM.
+- Model nhỏ Qwen2.5-1.5B Q4_K_M (~1 GB) là phương án dự phòng cho máy yếu/dung lượng thấp.
 - Nguồn tải cần cố định repository, filename và revision; xác minh SHA-256 trước khi đánh dấu cài đặt hoàn tất.
 - Tải vào thư mục riêng của ứng dụng hoặc SAF; không yêu cầu quyền truy cập toàn bộ bộ nhớ.
 - Model không được nhúng vào APK/AAB.
