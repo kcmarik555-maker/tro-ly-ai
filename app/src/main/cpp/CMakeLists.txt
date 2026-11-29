@@ -22,6 +22,10 @@ set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG" CACHE STRING "Optimized native debug C+
 # Dimensity 1200 (Cortex-A78/A55) supports ARMv8.2 dot-product instructions.
 # This APK targets the user's arm64 K40 Gaming device.
 set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod" CACHE STRING "Target ARM CPU architecture" FORCE)
+# Arm KleidiAI kernels are supported by this pinned llama.cpp revision on Android arm64.
+# They are runtime-selected where compatible and provide a safer portable optimization
+# path than forcing global -march flags across heterogeneous big.LITTLE cores.
+set(GGML_CPU_KLEIDIAI ON CACHE BOOL "Enable Arm KleidiAI CPU kernels" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
