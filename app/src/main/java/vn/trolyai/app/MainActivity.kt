@@ -294,6 +294,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             put("models", modelList)
         }.toString()
 
+        @JavascriptInterface fun diagnoseModelStore(): String {
+            return try {
+                ModelDiagnostics.inspect(
+                    File(filesDir, "models"),
+                    prefs.getString("model_path", null),
+                    NativeAi.isAvailable,
+                    NativeAi.hasLoadedModel
+                )
+            } catch (e: Exception) {
+                JSONObject().put("errorCount", 1).put("warningCount", 0)
+                    .put("checks", JSONArray().put(JSONObject()
+                        .put("name", "Chẩn đoán").put("status", "error")
+                        .put("detail", e.message ?: "Lỗi không xác định")))
+                    .put("advice", "Không thể hoàn tất chẩn đoán kho mô hình.").toString()
+            }
+        }
+
         @JavascriptInterface fun getSelfDevelopmentStatus(): String = selfDevelopment.dashboard()
 
         @JavascriptInterface fun rateLastAnswer(helpful: Boolean, answer: String, note: String) {
