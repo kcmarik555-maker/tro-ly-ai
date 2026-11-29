@@ -41,6 +41,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // Network lookups and media decoding must not wait behind a long local inference.
     private val webExecutor = Executors.newFixedThreadPool(2)
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val mediaLock = Any()
+    private var pendingMediaJson: JSONArray? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
@@ -631,8 +633,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
+        @JavascriptInterface fun clearPendingMedia() { synchronized(mediaLock) { pendingMediaJson = null } }
 
-        @JavascriptInterface fun chat(message: String, historyJson: String, mediaJson: String) {
+        @JavascriptInterface fun chat(message: String, historyJson: String) {
             // Reset cancellation before queueing work. Doing this inside the worker can
             // erase a Stop tap that arrives immediately after the user presses Send.
             activeChatCancelled = false
@@ -641,7 +644,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var conn: HttpURLConnection? = null
                 try {
                     val mode = prefs.getString("mode", "online") ?: "online"
-                    val media = JSONArray(mediaJson)
+                    val media = synchronized(mediaLock) { pendingMediaJson ?: JSONArray() }
                     var webContext = ""
                     if (shouldSearchWeb(message)) {
                         post("onNativeRuntimeStatus", "Câu hỏi cần thông tin cập nhật. Đang tìm kiếm Internet...")
@@ -1054,8 +1057,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun processSelectedMedia(uri: android.net.Uri, isVideo: Boolean) {
         mediaExecutor.execute {
-            try { post("onMediaSelected", MediaProcessor.process(this@MainActivity, uri, isVideo).toString()) }
-            catch (e: Exception) { post("onMediaError", e.message ?: "Không xử lý được tệp đa phương tiện") }
+            try {
+                val incoming = MediaProcessor.process(this@MainActivity, uri, isVideo)
+                val metadata = JSONObject()
+                synchronized(mediaLock) {
+                    val combined = JSONArray()
+                    pendingMediaJson?.let { existing ->
+                        for (i in 0 until existing.length()) combined.put(existing.getJSONObject(i))
+                    }
+                    for (i in 0 until incoming.length()) combined.put(incoming.getJSONObject(i))
+                    if (combined.length() > 4) {
+                        throw IllegalArgumentException("Mỗi lượt chỉ hỗ trợ tối đa 4 ảnh/khung hình.")
+                    }
+                    var totalBytes = 0L
+                    val labels = JSONArray()
+                    for (i in 0 until combined.length()) {
+                        val item = combined.getJSONObject(i)
+                        totalBytes += item.optString("data").length.toLong() * 3L / 4L
+                        labels.put(item.optString("label", "Ảnh đính kèm"))
+                    }
+                    if (totalBytes > 8L * 1024L * 1024L) {
+                        throw IllegalArgumentException("Tổng dữ liệu ảnh vượt 8 MB mỗi lượt. Hãy chọn ảnh nhỏ hơn.")
+                    }
+                    pendingMediaJson = combined
+                    metadata.put("count", combined.length()).put("labels", labels)
+                }
+                // Send only tiny metadata through evaluateJavascript. Large base64 payloads
+                // stay in native memory to avoid WebView/Binder message-size failures.
+                post("onMediaSelected", metadata.toString())
+            } catch (e: Exception) {
+                post("onMediaError", e.message ?: "Không xử lý được tệp đa phương tiện")
+            }
         }
     }
 
