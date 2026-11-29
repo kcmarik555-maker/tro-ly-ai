@@ -14,20 +14,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install Vulkan shader tools and Khronos headers
+      - name: Install native build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build glslc libvulkan-dev python3
-          mkdir -p third_party
-          git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git third_party/Vulkan-Headers
-          git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers.git third_party/SPIRV-Headers
-          cmake -S third_party/SPIRV-Headers -B third_party/SPIRV-Headers/build \
-            -DSPIRV_HEADERS_ENABLE_TESTS=OFF \
-            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/third_party/spirv-install"
-          cmake --install third_party/SPIRV-Headers/build
-          echo "VULKAN_HEADERS_ROOT=$GITHUB_WORKSPACE/third_party/Vulkan-Headers" >> "$GITHUB_ENV"
-          echo "SPIRV_HEADERS_DIR=$GITHUB_WORKSPACE/third_party/spirv-install/share/cmake/SPIRV-Headers" >> "$GITHUB_ENV"
-          echo "VULKAN_GLSLC=$(command -v glslc)" >> "$GITHUB_ENV"
+          sudo apt-get install -y build-essential cmake ninja-build python3
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -52,9 +42,9 @@ jobs:
           test -f app/src/main/assets/index.html
       - name: Build debug APK including llama.cpp native engine
         run: gradle --no-daemon :app:assembleDebug
-      - name: Verify Mali Vulkan backend is packaged
+      - name: Verify native AI engine is packaged
         run: |
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libggml-vulkan.so|libggml-cpu.so|libtrolyai_native.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'libtrolyai_native.so'
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
