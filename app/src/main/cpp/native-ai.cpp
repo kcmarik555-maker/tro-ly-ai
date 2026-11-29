@@ -124,9 +124,17 @@ static jstring to_java(JNIEnv *e, const std::string &value) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject){
+Java_vn_trolyai_app_NativeAi_runtimeInfoNative(JNIEnv *e,jobject,jstring library_dir){
     std::lock_guard<std::mutex> lock(g_mutex);
-    if(!g_backend_initialized){llama_backend_init();g_backend_initialized=true;}
+    if(!g_backend_initialized){
+        // Android's /proc/self/exe points at app_process, not the APK's native
+        // library directory. Explicitly load dynamic ggml backends from the
+        // app's own lib/arm64 directory before llama_backend_init().
+        const auto dir = from_java(e, library_dir);
+        if (!dir.empty()) ggml_backend_load_all_from_path(dir.c_str());
+        llama_backend_init();
+        g_backend_initialized=true;
+    }
     return to_java(e,llama_print_system_info());
 }
 
