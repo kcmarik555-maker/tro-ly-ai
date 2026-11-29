@@ -177,11 +177,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     nativeBackendInitialized = true
                     post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
                     recoverModelFiles()?.let { post("onNativeRuntimeStatus", it) }
-                    val savedModel = prefs.getString("model_path", null)
-                    if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
-                        modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
-                        val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
-                        post("onModelLoaded", loadStatus)
+                    val backupFile = File(File(filesDir, "models"), "selected-model.backup")
+                    if (backupFile.exists()) {
+                        // Do not load a possibly half-replaced model if recovery could not finish.
+                        post("onNativeRuntimeStatus", "Chưa nạp mô hình: bản sao lưu vẫn cần được khôi phục. Hãy kiểm tra dung lượng và chọn lại GGUF nếu cần.")
+                    } else {
+                        val savedModel = prefs.getString("model_path", null)
+                        if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
+                            modelMemoryWarning(File(savedModel))?.let { post("onNativeRuntimeStatus", it) }
+                            val loadStatus = NativeAi.loadModel(savedModel, contextSize = 4096, threads = 4)
+                            post("onModelLoaded", loadStatus)
+                        } else if (!savedModel.isNullOrBlank()) {
+                            prefs.edit().remove("model_path").apply()
+                            post("onNativeRuntimeStatus", "Không tìm thấy tệp GGUF đã chọn trước đây. Hãy chọn lại mô hình ngoại tuyến.")
+                        }
                     }
                 } else {
                     post("onNativeRuntimeStatus", "Chưa nạp được thư viện AI trên thiết bị này")
