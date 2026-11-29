@@ -55,7 +55,7 @@ class SelfDevelopmentStore(context: Context) {
                 else -> null
             }
         }
-        return if (guidance.isEmpty()) "" else "Các ưu tiên cải thiện rút ra từ phản hồi trước đây:\\n- " + guidance.joinToString("\\n- ")
+        return if (guidance.isEmpty()) "" else "Các ưu tiên cải thiện rút ra từ phản hồi trước đây:\n- " + guidance.joinToString("\n- ")
     }
 
 
