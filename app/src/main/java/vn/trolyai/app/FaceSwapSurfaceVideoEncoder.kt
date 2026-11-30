@@ -72,6 +72,7 @@ internal class FaceSwapSurfaceVideoEncoder(
             var candidateCodec: MediaCodec? = null
             var candidateSurface: Surface? = null
             var candidateStarted = false
+            var candidateMuxer: FaceSwapMp4Muxer? = null
             try {
                 // Build a fresh format and codec instance for each candidate:
                 // support declarations do not guarantee configure/start succeeds.
@@ -90,7 +91,7 @@ internal class FaceSwapSurfaceVideoEncoder(
                 // Construct the muxer before publishing candidate resources into
                 // object state. If construction fails, the catch block can release
                 // the local codec/surface without leaving stale fields behind.
-                val candidateMuxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
+                candidateMuxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
                 // Register known source-audio format before the first encoded
                 // video output format starts the muxer. Callers must only pass
                 // a format that has passed an explicit compatibility check.
@@ -100,10 +101,16 @@ internal class FaceSwapSurfaceVideoEncoder(
                 codec = candidateCodec
                 surface = candidateSurface
                 muxer = candidateMuxer
+                candidateMuxer = null
                 started = true
                 return candidateSurface
             } catch (failure: Exception) {
                 lastFailure = failure
+                try {
+                    candidateMuxer?.abort()
+                } catch (_: Exception) {
+                    // Do not leave an incomplete output if optional track setup fails.
+                }
                 try {
                     if (candidateStarted) candidateCodec?.stop()
                 } catch (_: Exception) {
