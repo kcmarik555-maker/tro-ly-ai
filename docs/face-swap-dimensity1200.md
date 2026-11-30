@@ -1,0 +1,26 @@
+# Face Swap Android — Dimensity 1200 implementation notes
+
+## Target device
+- Redmi K40 Gaming, MediaTek Dimensity 1200, Mali-G77 GPU, 12 GB RAM.
+- Build target: Android ARM64. The existing app uses AGP 8.7.3, Kotlin 2.0.21, NDK 27.2 and CMake 3.22.1.
+- Do not assume Qualcomm QNN/Hexagon support. This device must use a portable CPU path first, with Vulkan GPU acceleration only after runtime validation.
+
+## Verified upstream findings (2026-11-30)
+- FaceFusion Mobile is a real Android offline photo/video face-swap implementation: https://github.com/AbrahamPaulJ/facefusion-mobile
+- Its README states Android 12+ and ARM64; non-Qualcomm phones use GPU (Vulkan) + CPU instead of Hexagon NPU.
+- Its published GPU+CPU timing (325 ms/frame at 720p) was measured on a Snapdragon 8 Elite, not on the Dimensity 1200. Mali-G77 performance and driver correctness on this phone remain unverified.
+- The project explicitly warns that model files have different licenses. Some listed models are GPL-3.0, Non-Commercial or ResearchRAIL; the app is OpenRAIL-AS. Do not bundle or redistribute model weights until each exact model license and source are audited.
+- Latest release notes found during review: v0.9.41 (2026-10-21). Its LivePortrait face editor/animator requires Snapdragon; those processors must not be advertised for the Dimensity device.
+- The upstream project uses a content checker and refuses processing if the checker cannot run. Preserve equivalent safeguards and require consent for real-person face swaps.
+
+## Implementation decision
+1. Do not reuse the old chat screen as the face-swap UI.
+2. Build a dedicated Face Swap screen with explicit source-face and target-photo/video pickers, preview, progress, cancel, and export.
+3. Implement a CPU-only baseline first so the feature remains functional when Mali Vulkan is unsupported or produces inconsistent results.
+4. Add Vulkan only behind a device/runtime self-test. Compare face-detector outputs against CPU on the same frames; fall back to CPU on disagreement or any driver/runtime error.
+5. Video processing must be sequential and bounded-memory: decode one frame, process, encode, release; preserve audio when possible. Never load an entire video into RAM.
+6. Keep model downloads separate from the APK, resume downloads, verify SHA-256, show model license/version, and refuse unknown or disallowed model packages.
+7. Before shipping, test on the actual Redmi K40 Gaming: photo swap, 10-second 720p clip, cancellation, low-memory behavior, thermal throttling, and Vulkan-vs-CPU consistency.
+
+## Current status
+This branch contains this engineering decision record only. No face-swap engine has been integrated and no APK has been built or device-tested yet. Do not describe this branch as a working face-swap app.
