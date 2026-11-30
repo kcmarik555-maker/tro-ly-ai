@@ -138,7 +138,8 @@ internal class FaceSwapSurfaceVideoEncoder(
                         if (buffer == null && info.size > 0) {
                             throw IOException("Encoder trả về buffer đầu ra rỗng.")
                         }
-                        if (info.size > 0) {
+                        val isCodecConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                        if (info.size > 0 && !isCodecConfig) {
                             if (!trackAdded) throw IOException("Có mẫu video trước định dạng track.")
                             muxer!!.writeVideoSample(buffer!!, info)
                         }
