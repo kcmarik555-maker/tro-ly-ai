@@ -121,10 +121,26 @@ internal class FaceSwapVideoImporter(context: Context) {
             }
             val videoTrack = tracks.firstOrNull { it.second.startsWith("video/") }
                 ?: throw IOException("Tệp MP4 không có track video.")
+            val videoFormat = videoTrack.third
+            val codedWidth = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_WIDTH) }
+                ?.getInteger(MediaFormat.KEY_WIDTH) ?: 0
+            val codedHeight = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_HEIGHT) }
+                ?.getInteger(MediaFormat.KEY_HEIGHT) ?: 0
+            if (codedWidth <= 0 || codedHeight <= 0 ||
+                codedWidth > MAX_WIDTH || codedHeight > MAX_HEIGHT
+            ) {
+                throw IOException("Kích thước khung hình gốc của track video không hợp lệ hoặc vượt giới hạn 4K.")
+            }
+            // The retriever and extractor inspect different layers of the container.
+            // Reject inconsistent dimensions instead of letting decoder allocation
+            // discover the mismatch after codec resources have been created.
+            if (codedWidth != width || codedHeight != height) {
+                throw IOException("Thông tin độ phân giải video không nhất quán giữa metadata và track.")
+            }
             val audioTrack = tracks.firstOrNull { it.second.startsWith("audio/") }
-            val frameRate = if (videoTrack.third.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                videoTrack.third.getInteger(MediaFormat.KEY_FRAME_RATE).takeIf { it in 1..120 }
-            } else null
+            val frameRate = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_FRAME_RATE) }
+                ?.getInteger(MediaFormat.KEY_FRAME_RATE)
+                ?.takeIf { it in 1..60 }
             val audioFormat = audioTrack?.third
             val audioSampleRate = audioFormat
                 ?.takeIf { it.containsKey(MediaFormat.KEY_SAMPLE_RATE) }
