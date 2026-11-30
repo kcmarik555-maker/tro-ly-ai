@@ -137,6 +137,13 @@ internal class FaceSwapVideoImporter(context: Context) {
             val audioProfile = audioFormat
                 ?.takeIf { it.containsKey(MediaFormat.KEY_AAC_PROFILE) }
                 ?.getInteger(MediaFormat.KEY_AAC_PROFILE)
+            val audioCodecConfigPresent = audioFormat?.let { format ->
+                try {
+                    format.getByteBuffer("csd-0")?.remaining()?.let { it > 0 } == true
+                } catch (_: RuntimeException) {
+                    false
+                }
+            } ?: false
             // Limit initial passthrough eligibility to common AAC profiles
             // represented in MP4. Missing/unknown profiles remain ineligible.
             val supportedAacProfiles = setOf(
@@ -147,7 +154,7 @@ internal class FaceSwapVideoImporter(context: Context) {
             val audioPassthroughCandidate =
                 audioTrack?.second == MediaFormat.MIMETYPE_AUDIO_AAC &&
                     audioSampleRate != null && audioChannelCount != null &&
-                    audioProfile in supportedAacProfiles
+                    audioProfile in supportedAacProfiles && audioCodecConfigPresent
             if (duration <= 0L || duration > MAX_DURATION_MS) {
                 throw IOException("Video phải dài từ 1 ms đến tối đa 10 phút.")
             }
