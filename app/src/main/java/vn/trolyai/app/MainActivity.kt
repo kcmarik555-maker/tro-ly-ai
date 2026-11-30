@@ -64,6 +64,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var nativeBackendInitialized = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeChatCancelled = false
+    @Volatile private var videoModelDownloadCancelled = false
+    @Volatile private var activeVideoModelConnection: HttpURLConnection? = null
+
+    private fun videoModelFile(): File = File(filesDir, "video_models/MobileI2V/hybrid_371.pth")
 
     private val apiKeyAlias = "trolyai_api_key_v1"
 
@@ -558,6 +562,105 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun getSelfDevelopmentStatus(): String = selfDevelopment.dashboard()
+
+        @JavascriptInterface fun getVideoModelStatus(): String {
+            val target = videoModelFile()
+            val partial = File(target.parentFile, target.name + ".part")
+            return JSONObject().apply {
+                put("ready", target.isFile && target.length() > 500L * 1024L * 1024L)
+                put("bytes", if (target.isFile) target.length() else partial.length())
+                put("path", if (target.isFile) target.absolutePath else "")
+                put("downloading", activeVideoModelConnection != null)
+            }.toString()
+        }
+
+        @JavascriptInterface fun downloadVideoModel() {
+            if (activeVideoModelConnection != null) {
+                post("onVideoModelProgress", "Đang tải mô hình. Không cần bấm lại.")
+                return
+            }
+            videoModelDownloadCancelled = false
+            mediaExecutor.execute {
+                try {
+                    val target = videoModelFile()
+                    val parent = target.parentFile ?: throw Exception("Không tạo được thư mục mô hình")
+                    if (!parent.exists() && !parent.mkdirs()) throw Exception("Không tạo được thư mục lưu mô hình")
+                    val partial = File(parent, target.name + ".part")
+                    val stat = StatFs(filesDir.absolutePath)
+                    if (stat.availableBytes < 1_400L * 1024L * 1024L) {
+                        throw Exception("Bộ nhớ trống dưới 1,4 GB. Hãy giải phóng dung lượng trước khi tải mô hình 1,07 GB.")
+                    }
+                    var offset = partial.length()
+                    val address = URL("https://huggingface.co/hustvl/MobileI2V/resolve/main/hybrid_371.pth")
+                    var connection = (address.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20000
+                        readTimeout = 60000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "TroLyAI-Android/1.0")
+                        if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+                    }
+                    activeVideoModelConnection = connection
+                    var code = connection.responseCode
+                    if (offset > 0L && code != HttpURLConnection.HTTP_PARTIAL) {
+                        connection.disconnect()
+                        offset = 0L
+                        partial.delete()
+                        connection = (address.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 20000
+                            readTimeout = 60000
+                            instanceFollowRedirects = true
+                            setRequestProperty("User-Agent", "TroLyAI-Android/1.0")
+                        }
+                        activeVideoModelConnection = connection
+                        code = connection.responseCode
+                    }
+                    if (code !in 200..299) throw Exception("Máy chủ tải mô hình trả HTTP $code")
+                    val responseLength = connection.contentLengthLong
+                    if (responseLength > 0L && responseLength + offset > 1_500L * 1024L * 1024L) {
+                        throw Exception("Dung lượng tải vượt giới hạn an toàn 1,5 GB")
+                    }
+                    val total = if (code == HttpURLConnection.HTTP_PARTIAL && responseLength > 0L) offset + responseLength else responseLength
+                    post("onVideoModelProgress", "Đang tải MobileI2V: tiếp tục từ " + (offset / 1048576L) + " MB.")
+                    connection.inputStream.use { input ->
+                        java.io.FileOutputStream(partial, offset > 0L).use { output ->
+                            val buffer = ByteArray(256 * 1024)
+                            var lastReport = 0L
+                            while (true) {
+                                if (videoModelDownloadCancelled) throw InterruptedException("Đã dừng tải. Tệp tạm được giữ để tiếp tục lần sau.")
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                val now = partial.length()
+                                if (now - lastReport >= 2L * 1024L * 1024L) {
+                                    val percent = if (total > 0L) (now * 100L / total).coerceIn(0L, 100L) else -1L
+                                    post("onVideoModelProgress", if (percent >= 0) "Đang tải MobileI2V: " + percent + "% (" + (now / 1048576L) + " MB)." else "Đang tải MobileI2V: " + (now / 1048576L) + " MB.")
+                                    lastReport = now
+                                }
+                            }
+                            output.fd.sync()
+                        }
+                    }
+                    if (partial.length() < 500L * 1024L * 1024L) throw Exception("Tệp tải về quá nhỏ; máy chủ có thể đã trả trang lỗi.")
+                    if (target.exists() && !target.delete()) throw Exception("Không thể thay mô hình cũ")
+                    if (!partial.renameTo(target)) throw Exception("Không thể hoàn tất lưu mô hình")
+                    post("onVideoModelProgress", "Đã tải xong checkpoint MobileI2V (" + (target.length() / 1048576L) + " MB). Đây mới là trọng số thử nghiệm .pth, chưa thể chạy tạo video trong APK.")
+                } catch (e: InterruptedException) {
+                    post("onVideoModelProgress", e.message ?: "Đã dừng tải.")
+                } catch (e: Exception) {
+                    post("onVideoModelProgress", "Tải mô hình thất bại: " + (e.message ?: "lỗi không rõ"))
+                } finally {
+                    activeVideoModelConnection?.disconnect()
+                    activeVideoModelConnection = null
+                    videoModelDownloadCancelled = false
+                }
+            }
+        }
+
+        @JavascriptInterface fun cancelVideoModelDownload() {
+            videoModelDownloadCancelled = true
+            activeVideoModelConnection?.disconnect()
+            post("onVideoModelProgress", "Đã yêu cầu dừng. Phần đã tải sẽ được giữ để tiếp tục sau.")
+        }
 
         @JavascriptInterface fun rateLastAnswer(helpful: Boolean, answer: String, note: String) {
             try {
