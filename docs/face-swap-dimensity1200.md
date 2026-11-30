@@ -299,3 +299,17 @@ Static inspection of the dispatcher reference shows QNN-specific calls remain te
 - Corrected `patches/facefusion-mobile/reference/CMakeLists.txt.mediatek-reference.v3.txt`: the `FF_MEDIATEK_ONLY=ON` requires-`FF_NCNN=ON` validation now appears immediately after the `FF_NCNN` option declaration, rather than before it.
 - This is a source-clarity/configuration-order cleanup only. It does not change the intended target sources or prove the CMake file configures successfully.
 - The reference CMake still has not been applied to the pinned upstream checkout or tested with Android CMake/NDK. The next meaningful integration step remains generating exact apply-ready diffs for the pinned upstream SHA and then running both ncnn-only and ordinary dual-backend builds.
+
+## Pinned-source patch generator (2026-11-30)
+- Added `tools/generate_facefusion_mediatek_patch.py` to generate a conventional unified diff from the reviewed reference copies for `ffnn.cpp`, `ffjni.cpp`, `CMakeLists.txt`, and `ModelPaths.kt`.
+- The script refuses to run unless the supplied FaceFusion Mobile checkout is exactly pinned at `afe1467e4c50c05c401283caedd3795d9d2d88d1` and each of the four source files matches its recorded Git blob ID. This also rejects locally edited source files.
+- Usage from the `tro-ly-ai` repository root:
+
+```bash
+python3 tools/generate_facefusion_mediatek_patch.py \
+  --upstream /path/to/facefusion-mobile \
+  --output /tmp/facefusion-mediatek.patch
+```
+
+- The generated patch is an unapplied review artifact. Inspect it, run `git apply --check` in the upstream checkout, then apply only after reviewing every hunk. The generator does not patch Gradle configuration, the model downloader, API service, manifest, or UI, and it does not run CMake/Gradle or compile the app.
+- No patch has been generated or applied in an upstream checkout in this environment. No native build or APK test has been performed.
