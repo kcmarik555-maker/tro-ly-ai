@@ -30,6 +30,12 @@ This prototype is not wired into the UI or Face Swap model pipeline. A cancellat
 
 This helper does not encode decoded YUV frames, does not extract/copy source audio, and is not connected to the decoder or UI. Callers still need to implement a video encoder (including a pixel conversion/rendering path), optional audio decoder/pass-through compatibility checks, interleaving, and cancellation across the complete job. Timestamp monotonicity and muxer behavior must be verified with real MediaCodec outputs on target devices.
 
+## Synchronous video pipeline prototype now present
+
+`FaceSwapVideoPipeline` now wires the existing decoder, EGL renderer, AVC Surface encoder, and MP4 muxer into a synchronous worker-thread flow. It passes each decoded `Image` directly to the renderer during the decoder callback (so the image is not retained after the callback), drains encoder output after each rendered frame, closes EGL on its owning thread, then signals encoder EOS and finalizes the MP4. Cancellation is requested cross-thread but codec/EGL cleanup remains on the processing thread. The result reports output path, decoded frame count, last source timestamp, and whether the configured frame cap was reached.
+
+This prototype performs a video transcode/render pass only: it does not perform face detection or replacement, does not preserve source audio, does not publish to MediaStore, and is not wired to the UI. It uses the currently documented BT.601 limited-range shader assumption and repacks YUV planes per frame. Do not present the generated silent video as a completed Face Swap result. Build and device validation are still required; in particular verify Kotlin compilation, codec capability selection, color conversion, orientation/crop, timestamp monotonicity, cancellation during codec stalls, EOS/muxer behavior, storage limits, and sustained thermal performance.
+
 ## GLES2 EGL YUV renderer prototype now present
 
 `FaceSwapEglRenderer` now provides a synchronous `Image.YUV_420_888` to encoder-Surface rendering prototype. It reads the three planes while the decoder callback is active, honors row stride, pixel stride, and `cropRect`, uploads luma/chroma textures, applies the supplied 0/90/180/270-degree rotation, fits the frame to the encoder dimensions, sets EGL presentation time, and swaps the EGL window surface. It requires construction, every `render()` call, and `close()` on the same dedicated GL thread. It releases the encoder `Surface` when closed.
