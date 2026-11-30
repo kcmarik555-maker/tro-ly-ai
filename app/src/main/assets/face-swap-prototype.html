@@ -68,7 +68,7 @@ window.onFaceSwapStatus=function(message){status.textContent=String(message||'')
 window.onFaceSwapSessionReady=function(raw){try{const data=JSON.parse(raw);nativeSessionReady=!!data.ready;status.textContent=data.message||'Đã chuẩn bị phiên ảnh.';updateReady();}catch(_){status.textContent='Không đọc được trạng thái phiên ảnh.';}};
 window.onFaceSwapSessionCleared=function(){nativeSessionReady=false;updateReady();status.textContent='Đã xóa phiên ảnh và ảnh tạm.';};
 window.onFaceSwapVideoStatus=function(message){videoStatus.textContent=String(message||'');};
-window.onFaceSwapVideoReady=function(raw){try{const d=JSON.parse(raw);videoStatus.textContent=d.message+' Video: '+d.width+'×'+d.height+', '+Math.round(d.durationMs/1000)+' giây.';}catch(_){videoStatus.textContent='Không đọc được trạng thái video.';}};
+window.onFaceSwapVideoReady=function(raw){try{const d=JSON.parse(raw);const audio=d.audioMime?'Có âm thanh ('+d.audioMime+')':'Không có track âm thanh';const fps=d.frameRate?d.frameRate+' fps':'FPS chưa xác định';videoStatus.textContent=d.message+' Video: '+d.width+'×'+d.height+', xoay '+d.rotationDegrees+'°, '+Math.round(d.durationMs/1000)+' giây, '+fps+'. '+audio+'.';}catch(_){videoStatus.textContent='Không đọc được trạng thái video.';}};
 window.onFaceSwapVideoCleared=function(){videoStatus.textContent='Đã xóa phiên video và tệp tạm.';videoFile.value='';document.getElementById('videoInfo').textContent='Giới hạn hiện tại: 500 MB, tối đa 10 phút, độ phân giải tối đa 4K.';};
 
 </script>
