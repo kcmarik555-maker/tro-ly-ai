@@ -110,13 +110,11 @@ object MediaProcessor {
                 "Video dài hơn 5 phút; hãy cắt ngắn trước khi phân tích"
             }
 
-            // Sample inside the clip rather than exactly at 0/end, which are
-            // often black transition frames. OPTION_CLOSEST avoids repeatedly
-            // returning the same preceding keyframe for short-GOP videos.
-            val count = 3
+            // Adaptive timeline sampling: 6 frames for short clips, up to 12 for longer clips. Frames are model inputs, not only UI thumbnails. Full frame-by-frame analysis requires a temporal vision pipeline.
+            val count = (durationMs / 5_000L).toInt().coerceIn(6, 12)
             val frames = JSONArray()
             for (i in 0 until count) {
-                val fraction = 0.05 + (0.90 * i / (count - 1))
+                val fraction = 0.02 + (0.96 * i / (count - 1))
                 val timeMs = (durationMs * fraction).toLong()
                 val frame = retriever.getFrameAtTime(
                     timeMs * 1000L,
