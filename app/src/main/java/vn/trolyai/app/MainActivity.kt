@@ -795,6 +795,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             faceSwapMode = parsed
             faceSwapRequest = faceSwapRequest?.copy(mode = parsed)
+            faceSwapVideoRequest = faceSwapVideoRequest?.copy(mode = parsed)
             post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}. Bộ máy AI chưa được tích hợp.")
         }
         @JavascriptInterface fun clearFaceSwapSession() {
@@ -1278,6 +1279,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     put("durationMs", request.durationMs)
                     put("width", request.width)
                     put("height", request.height)
+                    put("rotationDegrees", request.rotationDegrees)
+                    put("frameRate", request.frameRate ?: JSONObject.NULL)
+                    put("videoMime", request.videoMime)
+                    put("audioMime", request.audioMime ?: JSONObject.NULL)
                     put("mode", request.mode.name.lowercase())
                     put("message", "Đã nhập video MP4 và kiểm tra thông số. Engine thay mặt theo từng khung hình chưa được tích hợp.")
                 }
