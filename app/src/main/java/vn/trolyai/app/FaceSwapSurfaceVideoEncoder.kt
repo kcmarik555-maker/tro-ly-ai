@@ -48,6 +48,32 @@ internal class FaceSwapSurfaceVideoEncoder(
         require(frameRate in 1..60) { "Tốc độ khung hình không hợp lệ." }
         require(bitrate in 100_000..40_000_000) { "Bitrate đầu ra không hợp lệ." }
         require(rotationDegrees in setOf(0, 90, 180, 270)) { "Thông tin xoay video không hợp lệ." }
+        audioTrackFormat?.let { format ->
+            val mime = format.getString(MediaFormat.KEY_MIME)
+            val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            } else 0
+            val channelCount = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            } else 0
+            val profile = if (format.containsKey(MediaFormat.KEY_AAC_PROFILE)) {
+                format.getInteger(MediaFormat.KEY_AAC_PROFILE)
+            } else -1
+            val supportedProfiles = setOf(
+                MediaCodecInfo.CodecProfileLevel.AACObjectLC,
+                MediaCodecInfo.CodecProfileLevel.AACObjectHE,
+                MediaCodecInfo.CodecProfileLevel.AACObjectHE_PS
+            )
+            require(mime == MediaFormat.MIMETYPE_AUDIO_AAC) {
+                "Chỉ hỗ trợ đăng ký track AAC."
+            }
+            require(sampleRate in 8_000..192_000 && channelCount in 1..8) {
+                "Thông số track AAC không hợp lệ."
+            }
+            require(profile in supportedProfiles) {
+                "Profile AAC không được hỗ trợ hoặc chưa xác định."
+            }
+        }
     }
 
     /** Configure and start the encoder; render frames into the returned Surface using EGL. */
