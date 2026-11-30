@@ -808,6 +808,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 faceSwapVideoImporter.clearImportedVideos()
             }
             post("onFaceSwapSessionCleared", "")
+            post("onFaceSwapVideoCleared", "")
         }
         @JavascriptInterface fun pickCollageImages() { openMediaPicker(107, "image/*") }
         @JavascriptInterface fun createCollage(columns: Int) {
@@ -1243,7 +1244,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 startActivityForResult(intent, requestCode)
             } catch (e: Exception) {
-                post("onFaceSwapStatus", "Không mở được trình chọn ảnh: " + (e.message ?: "lỗi không rõ"))
+                post(if (requestCode == 110) "onFaceSwapVideoStatus" else "onFaceSwapStatus",
+                    (if (requestCode == 110) "Không mở được trình chọn video: " else "Không mở được trình chọn ảnh: ") +
+                        (e.message ?: "lỗi không rõ"))
             }
         }
     }
