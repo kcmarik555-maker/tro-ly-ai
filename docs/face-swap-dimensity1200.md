@@ -73,3 +73,19 @@ Prefer making a dedicated fork/build from the FaceFusion Mobile Android project,
 - Supply-chain controls: review licenses and checksums for every model and native dependency; do not use models whose redistribution terms are unclear. Keep model files separate from the APK if license terms require it.
 - Release checks: scan the produced APK with reputable multi-engine malware scanning where privacy permits; inspect manifest and packaged native libraries; verify signing identity and SHA-256 from an independently downloaded artifact; install/test on the target device. A scan is supplementary, not proof of safety.
 - Until the above audit and device tests pass, any artifact must be labelled unverified/debug, not a safe release.
+
+## Security source audit: model supply chain (2026-11-30)
+The pinned upstream downloader currently:
+- fetches `manifest.json` from a mutable `resolve/main/` URL over HTTPS;
+- accepts each model's SHA-256 value from that same remotely fetched manifest;
+- offers an optional unofficial `hf-mirror.com` host;
+- uses SHA-256 to detect corruption/tampering relative to the downloaded manifest, but does NOT authenticate the manifest itself against a value pinned in the APK. HTTPS protects the connection to the host, not against a compromised hosting account/repository or malicious upstream release.
+Security decision for this derivative:
+- Do NOT expose or enable the unofficial mirror in the release build.
+- Do NOT trust `resolve/main/` for release model assets. Pin a versioned immutable model revision and embed the expected manifest SHA-256 in reviewed app source (or embed individual model hashes); reject any mismatch before accepting files.
+- Restrict redirects to an explicitly reviewed allowlist of HTTPS hosts; reject HTTP, unexpected hosts, and downgrade redirects.
+- Treat downloaded model files as untrusted data, not executable code; never load downloaded .so, dex, jar, scripts, or other executable payloads.
+- The upstream Gradle source supports a local prebuilt-native directory. Do NOT use that path for a release unless each binary is built from the exact reviewed source in a reproducible build and its SHA-256 is recorded. Prefer compiling native code in CI.
+- The current upstream manifest also requests CAMERA and RECORD_AUDIO (for optional live capture/lip-sync), foreground-service and notification permissions. For an image/video file-only first release, remove camera/microphone features and permissions entirely; request only the permissions strictly required for model download and user-visible background transfer. Use Android's system photo picker for media selection.
+- The upstream manifest's INTERNET permission is expected for model download. A truly offline build would require shipping legally distributable model files and removing network code/permission; do not claim offline while the downloader remains.
+These are release blockers, not completed mitigations. No APK has yet been produced or security-tested.
