@@ -98,22 +98,22 @@ internal class FaceSwapVideoDecoder {
 
         try {
             extractor.setDataSource(file.absolutePath)
-            var videoFormat: MediaFormat? = null
+            var videoTrackIndex = -1
             var videoMime: String? = null
             for (track in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(track)
                 val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
                 if (mime.startsWith("video/")) {
                     extractor.selectTrack(track)
-                    videoFormat = format
+                    videoTrackIndex = track
                     videoMime = mime
                     break
                 }
             }
-            val format = videoFormat ?: throw IOException("Video không có track hình ảnh.")
+            if (videoTrackIndex < 0) throw IOException("Video không có track hình ảnh.")
             val mime = videoMime ?: throw IOException("Không xác định được codec video.")
 
-            val codecInfo = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+            val codecCandidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
                 if (!info.isEncoder && info.isTypeSupported(mime)) {
                     try {
                         info.getCapabilitiesForType(mime).colorFormats.contains(
@@ -123,15 +123,50 @@ internal class FaceSwapVideoDecoder {
                         false
                     }
                 } else false
-            } ?: throw IOException("Thiết bị không có bộ giải mã $mime hỗ trợ xuất khung hình YUV.")
+            }
+            if (codecCandidates.isEmpty()) {
+                throw IOException("Thiết bị không có bộ giải mã $mime hỗ trợ xuất khung hình YUV.")
+            }
 
-            decoder = MediaCodec.createByCodecName(codecInfo.name)
-            format.setInteger(
-                MediaFormat.KEY_COLOR_FORMAT,
-                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
-            )
-            decoder.configure(format, null, null, 0)
-            decoder.start()
+            // Codec capability declarations are not a guarantee that a particular
+            // device/stream can be configured. Try each compatible decoder with a
+            // fresh track format, and release every failed instance before retrying.
+            var lastCodecFailure: Exception? = null
+            for (codecInfo in codecCandidates) {
+                var candidate: MediaCodec? = null
+                var candidateStarted = false
+                try {
+                    val candidateFormat = extractor.getTrackFormat(videoTrackIndex)
+                    candidateFormat.setInteger(
+                        MediaFormat.KEY_COLOR_FORMAT,
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+                    )
+                    candidate = MediaCodec.createByCodecName(codecInfo.name)
+                    candidate.configure(candidateFormat, null, null, 0)
+                    candidate.start()
+                    candidateStarted = true
+                    decoder = candidate
+                    break
+                } catch (failure: Exception) {
+                    lastCodecFailure = failure
+                    try {
+                        if (candidateStarted) candidate?.stop()
+                    } catch (_: Exception) {
+                        // A partially started codec may reject stop().
+                    }
+                    try {
+                        candidate?.release()
+                    } catch (_: Exception) {
+                        // Continue to the next advertised compatible decoder.
+                    }
+                }
+            }
+            if (decoder == null) {
+                throw IOException(
+                    "Không thể khởi tạo decoder YUV cho $mime: ${lastCodecFailure?.message ?: "không rõ nguyên nhân"}",
+                    lastCodecFailure
+                )
+            }
 
             while (!outputEnded && !cancelled && frameCount < maxFrames) {
                 var madeProgress = false
