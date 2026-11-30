@@ -20,7 +20,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 </head>
 <body>
 <main>
-<h1>Face Swap</h1>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h1>Face Swap</h1><button type="button" class="pick" id="backHome" style="width:auto;padding:10px 13px">← Trở về</button></div>
 <p class="sub">Thay khuôn mặt · xử lý cục bộ (prototype giao diện)</p>
 <section class="card">
 <label>1. Ảnh khuôn mặt nguồn</label>
@@ -49,6 +49,7 @@ let nativeSessionReady=false;
 function updateReady(){start.disabled=!(nativeSessionReady || (source.files?.length&&target.files?.length));}
 function preview(input,imgId){const file=input.files?.[0];const img=document.getElementById(imgId);if(!file){img.removeAttribute('src');img.style.display='none';return}const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;img.style.display='block';updateReady();status.textContent='Đã chọn ảnh trong trình duyệt. Trên Android, hãy dùng nút chọn ảnh để nhập vào vùng lưu trữ riêng của ứng dụng.'}
 source.addEventListener('change',()=>preview(source,'sourcePreview'));target.addEventListener('change',()=>preview(target,'targetPreview'));
+document.getElementById('backHome').addEventListener('click',()=>{if(window.Android?.closeFaceSwap)Android.closeFaceSwap();else status.textContent='Hãy đóng trang thử nghiệm để trở về.';});
 document.getElementById('pickSource').addEventListener('click',()=>{if(window.Android?.pickFaceSwapSource){Android.pickFaceSwapSource();}else source.click();});
 document.getElementById('pickTarget').addEventListener('click',()=>{if(window.Android?.pickFaceSwapTarget){Android.pickFaceSwapTarget();}else target.click();});
 document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
