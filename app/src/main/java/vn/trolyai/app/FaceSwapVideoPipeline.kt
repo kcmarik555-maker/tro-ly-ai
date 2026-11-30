@@ -101,6 +101,7 @@ internal class FaceSwapVideoPipeline(
         var encoder: FaceSwapSurfaceVideoEncoder? = null
         var renderer: FaceSwapEglRenderer? = null
         var audioReader: FaceSwapAudioPassthroughReader? = null
+        var decodeFirstFramePending = true
         var completed = false
         try {
             val sourceFile = File(videoPath)
@@ -141,6 +142,18 @@ internal class FaceSwapVideoPipeline(
                 consumer = object : FaceSwapVideoDecoder.FrameConsumer {
                     override fun onFrame(image: Image, info: FaceSwapVideoDecoder.FrameInfo): Boolean {
                         if (cancelRequested) return false
+                        // The importer duration is a track duration, not an absolute
+                        // presentation timestamp. Until source edit-list/timeline
+                        // offsets are modeled explicitly, AAC passthrough is safe
+                        // only when the decoded video timeline begins at zero.
+                        if (audioReader != null && decodeFirstFramePending) {
+                            if (info.presentationTimeUs != 0L) {
+                                throw IOException(
+                                    "Video có timestamp bắt đầu khác 0; chưa thể bảo đảm đồng bộ AAC."
+                                )
+                            }
+                            decodeFirstFramePending = false
+                        }
                         renderer?.render(image, info.presentationTimeUs, info.rotationDegrees)
                             ?: throw IOException("EGL renderer không còn sẵn sàng.")
                         val activeEncoder = encoder
