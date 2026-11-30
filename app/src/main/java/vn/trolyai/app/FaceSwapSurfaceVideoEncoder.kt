@@ -1,0 +1,233 @@
+package vn.trolyai.app
+
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.view.Surface
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+
+/**
+ * First-stage AVC surface encoder. Frames must be rendered into [inputSurface]
+ * by a caller-owned EGL pipeline; this class drains encoded samples to the MP4
+ * muxer. It does not perform YUV conversion, EGL rendering, or face processing.
+ *
+ * Use from one worker thread. The output directory supplied to the muxer must
+ * be app-private. This prototype intentionally produces silent video only.
+ */
+internal class FaceSwapSurfaceVideoEncoder(
+    private val outputDirectory: File,
+    private val width: Int,
+    private val height: Int,
+    private val frameRate: Int,
+    private val bitrate: Int,
+    private val rotationDegrees: Int = 0
+) : Closeable {
+
+    companion object {
+        private const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
+        private const val DRAIN_TIMEOUT_US = 10_000L
+        private const val MAX_DRAIN_ITERATIONS = 20_000
+    }
+
+    private var codec: MediaCodec? = null
+    private var muxer: FaceSwapMp4Muxer? = null
+    private var surface: Surface? = null
+    private var started = false
+    private var trackAdded = false
+    private var outputEnded = false
+    private var closed = false
+    private var outputFile: File? = null
+
+    init {
+        require(width in 16..3840 && height in 16..2160) { "Kích thước video đầu ra không hợp lệ." }
+        require(width % 2 == 0 && height % 2 == 0) { "Kích thước AVC phải là số chẵn." }
+        require(frameRate in 1..60) { "Tốc độ khung hình không hợp lệ." }
+        require(bitrate in 100_000..40_000_000) { "Bitrate đầu ra không hợp lệ." }
+        require(rotationDegrees in setOf(0, 90, 180, 270)) { "Thông tin xoay video không hợp lệ." }
+    }
+
+    /** Configure and start the encoder; render frames into the returned Surface using EGL. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun start(): Surface {
+        check(!closed && !started) { "Encoder đã được khởi tạo hoặc đóng." }
+        val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { candidate ->
+            candidate.isEncoder && candidate.isTypeSupported(MIME) &&
+                try {
+                    candidate.getCapabilitiesForType(MIME).colorFormats.contains(
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+                    )
+                } catch (_: Exception) {
+                    false
+                }
+        } ?: throw IOException("Thiết bị không có encoder AVC nhận Surface.")
+
+        try {
+            val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            }
+            codec = MediaCodec.createByCodecName(info.name)
+            codec!!.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            surface = codec!!.createInputSurface()
+            codec!!.start()
+            muxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
+            started = true
+            return surface!!
+        } catch (failure: Exception) {
+            releaseCodec()
+            muxer?.abort()
+            muxer = null
+            closed = true
+            if (failure is IOException) throw failure
+            throw IOException("Không khởi tạo được encoder AVC Surface.", failure)
+        }
+    }
+
+    /**
+     * Drain available output. Call repeatedly while rendering. When input EOS
+     * has been signalled, call with endOfStream=true until it returns true.
+     */
+    @Synchronized
+    @Throws(IOException::class)
+    fun drain(endOfStream: Boolean = false): Boolean {
+        check(started && !closed) { "Encoder chưa sẵn sàng." }
+        if (outputEnded) return true
+        val current = codec ?: throw IOException("Encoder đã mất.")
+        val info = MediaCodec.BufferInfo()
+        var iterations = 0
+        do {
+            val index = try {
+                current.dequeueOutputBuffer(info, DRAIN_TIMEOUT_US)
+            } catch (failure: Exception) {
+                abortAfterFailure()
+                throw IOException("Không lấy được dữ liệu mã hóa.", failure)
+            }
+            when {
+                index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    if (!endOfStream) return false
+                    iterations++
+                    if (iterations > MAX_DRAIN_ITERATIONS) {
+                        abortAfterFailure()
+                        throw IOException("Encoder không kết thúc luồng dữ liệu đúng hạn.")
+                    }
+                }
+                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    if (trackAdded) {
+                        abortAfterFailure()
+                        throw IOException("Encoder thay đổi định dạng đầu ra nhiều lần.")
+                    }
+                    try {
+                        val outputFormat = current.outputFormat
+                        muxer!!.addVideoTrack(outputFormat)
+                        muxer!!.start()
+                        trackAdded = true
+                    } catch (failure: Exception) {
+                        abortAfterFailure()
+                        throw IOException("Không đăng ký được định dạng video đầu ra.", failure)
+                    }
+                }
+                index >= 0 -> {
+                    val buffer = current.getOutputBuffer(index)
+                    try {
+                        if (buffer == null && info.size > 0) {
+                            throw IOException("Encoder trả về buffer đầu ra rỗng.")
+                        }
+                        if (info.size > 0) {
+                            if (!trackAdded) throw IOException("Có mẫu video trước định dạng track.")
+                            muxer!!.writeVideoSample(buffer!!, info)
+                        }
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            outputEnded = true
+                        }
+                    } catch (failure: Exception) {
+                        abortAfterFailure()
+                        if (failure is IOException) throw failure
+                        throw IOException("Không ghi được mẫu video đã mã hóa.", failure)
+                    } finally {
+                        try {
+                            current.releaseOutputBuffer(index, false)
+                        } catch (_: Exception) {
+                            // Codec cleanup is handled by abort/close.
+                        }
+                    }
+                    if (outputEnded) return true
+                }
+            }
+        } while (endOfStream)
+        return outputEnded
+    }
+
+    /** Call only after EGL has submitted the final frame and swapped its buffers. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun finish(): File {
+        check(started && !closed) { "Encoder chưa sẵn sàng." }
+        try {
+            codec!!.signalEndOfInputStream()
+            var loops = 0
+            while (!drain(endOfStream = true)) {
+                loops++
+                if (loops > MAX_DRAIN_ITERATIONS) throw IOException("Không hoàn tất được luồng mã hóa.")
+            }
+            val completed = muxer?.finish()
+                ?: throw IOException("Không có bộ ghép MP4.")
+            outputFile = completed
+            closeCodecAfterSuccess()
+            closed = true
+            return completed
+        } catch (failure: Exception) {
+            abortAfterFailure()
+            if (failure is IOException) throw failure
+            throw IOException("Không hoàn tất được video AVC.", failure)
+        }
+    }
+
+    override fun close() {
+        synchronized(this) {
+            if (closed) return
+            closed = true
+            muxer?.abort()
+            muxer = null
+            releaseCodec()
+        }
+    }
+
+    private fun closeCodecAfterSuccess() {
+        releaseCodec()
+        muxer = null
+    }
+
+    private fun abortAfterFailure() {
+        muxer?.abort()
+        muxer = null
+        releaseCodec()
+        closed = true
+    }
+
+    private fun releaseCodec() {
+        try {
+            codec?.stop()
+        } catch (_: Exception) {
+            // May not have reached started state.
+        }
+        try {
+            codec?.release()
+        } catch (_: Exception) {
+            // Best-effort release.
+        }
+        codec = null
+        try {
+            surface?.release()
+        } catch (_: Exception) {
+            // Best-effort release.
+        }
+        surface = null
+        started = false
+    }
+}
