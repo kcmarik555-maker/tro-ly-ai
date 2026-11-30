@@ -124,9 +124,11 @@ internal class FaceSwapVideoDecoder {
             val displayWidth = if (rotated) codedHeight else codedWidth
             val displayHeight = if (rotated) codedWidth else codedHeight
             if (codedWidth <= 0 || codedHeight <= 0 ||
+                codedWidth > 3840 || codedHeight > 2160 ||
+                displayWidth <= 0 || displayHeight <= 0 ||
                 displayWidth > 3840 || displayHeight > 2160
             ) {
-                throw IOException("Kích thước khung hình video vượt giới hạn 4K.")
+                throw IOException("Kích thước khung hình gốc hoặc hiển thị video vượt giới hạn 4K.")
             }
 
             val codecCandidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
