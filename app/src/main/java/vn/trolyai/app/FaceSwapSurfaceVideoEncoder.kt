@@ -34,6 +34,19 @@ internal class FaceSwapSurfaceVideoEncoder(
         private const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
         private const val DRAIN_TIMEOUT_US = 10_000L
         private const val MAX_DRAIN_ITERATIONS = 20_000
+
+        /**
+         * Conservative starting bitrate heuristic for AVC mobile exports.
+         * Callers may tune quality, but should clamp to product/storage limits.
+         * This is not a quality guarantee and must be measured on-device.
+         */
+        fun recommendedBitrate(width: Int, height: Int, frameRate: Int): Int {
+            require(width in 16..3840 && height in 16..2160)
+            require(width % 2 == 0 && height % 2 == 0)
+            require(frameRate in 1..60)
+            val estimate = width.toLong() * height.toLong() * frameRate.toLong() * 0.10
+            return estimate.toLong().coerceIn(800_000L, 16_000_000L).toInt()
+        }
     }
 
     private var codec: MediaCodec? = null
