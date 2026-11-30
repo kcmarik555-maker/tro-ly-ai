@@ -34,6 +34,7 @@ internal class FaceSwapVideoPipeline(
 
     @Volatile private var cancelRequested = false
     @Volatile private var activeDecoder: FaceSwapVideoDecoder? = null
+    @Volatile private var activeEncoder: FaceSwapSurfaceVideoEncoder? = null
     @Volatile private var running = false
     @Volatile private var closed = false
 
@@ -45,6 +46,7 @@ internal class FaceSwapVideoPipeline(
     fun cancel() {
         cancelRequested = true
         activeDecoder?.cancel()
+        activeEncoder?.requestCancel()
     }
 
     /**
@@ -129,6 +131,8 @@ internal class FaceSwapVideoPipeline(
                 rotationDegrees = 0,
                 audioTrackFormat = audioFormat
             )
+            activeEncoder = encoder
+            if (cancelRequested) encoder.requestCancel()
             val inputSurface = encoder.start()
             renderer = FaceSwapEglRenderer(inputSurface, targetWidth, targetHeight)
 
@@ -233,6 +237,7 @@ internal class FaceSwapVideoPipeline(
             throw IOException("Pipeline video thất bại: ${failure.message ?: "lỗi xử lý"}", failure)
         } finally {
             activeDecoder = null
+            activeEncoder = null
             try { audioReader?.close() } catch (_: Exception) { }
             audioReader = null
             try { renderer?.close() } catch (_: Exception) { }
