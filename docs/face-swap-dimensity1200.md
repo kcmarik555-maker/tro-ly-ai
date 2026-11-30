@@ -263,3 +263,20 @@ A green result from this workflow would validate only these Python checks. It wo
 - Added `patches/facefusion-mobile/reference/build.gradle.kts.mediatek-reference.txt`. It introduces a `-PmediatekOnly=true` build switch, skips mandatory QNN staging in that mode, passes the CMake flag, requires staged ncnn, and excludes QNN runtime .so files from APK packaging.
 - These are reference copies, not yet applied to the upstream checkout. No Gradle, CMake, Kotlin, C++ or APK build has been run. The Kotlin model downloader/settings still need a review to ensure no QNN tier/model downloads or UI controls are exposed in the MediaTek variant.
 - Before release, inspect all APK native libraries and assets; packaging exclusions and source-level guards are not substitutes for an APK audit.
+
+
+## Kotlin model selection and build variant (2026-11-30, follow-up)
+Inspection of the pinned upstream confirms it already publishes a separate ncnn model block (`ncnn_preview`) and its downloader understands the logical `ncnn` variant. The Android app also already has ncnn param/bin filename mapping. This avoids inventing a new model format or downloading Qualcomm context binaries for a MediaTek phone.
+
+New reference artifacts:
+- `reference/ModelPaths.kt.mediatek-reference.txt`: forces `backend()` and `tierChain()` to resolve to ncnn in the MediaTek-only build; ignores any stale saved QNN runtime preference and pins the native backend to ncnn.
+- `reference/build.gradle.kts.mediatek-reference.v2.txt`: adds `BuildConfig.MEDIATEK_ONLY`, adds `-PmediatekOnly=true`, skips QNN staging only for this build, passes `FF_MEDIATEK_ONLY=ON`, requires staged ncnn, and excludes QNN runtime .so packaging.
+- `0003-mediatek-kotlin-runtime-selection.patch`: hides the runtime-switch UI in a single-backend MediaTek build while leaving ncnn GPU/CPU controls available.
+
+The existing downloader's `manifestFor("ncnn")` path resolves the `ncnn_preview` manifest block, then SHA256-verifies downloaded files. The ncnn model map already contains YOLOFace, 2DFAN, ArcFace, swapper, and NSFW gate names. Optional model availability remains governed by the upstream manifest.
+
+Caveats:
+- These files are reference copies/patch fragments; they have not been merged into the upstream source tree.
+- The Gradle reference still needs review against the project's full packaging configuration and a real Gradle sync/build.
+- A source-level assumption that Mali-G77 Vulkan works is not a benchmark. GPU auto-detection/correctness must be tested on the actual Redmi K40 Gaming; CPU fallback should remain available.
+- The existing upstream optional LAN HTTP API remains a security concern and should be disabled/removed in a privacy-first first release, as noted above.
