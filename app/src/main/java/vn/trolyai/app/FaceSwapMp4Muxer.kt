@@ -168,6 +168,10 @@ internal class FaceSwapMp4Muxer(
             failAndDelete()
             throw IOException("Không có khung hình video để hoàn tất MP4.")
         }
+        if (audioTrack >= 0 && audioSampleCount == 0L) {
+            failAndDelete()
+            throw IOException("Track âm thanh đã thêm nhưng không có mẫu âm thanh.")
+        }
         try {
             muxer?.stop()
             muxer?.release()
