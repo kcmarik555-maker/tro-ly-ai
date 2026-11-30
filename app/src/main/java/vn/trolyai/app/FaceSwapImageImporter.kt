@@ -127,7 +127,11 @@ internal class FaceSwapImageImporter(context: Context) {
         }
         val files = root.listFiles()
             ?: throw IOException("Không thể liệt kê ảnh tạm cần dọn dẹp.")
-        val failed = files.filter { it.isFile && !it.delete() }
+        val unexpected = files.filterNot { it.isFile }
+        if (unexpected.isNotEmpty()) {
+            throw IOException("Thư mục ảnh tạm chứa ${unexpected.size} mục không phải tệp; không tự ý xóa thư mục con.")
+        }
+        val failed = files.filter { !it.delete() && it.exists() }
         if (failed.isNotEmpty()) {
             throw IOException("Không thể xóa ${failed.size} ảnh tạm.")
         }
