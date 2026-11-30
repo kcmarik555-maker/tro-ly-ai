@@ -93,10 +93,11 @@ internal class FaceSwapImageImporter(context: Context) {
         val source = importImage(sourceUri)
         var target: File? = null
         try {
-            target = importImage(targetUri)
+            val importedTarget = importImage(targetUri)
+            target = importedTarget
             val request = FaceSwapSession.Request(
                 sourceImagePath = source.absolutePath,
-                targetImagePath = target.absolutePath,
+                targetImagePath = importedTarget.absolutePath,
                 mode = mode
             )
             when (val validation = FaceSwapSession.validate(request)) {
