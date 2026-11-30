@@ -134,7 +134,7 @@ internal class FaceSwapVideoDecoder {
             }
 
             val codecCandidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
-                if (!info.isEncoder && info.isTypeSupported(mime)) {
+                if (!info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }) {
                     try {
                         info.getCapabilitiesForType(mime).colorFormats.contains(
                             MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
