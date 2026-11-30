@@ -113,6 +113,21 @@ internal class FaceSwapVideoDecoder {
             }
             if (videoTrackIndex < 0) throw IOException("Video không có track hình ảnh.")
             val mime = videoMime ?: throw IOException("Không xác định được codec video.")
+            val selectedFormat = extractor.getTrackFormat(videoTrackIndex)
+            val codedWidth = if (selectedFormat.containsKey(MediaFormat.KEY_WIDTH)) {
+                selectedFormat.getInteger(MediaFormat.KEY_WIDTH)
+            } else 0
+            val codedHeight = if (selectedFormat.containsKey(MediaFormat.KEY_HEIGHT)) {
+                selectedFormat.getInteger(MediaFormat.KEY_HEIGHT)
+            } else 0
+            val rotated = rotationDegrees == 90 || rotationDegrees == 270
+            val displayWidth = if (rotated) codedHeight else codedWidth
+            val displayHeight = if (rotated) codedWidth else codedHeight
+            if (codedWidth <= 0 || codedHeight <= 0 ||
+                displayWidth > 3840 || displayHeight > 2160
+            ) {
+                throw IOException("Kích thước khung hình video vượt giới hạn 4K.")
+            }
 
             val codecCandidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
                 if (!info.isEncoder && info.isTypeSupported(mime)) {
