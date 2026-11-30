@@ -30,3 +30,21 @@ This branch contains this engineering decision record only. No face-swap engine 
 - The existing `.github/workflows/android.yml` builds the current llama.cpp-based Trợ lý AI APK and checks for `libggml-vulkan.so`, `libggml-cpu.so` and `libtrolyai_native.so`. It does not compile FaceFusion or ncnn.
 - The latest observed successful run on 2026-11-30 was run #129 on `experiment/fast-inference` (commit `62300adbb8a7b941266c7115227838eeb65c04d9`). It produced a 26.7 MB artifact named `tro-ly-ai-debug-apk`; this is the old assistant app, not a face-swap APK.
 - The workflow branch filter currently includes `main`, `fix/**` and `experiment/**`, but not `feature/**`. The new Face Swap branch therefore does not trigger that workflow. Do not use its artifact as evidence that Face Swap has built.
+
+## Deeper upstream source audit (2026-11-30)
+The earlier note that ncnn was merely an optional backend was incomplete: the upstream source already implements a substantial ncnn path.
+- `work/android/app/src/main/cpp/ffnn_ncnn.cpp` maps model stems and tensor I/O for YOLOFace, 2DFAN, ArcFace, HyperSwap, GPEN and the NSFW gate. It supports CPU (NEON) and Vulkan.
+- Its GPU policy is not a blind switch. Auto mode compares YOLOFace detector output from GPU and CPU on the same deterministic input and rejects GPU for the process if it fails; the CPU remains usable. This is particularly relevant to Mali vendor-driver variance.
+- Kotlin exposes persistent backend choice (automatic/QNN/ncnn), ncnn GPU policy (auto/GPU/CPU) and low-memory mode. Pipeline release is required before changing backend settings.
+- Video code is already split into bounded frame processing components (VideoFrames/VideoSwapper/EncoderFeed), rather than loading a whole clip into memory.
+- The upstream project has a real dedicated Compose UI (SwapScreen, SourceRow, SettingsScreen), model downloader and content gate. Recreating those from scratch in tro-ly-ai would duplicate a large mature subsystem.
+
+## Practical integration decision
+Prefer making a dedicated fork/build from the FaceFusion Mobile Android project, then apply a device profile for Dimensity 1200, rather than transplanting dozens of Kotlin/JNI/native files into the unrelated llama.cpp app. Preserve the ncnn CPU fallback and detector agreement check. Do not claim the GPU path works on this exact Redmi until it is tested there.
+
+## Build blockers for a reproducible custom build
+- The upstream Android source build requires JDK 17, Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1.
+- Its native CMake target includes QNN bridge sources and requires QNN headers even though QNN shared libraries are loaded dynamically at runtime. A non-Qualcomm build therefore needs the matching header set or a carefully separated build variant; merely enabling ncnn does not remove that dependency.
+- The staged ncnn archives/headers are intentionally generated locally and ignored by Git (about 162 MB according to the staging script). They are not in the public source tree and cannot be reconstructed by the APK workflow without a reproducible ncnn build/staging step.
+- A prebuilt-native build path exists, but it requires trusted matching `libffnative.so`, `libc++_shared.so`, and runtime libraries. Never substitute arbitrary binaries from another version.
+- The upstream debug build has a separate application ID and its own model data; it is not an APK of the user's tro-ly-ai project.
