@@ -109,7 +109,7 @@ internal class FaceSwapEglRenderer(
         val chromaWidth = (crop.width() + 1) / 2
         val chromaHeight = (crop.height() + 1) / 2
         val u = extractPlane(planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight)
-        val v = extractPlane(planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight, 2)
+        val v = extractPlane(planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight)
 
         try {
             GLES20.glViewport(0, 0, outputWidth, outputHeight)
