@@ -1,0 +1,347 @@
+package vn.trolyai.app
+
+import android.graphics.Rect
+import android.media.Image
+import android.opengl.EGL14
+import android.opengl.EGLExt
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.view.Surface
+import java.io.Closeable
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * GLES2 renderer for Image.YUV_420_888 -> an encoder input Surface.
+ *
+ * Construct, render, and close this object on the same dedicated GL thread.
+ * The input Image is read synchronously and is never retained. This prototype
+ * handles row/pixel strides and cropRect, and uses a limited-range BT.601
+ * conversion. Color-standard/range metadata adaptation remains future work.
+ *
+ * This renderer only converts and draws pixels. It does not perform face swap.
+ */
+internal class FaceSwapEglRenderer(
+    private val encoderSurface: Surface,
+    private val outputWidth: Int,
+    private val outputHeight: Int
+) : Closeable {
+
+    companion object {
+        private const val EGL_RECORDABLE_ANDROID = 0x3142
+        private const val GL_TEXTURE_EXTERNAL_OES_UNUSED = 0
+        private const val VERTEX_SHADER = """
+            attribute vec4 aPosition;
+            attribute vec2 aTexCoord;
+            varying vec2 vTexCoord;
+            void main() {
+                gl_Position = aPosition;
+                vTexCoord = aTexCoord;
+            }
+        """
+        private const val FRAGMENT_SHADER = """
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform sampler2D uY;
+            uniform sampler2D uU;
+            uniform sampler2D uV;
+            void main() {
+                float y = texture2D(uY, vTexCoord).r - 0.0625;
+                float u = texture2D(uU, vTexCoord).r - 0.5;
+                float v = texture2D(uV, vTexCoord).r - 0.5;
+                float r = 1.1643 * y + 1.5958 * v;
+                float g = 1.1643 * y - 0.3917 * u - 0.8129 * v;
+                float b = 1.1643 * y + 2.0170 * u;
+                gl_FragColor = vec4(r, g, b, 1.0);
+            }
+        """
+        private val POSITIONS = floatArrayOf(
+            -1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f
+        )
+        private val TEX_COORDS = floatArrayOf(
+            0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f
+        )
+    }
+
+    private var display = EGL14.EGL_NO_DISPLAY
+    private var context = EGL14.EGL_NO_CONTEXT
+    private var eglSurface = EGL14.EGL_NO_SURFACE
+    private var program = 0
+    private var textures = IntArray(3)
+    private var closed = false
+    private var ownerThread = Thread.currentThread()
+    private val positionBuffer = floatBuffer(POSITIONS)
+    private val textureBuffer = floatBuffer(TEX_COORDS)
+
+    init {
+        require(outputWidth > 0 && outputHeight > 0)
+        try {
+            initializeEgl()
+            initializeGl()
+        } catch (failure: Exception) {
+            closeInternal()
+            if (failure is IOException) throw failure
+            throw IOException("Không khởi tạo được EGL renderer.", failure)
+        }
+    }
+
+    /** Render one decoded frame and submit it to the encoder surface. */
+    @Throws(IOException::class)
+    fun render(image: Image, presentationTimeUs: Long, rotationDegrees: Int = 0) {
+        checkThread()
+        check(!closed) { "EGL renderer đã đóng." }
+        if (image.format != ImageFormatCompat.YUV_420_888) {
+            throw IOException("Decoder không trả về ảnh YUV_420_888.")
+        }
+        if (presentationTimeUs < 0L || rotationDegrees !in setOf(0, 90, 180, 270)) {
+            throw IOException("Timestamp hoặc góc xoay khung hình không hợp lệ.")
+        }
+        val crop = Rect(image.cropRect)
+        if (crop.isEmpty || crop.left < 0 || crop.top < 0 ||
+            crop.right > image.width || crop.bottom > image.height) {
+            throw IOException("Vùng crop của khung hình không hợp lệ.")
+        }
+        val planes = image.planes
+        if (planes.size != 3) throw IOException("Ảnh YUV không có đủ ba plane.")
+        val y = extractPlane(planes[0], crop.left, crop.top, crop.width(), crop.height(), 1)
+        val chromaLeft = crop.left / 2
+        val chromaTop = crop.top / 2
+        val chromaWidth = (crop.width() + 1) / 2
+        val chromaHeight = (crop.height() + 1) / 2
+        val u = extractPlane(planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight, 2)
+        val v = extractPlane(planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight, 2)
+
+        try {
+            GLES20.glViewport(0, 0, outputWidth, outputHeight)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            GLES20.glUseProgram(program)
+
+            val positionLocation = GLES20.glGetAttribLocation(program, "aPosition")
+            val texCoordLocation = GLES20.glGetAttribLocation(program, "aTexCoord")
+            positionBuffer.position(0)
+            textureBuffer.position(0)
+            GLES20.glEnableVertexAttribArray(positionLocation)
+            GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, positionBuffer)
+            GLES20.glEnableVertexAttribArray(texCoordLocation)
+            GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, textureBuffer)
+
+            uploadPlane(0, y, crop.width(), crop.height(), "uY")
+            uploadPlane(1, u, chromaWidth, chromaHeight, "uU")
+            uploadPlane(2, v, chromaWidth, chromaHeight, "uV")
+
+            val sourceWidth = if (rotationDegrees == 90 || rotationDegrees == 270) crop.height() else crop.width()
+            val sourceHeight = if (rotationDegrees == 90 || rotationDegrees == 270) crop.width() else crop.height()
+            val sourceAspect = sourceWidth.toFloat() / sourceHeight.toFloat()
+            val outputAspect = outputWidth.toFloat() / outputHeight.toFloat()
+            val scaleX = if (sourceAspect > outputAspect) 1f else sourceAspect / outputAspect
+            val scaleY = if (sourceAspect > outputAspect) outputAspect / sourceAspect else 1f
+            val rotated = rotatedTextureCoords(rotationDegrees)
+            val transformedPositions = floatBuffer(floatArrayOf(
+                -scaleX, -scaleY, scaleX, -scaleY,
+                -scaleX, scaleY, scaleX, scaleY
+            ))
+            val transformedCoords = floatBuffer(rotated)
+            GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositions)
+            GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, transformedCoords)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            checkGl("Vẽ khung hình")
+
+            EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeUs * 1000L)
+            if (!EGL14.eglSwapBuffers(display, eglSurface)) {
+                throw IOException("Không gửi được khung hình tới encoder Surface.")
+            }
+        } catch (failure: Exception) {
+            if (failure is IOException) throw failure
+            throw IOException("Render khung hình YUV thất bại.", failure)
+        }
+    }
+
+    override fun close() {
+        checkThread()
+        if (closed) return
+        closeInternal()
+    }
+
+    private fun initializeEgl() {
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        if (display == EGL14.EGL_NO_DISPLAY) throw IOException("Không lấy được EGL display.")
+        val versions = IntArray(2)
+        if (!EGL14.eglInitialize(display, versions, 0, versions, 1)) {
+            throw IOException("Không khởi tạo được EGL.")
+        }
+        val configAttributes = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL_RECORDABLE_ANDROID, 1,
+            EGL14.EGL_NONE
+        )
+        val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+        val count = IntArray(1)
+        if (!EGL14.eglChooseConfig(display, configAttributes, 0, configs, 0, 1, count, 0) || count[0] == 0) {
+            throw IOException("Không tìm được EGL config hỗ trợ encoder.")
+        }
+        val contextAttributes = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+        context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
+        if (context == EGL14.EGL_NO_CONTEXT) throw IOException("Không tạo được EGL context.")
+        val surfaceAttributes = intArrayOf(EGL14.EGL_NONE)
+        eglSurface = EGL14.eglCreateWindowSurface(display, configs[0], encoderSurface, surfaceAttributes, 0)
+        if (eglSurface == EGL14.EGL_NO_SURFACE) throw IOException("Không tạo được EGL window surface.")
+        if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
+            throw IOException("Không đặt được EGL context hiện hành.")
+        }
+    }
+
+    private fun initializeGl() {
+        program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        textures = IntArray(3)
+        GLES20.glGenTextures(3, textures, 0)
+        for (unit in 0..2) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[unit])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }
+        for (unit in 0..2) {
+            val location = GLES20.glGetUniformLocation(program, arrayOf("uY", "uU", "uV")[unit])
+            GLES20.glUniform1i(location, unit)
+        }
+        checkGl("Khởi tạo GLES")
+    }
+
+    private fun uploadPlane(unit: Int, data: ByteBuffer, width: Int, height: Int, uniform: String) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[unit])
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, width, height, 0,
+            GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, data
+        )
+        val location = GLES20.glGetUniformLocation(program, uniform)
+        GLES20.glUniform1i(location, unit)
+    }
+
+    private fun extractPlane(
+        plane: Image.Plane,
+        startX: Int,
+        startY: Int,
+        width: Int,
+        height: Int,
+        expectedPixelStride: Int
+    ): ByteBuffer {
+        if (width <= 0 || height <= 0 || plane.rowStride <= 0 || plane.pixelStride <= 0) {
+            throw IOException("Stride hoặc kích thước plane không hợp lệ.")
+        }
+        val source = plane.buffer.duplicate()
+        val base = source.position()
+        val needed = width * height
+        val result = ByteBuffer.allocateDirect(needed)
+        for (row in 0 until height) {
+            val rowStart = base + (startY + row) * plane.rowStride + startX * plane.pixelStride
+            for (column in 0 until width) {
+                val offset = rowStart + column * plane.pixelStride
+                if (offset < base || offset >= source.limit()) {
+                    throw IOException("Plane YUV bị thiếu dữ liệu hoặc stride không hợp lệ.")
+                }
+                result.put(source.get(offset))
+            }
+        }
+        result.flip()
+        return result
+    }
+
+    private fun rotatedTextureCoords(degrees: Int): FloatArray {
+        val base = TEX_COORDS
+        val result = FloatArray(8)
+        for (i in 0 until 4) {
+            val x = base[i * 2]
+            val y = base[i * 2 + 1]
+            val pair = when (degrees) {
+                90 -> floatArrayOf(y, 1f - x)
+                180 -> floatArrayOf(1f - x, 1f - y)
+                270 -> floatArrayOf(1f - y, x)
+                else -> floatArrayOf(x, y)
+            }
+            result[i * 2] = pair[0]
+            result[i * 2 + 1] = pair[1]
+        }
+        return result
+    }
+
+    private fun createProgram(vertex: String, fragment: String): Int {
+        val vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
+        val fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, fragment)
+        val result = GLES20.glCreateProgram()
+        GLES20.glAttachShader(result, vertexShader)
+        GLES20.glAttachShader(result, fragmentShader)
+        GLES20.glLinkProgram(result)
+        val status = IntArray(1)
+        GLES20.glGetProgramiv(result, GLES20.GL_LINK_STATUS, status, 0)
+        GLES20.glDeleteShader(vertexShader)
+        GLES20.glDeleteShader(fragmentShader)
+        if (status[0] == 0) {
+            val log = GLES20.glGetProgramInfoLog(result)
+            GLES20.glDeleteProgram(result)
+            throw IOException("Liên kết shader thất bại: $log")
+        }
+        return result
+    }
+
+    private fun compileShader(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, source)
+        GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            val log = GLES20.glGetShaderInfoLog(shader)
+            GLES20.glDeleteShader(shader)
+            throw IOException("Biên dịch shader thất bại: $log")
+        }
+        return shader
+    }
+
+    private fun checkGl(stage: String) {
+        val error = GLES20.glGetError()
+        if (error != GLES20.GL_NO_ERROR) throw IOException("$stage lỗi GLES: 0x${error.toString(16)}")
+    }
+
+    private fun closeInternal() {
+        closed = true
+        if (display != EGL14.EGL_NO_DISPLAY) {
+            if (eglSurface != EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
+                EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
+                if (textures.any { it != 0 }) GLES20.glDeleteTextures(textures.size, textures, 0)
+                if (program != 0) GLES20.glDeleteProgram(program)
+            }
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, eglSurface)
+            if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+            EGL14.eglTerminate(display)
+        }
+        display = EGL14.EGL_NO_DISPLAY
+        context = EGL14.EGL_NO_CONTEXT
+        eglSurface = EGL14.EGL_NO_SURFACE
+        try { encoderSurface.release() } catch (_: Exception) { }
+    }
+
+    private fun checkThread() {
+        check(Thread.currentThread() === ownerThread) { "EGL phải được dùng trên cùng một luồng." }
+    }
+
+    private fun floatBuffer(values: FloatArray): FloatBuffer =
+        ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(values); position(0) }
+
+    private object ImageFormatCompat {
+        const val YUV_420_888 = 35
+    }
+}
