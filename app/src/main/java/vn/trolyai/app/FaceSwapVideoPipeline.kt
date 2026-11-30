@@ -110,12 +110,14 @@ internal class FaceSwapVideoPipeline(
                 throw IOException("Video vượt giới hạn số khung hình; đã hủy để tránh xuất tệp bị cắt cụt.")
             }
 
-            // EGL must be torn down on the same GL thread before encoder EOS.
+            // Disconnect EGL first, but retain the Java input Surface until
+            // the encoder has received EOS and drained its final output buffers.
             val activeRenderer = renderer ?: throw IOException("EGL renderer không còn sẵn sàng.")
-            activeRenderer.close()
-            renderer = null
+            activeRenderer.closeEgl()
             val activeEncoder = encoder ?: throw IOException("Encoder không còn sẵn sàng.")
             val output = activeEncoder.finish()
+            activeRenderer.close()
+            renderer = null
             completed = true
             return Result(
                 outputFile = output,
