@@ -9,7 +9,13 @@ import java.io.IOException
 import java.util.UUID
 
 /**
- * Private, transactional MP4 muxer for already-encoded audio/video samples.
+ * Transactional MP4 muxer for already-encoded audio/video samples.
+ *
+ * The caller MUST pass an app-private output directory (for example,
+ * Context.getFilesDir() or a dedicated subdirectory beneath it). This class
+ * validates that the directory is writable, but cannot determine whether it
+ * is private to the application.
+ *
  * This class does not encode frames or audio. Output is usable only after finish().
  */
 internal class FaceSwapMp4Muxer(
