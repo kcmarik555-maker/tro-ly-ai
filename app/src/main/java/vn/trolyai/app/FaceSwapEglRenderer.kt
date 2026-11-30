@@ -68,6 +68,7 @@ internal class FaceSwapEglRenderer(
     private var eglSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var textures = IntArray(3)
+    private var eglClosed = false
     private var closed = false
     private var ownerThread = Thread.currentThread()
     private val positionBuffer = floatBuffer(POSITIONS)
@@ -83,7 +84,7 @@ internal class FaceSwapEglRenderer(
             initializeEgl()
             initializeGl()
         } catch (failure: Exception) {
-            closeInternal()
+            close()
             if (failure is IOException) throw failure
             throw IOException("Không khởi tạo được EGL renderer.", failure)
         }
@@ -93,7 +94,7 @@ internal class FaceSwapEglRenderer(
     @Throws(IOException::class)
     fun render(image: Image, presentationTimeUs: Long, rotationDegrees: Int = 0) {
         checkThread()
-        check(!closed) { "EGL renderer đã đóng." }
+        check(!eglClosed && !closed) { "EGL renderer đã đóng." }
         if (image.format != ImageFormatCompat.YUV_420_888) {
             throw IOException("Decoder không trả về ảnh YUV_420_888.")
         }
@@ -169,10 +170,26 @@ internal class FaceSwapEglRenderer(
         }
     }
 
+    /**
+     * Destroy EGL resources but keep the Java encoder input Surface alive.
+     * Call this after the last eglSwapBuffers() and before signaling encoder EOS.
+     */
+    fun closeEgl() {
+        checkThread()
+        if (eglClosed) return
+        closeEglInternal()
+    }
+
     override fun close() {
         checkThread()
         if (closed) return
-        closeInternal()
+        closeEglInternal()
+        try {
+            encoderSurface.release()
+        } catch (_: Exception) {
+            // Best-effort release after EGL has disconnected from the Surface.
+        }
+        closed = true
     }
 
     private fun initializeEgl() {
@@ -342,8 +359,8 @@ internal class FaceSwapEglRenderer(
         if (error != GLES20.GL_NO_ERROR) throw IOException("$stage lỗi GLES: 0x${error.toString(16)}")
     }
 
-    private fun closeInternal() {
-        closed = true
+    private fun closeEglInternal() {
+        if (eglClosed) return
         if (display != EGL14.EGL_NO_DISPLAY) {
             if (eglSurface != EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
                 EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
@@ -358,7 +375,7 @@ internal class FaceSwapEglRenderer(
         display = EGL14.EGL_NO_DISPLAY
         context = EGL14.EGL_NO_CONTEXT
         eglSurface = EGL14.EGL_NO_SURFACE
-        try { encoderSurface.release() } catch (_: Exception) { }
+        eglClosed = true
     }
 
     private fun checkThread() {
