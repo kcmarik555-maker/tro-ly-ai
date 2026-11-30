@@ -1,9 +1,9 @@
 name: Android debug APK
 on:
   push:
-    branches: [main, "fix/**", "experiment/**"]
+    branches: [main, "fix/**", "experiment/**", "feature/face-swap-dimensity1200"]
   pull_request:
-    branches: [main]
+    branches: [main, "feature/face-swap-dimensity1200"]
   workflow_dispatch:
 permissions:
   contents: read
