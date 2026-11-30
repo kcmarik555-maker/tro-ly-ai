@@ -190,3 +190,15 @@ A follow-up review of the pinned upstream `ffjni.cpp` and `NativePipe.kt` found 
 6. Add compile/link tests for both the existing dual-backend build and the new ncnn-only build. Inspect exported JNI symbols and the packaged APK to ensure no QNN implementation, skeleton, runtime .so, or proprietary Qualcomm binary is present.
 
 This is a more complete integration specification based on source inspection. It is not yet a code patch and has not been compiled or run. The upstream project already contains a non-Qualcomm ncnn route; the work here is to make a clean, minimal, deterministic MediaTek-only derivative rather than fork the inference pipeline unnecessarily.
+
+
+## Release-gate tool added
+Added `tools/audit_face_swap_mediatek_apk.py` as a standard-library-only static APK packaging check. It lists packaged native shared libraries and fails when known QNN/Qualcomm/Hexagon runtime, DSP, or skeleton artifact names appear. It can also require that native libraries are present.
+
+Usage once a candidate APK exists:
+
+```bash
+python3 tools/audit_face_swap_mediatek_apk.py path/to/candidate.apk --require-native
+```
+
+This tool is deliberately narrow: a PASS means only that the scanned ZIP paths did not match the current forbidden-name list. It is not a malware scanner, does not inspect native machine code or prove source provenance, and does not replace dependency/license review, APK signature verification, dynamic testing, or a device test. No APK was available to scan when this tool was added.
