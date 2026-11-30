@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 1/2] android: add a MediaTek-only ncnn build profile
+
+Target: AbrahamPaulJ/facefusion-mobile
+Pinned upstream: afe1467e4c50c05c401283caedd3795d9d2d88d1
+
+This patch isolates the QNN translation units and headers at the CMake layer.
+It is intentionally paired with the dispatcher/JNI patch: applying this patch
+alone will not link until every QNN reference in ffnn.cpp and ffjni.cpp is
+guarded by FF_MEDIATEK_ONLY.
+
+--- a/work/android/app/src/main/cpp/CMakeLists.txt
++++ b/work/android/app/src/main/cpp/CMakeLists.txt
+@@
+-add_library(ffnative SHARED ffjni.cpp ffpipe.cpp ffcv.cpp ffqnn.cpp
+-                            ffnn.cpp ffnn_qnn.cpp ffaudio.cpp ffportrait.cpp)
++option(FF_MEDIATEK_ONLY "Build without Qualcomm QNN/Hexagon components" OFF)
++option(FF_NCNN "Link the ncnn backend for non-Qualcomm parts" OFF)
++
++if(FF_MEDIATEK_ONLY AND NOT FF_NCNN)
++    message(FATAL_ERROR "FF_MEDIATEK_ONLY requires FF_NCNN=ON")
++endif()
++
++set(FFNATIVE_SOURCES
++    ffjni.cpp
++    ffpipe.cpp
++    ffcv.cpp
++    ffnn.cpp
++    ffaudio.cpp
++    ffportrait.cpp)
++
++if(NOT FF_MEDIATEK_ONLY)
++    list(APPEND FFNATIVE_SOURCES ffqnn.cpp ffnn_qnn.cpp)
++endif()
++
++add_library(ffnative SHARED ${FFNATIVE_SOURCES})
+@@
+-target_include_directories(ffnative PRIVATE
+-    ${CMAKE_CURRENT_SOURCE_DIR}/include
+-    ${CMAKE_CURRENT_SOURCE_DIR}/include/QNN)
++target_include_directories(ffnative PRIVATE
++    ${CMAKE_CURRENT_SOURCE_DIR}/include)
++
++if(NOT FF_MEDIATEK_ONLY)
++    target_include_directories(ffnative PRIVATE
++        ${CMAKE_CURRENT_SOURCE_DIR}/include/QNN)
++else()
++    target_compile_definitions(ffnative PRIVATE FF_MEDIATEK_ONLY)
++endif()
+@@
+-option(FF_NCNN "Link the ncnn backend for non-Qualcomm parts" OFF)
+ set(NCNN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../ncnn" CACHE PATH "staged ncnn tree")
