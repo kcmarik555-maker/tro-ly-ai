@@ -224,6 +224,14 @@ internal class FaceSwapVideoPipeline(
             val output = activeEncoder.finish()
             activeRenderer.close()
             renderer = null
+            // finish() makes the MP4 durable; if cancellation arrived during
+            // final muxer shutdown, do not report or retain that late result.
+            if (cancelRequested) {
+                if (output.exists() && !output.delete()) {
+                    throw IOException("Đã hủy tác vụ nhưng không xóa được video đầu ra.")
+                }
+                throw IOException("Tác vụ đã bị hủy trong khi hoàn tất video.")
+            }
             completed = true
             return Result(
                 outputFile = output,
