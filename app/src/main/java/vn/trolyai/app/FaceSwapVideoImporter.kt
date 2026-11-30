@@ -151,6 +151,20 @@ internal class FaceSwapVideoImporter(context: Context) {
             if (codedWidth != width || codedHeight != height) {
                 throw IOException("Thông tin độ phân giải video không nhất quán giữa metadata và track.")
             }
+            // MP4 import currently has no policy for timed text, subtitles,
+            // closed captions, or auxiliary metadata tracks. Do not silently
+            // discard them while exporting a video-only/audio-only result.
+            val unsupportedTrack = tracks.firstOrNull {
+                it.second.startsWith("text/") ||
+                    it.second.startsWith("application/") ||
+                    it.second.startsWith("subtitle/")
+            }
+            if (unsupportedTrack != null) {
+                throw IOException(
+                    "Video có track phụ (" + unsupportedTrack.second +
+                        "); hiện chưa hỗ trợ giữ track này."
+                )
+            }
             val audioTracks = tracks.filter { it.second.startsWith("audio/") }
             // The current export pipeline can preserve exactly one source audio
             // track. Choosing the first track implicitly could discard alternate
