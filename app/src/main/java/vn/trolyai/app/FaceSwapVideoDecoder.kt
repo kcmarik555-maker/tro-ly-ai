@@ -1,0 +1,204 @@
+package vn.trolyai.app
+
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.Image
+import java.io.File
+import java.io.IOException
+
+/**
+ * Bounded, synchronous video-frame decoder for the future Face Swap pipeline.
+ *
+ * Frames are delivered one at a time as YUV Image objects. The consumer must
+ * finish reading the image before returning; this class closes it and releases
+ * the codec output buffer immediately afterwards. No frame queue or bitmap
+ * accumulation is created here.
+ *
+ * This class decodes frames only. It does not run face detection/inference,
+ * encode output, or mux audio.
+ */
+internal class FaceSwapVideoDecoder {
+
+    interface FrameConsumer {
+        /** Return false to stop decoding. The Image is valid only during this call. */
+        fun onFrame(image: Image, presentationTimeUs: Long): Boolean
+    }
+
+    data class DecodeResult(
+        val decodedFrames: Int,
+        val lastPresentationTimeUs: Long,
+        val cancelled: Boolean
+    )
+
+    companion object {
+        private const val DEQUEUE_TIMEOUT_US = 10_000L
+        private const val MAX_DECODED_FRAMES = 18_000 // 10 min at 30 fps
+        private const val MAX_NO_PROGRESS_LOOPS = 500
+    }
+
+    @Volatile
+    private var cancelled = false
+
+    fun cancel() {
+        cancelled = true
+    }
+
+    fun resetCancellation() {
+        cancelled = false
+    }
+
+    @Throws(IOException::class)
+    fun decode(
+        videoPath: String,
+        consumer: FrameConsumer,
+        maxFrames: Int = MAX_DECODED_FRAMES
+    ): DecodeResult {
+        cancelled = false
+        val file = File(videoPath)
+        if (!file.isFile || !file.canRead() || file.length() <= 0L) {
+            throw IOException("Không thể đọc tệp video đầu vào.")
+        }
+        if (maxFrames !in 1..MAX_DECODED_FRAMES) {
+            throw IllegalArgumentException("Giới hạn số khung hình không hợp lệ.")
+        }
+
+        val extractor = MediaExtractor()
+        var decoder: MediaCodec? = null
+        var frameCount = 0
+        var lastPtsUs = 0L
+        var inputEnded = false
+        var outputEnded = false
+        var noProgressLoops = 0
+
+        try {
+            extractor.setDataSource(file.absolutePath)
+            var videoFormat: MediaFormat? = null
+            var videoMime: String? = null
+            for (track in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(track)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/")) {
+                    extractor.selectTrack(track)
+                    videoFormat = format
+                    videoMime = mime
+                    break
+                }
+            }
+            val format = videoFormat ?: throw IOException("Video không có track hình ảnh.")
+            val mime = videoMime ?: throw IOException("Không xác định được codec video.")
+
+            val codecInfo = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+                if (!info.isEncoder && info.isTypeSupported(mime)) {
+                    try {
+                        info.getCapabilitiesForType(mime).colorFormats.contains(
+                            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+                        )
+                    } catch (_: Exception) {
+                        false
+                    }
+                } else false
+            } ?: throw IOException("Thiết bị không có bộ giải mã $mime hỗ trợ xuất khung hình YUV.")
+
+            decoder = MediaCodec.createByCodecName(codecInfo.name)
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+
+            while (!outputEnded && !cancelled && frameCount < maxFrames) {
+                var madeProgress = false
+
+                if (!inputEnded) {
+                    val inputIndex = decoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
+                    if (inputIndex >= 0) {
+                        val inputBuffer = decoder.getInputBuffer(inputIndex)
+                            ?: throw IOException("Không lấy được vùng đệm đầu vào của decoder.")
+                        inputBuffer.clear()
+                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                        if (sampleSize < 0) {
+                            decoder.queueInputBuffer(
+                                inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                            )
+                            inputEnded = true
+                        } else {
+                            val pts = extractor.sampleTime.coerceAtLeast(0L)
+                            decoder.queueInputBuffer(inputIndex, 0, sampleSize, pts, 0)
+                            extractor.advance()
+                        }
+                        madeProgress = true
+                    }
+                }
+
+                val info = MediaCodec.BufferInfo()
+                val outputIndex = decoder.dequeueOutputBuffer(info, DEQUEUE_TIMEOUT_US)
+                when {
+                    outputIndex >= 0 -> {
+                        madeProgress = true
+                        try {
+                            if (info.size > 0) {
+                                val image = decoder.getOutputImage(outputIndex)
+                                    ?: throw IOException("Decoder không cung cấp ảnh YUV cho khung hình.")
+                                try {
+                                    if (!consumer.onFrame(image, info.presentationTimeUs)) {
+                                        cancelled = true
+                                    }
+                                    frameCount++
+                                    lastPtsUs = info.presentationTimeUs
+                                } finally {
+                                    image.close()
+                                }
+                            }
+                            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                outputEnded = true
+                            }
+                        } finally {
+                            decoder.releaseOutputBuffer(outputIndex, false)
+                        }
+                    }
+                    outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val outputFormat = decoder.outputFormat
+                        val colorFormat = if (outputFormat.containsKey(MediaFormat.KEY_COLOR_FORMAT)) {
+                            outputFormat.getInteger(MediaFormat.KEY_COLOR_FORMAT)
+                        } else MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+                        if (colorFormat != MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) {
+                            throw IOException("Decoder đổi sang định dạng màu không hỗ trợ xuất Image YUV.")
+                        }
+                        madeProgress = true
+                    }
+                    outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> madeProgress = true
+                }
+
+                if (madeProgress) {
+                    noProgressLoops = 0
+                } else {
+                    noProgressLoops++
+                    if (noProgressLoops > MAX_NO_PROGRESS_LOOPS) {
+                        throw IOException("Decoder không tiến triển; đã dừng để tránh treo tác vụ.")
+                    }
+                }
+            }
+
+            if (frameCount == 0 && !cancelled) {
+                throw IOException("Không giải mã được khung hình video nào.")
+            }
+            return DecodeResult(frameCount, lastPtsUs, cancelled || frameCount >= maxFrames)
+        } catch (failure: IOException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw IOException("Giải mã video thất bại: ${failure.message ?: "lỗi codec"}", failure)
+        } finally {
+            try {
+                decoder?.stop()
+            } catch (_: Exception) {
+                // Codec may not have reached the started state.
+            }
+            try {
+                decoder?.release()
+            } catch (_: Exception) {
+                // Best-effort release after codec errors.
+            }
+            extractor.release()
+        }
+    }
+}
