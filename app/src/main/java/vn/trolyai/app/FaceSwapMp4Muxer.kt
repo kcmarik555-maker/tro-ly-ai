@@ -37,6 +37,8 @@ internal class FaceSwapMp4Muxer(
     private var closed = false
     private var lastVideoPtsUs = Long.MIN_VALUE
     private var lastAudioPtsUs = Long.MIN_VALUE
+    private var videoSampleCount = 0L
+    private var audioSampleCount = 0L
 
     init {
         require(rotationDegrees in setOf(0, 90, 180, 270)) {
@@ -145,7 +147,13 @@ internal class FaceSwapMp4Muxer(
             failAndDelete()
             throw IOException("Ghi mẫu MP4 thất bại.", failure)
         }
-        if (isVideo) lastVideoPtsUs = info.presentationTimeUs else lastAudioPtsUs = info.presentationTimeUs
+        if (isVideo) {
+            lastVideoPtsUs = info.presentationTimeUs
+            videoSampleCount++
+        } else {
+            lastAudioPtsUs = info.presentationTimeUs
+            audioSampleCount++
+        }
         if (outputFile.length() > maxOutputBytes) {
             failAndDelete()
             throw IOException("Video đầu ra vượt giới hạn dung lượng.")
@@ -156,7 +164,7 @@ internal class FaceSwapMp4Muxer(
     @Throws(IOException::class)
     fun finish(): File {
         check(!closed && !finished) { "Muxer đã đóng." }
-        if (!started || lastVideoPtsUs == Long.MIN_VALUE) {
+        if (!started || videoSampleCount == 0L || lastVideoPtsUs == Long.MIN_VALUE) {
             failAndDelete()
             throw IOException("Không có khung hình video để hoàn tất MP4.")
         }
@@ -183,6 +191,10 @@ internal class FaceSwapMp4Muxer(
     fun abort() {
         failAndDelete()
     }
+
+    /** Sample counts are exposed for diagnostics; they do not imply A/V sync. */
+    @Synchronized
+    fun sampleCounts(): Pair<Long, Long> = Pair(videoSampleCount, audioSampleCount)
 
     @Synchronized
     override fun close() {
