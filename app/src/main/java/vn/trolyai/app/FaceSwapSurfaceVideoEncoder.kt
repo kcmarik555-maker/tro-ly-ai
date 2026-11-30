@@ -120,6 +120,10 @@ internal class FaceSwapSurfaceVideoEncoder(
 
         var lastFailure: Exception? = null
         for (candidate in candidates) {
+            if (cancelRequested) {
+                lastFailure = IOException("Tác vụ mã hóa đã bị hủy.")
+                break
+            }
             var candidateCodec: MediaCodec? = null
             var candidateSurface: Surface? = null
             var candidateStarted = false
@@ -149,6 +153,9 @@ internal class FaceSwapSurfaceVideoEncoder(
                 if (audioTrackFormat != null) {
                     candidateMuxer.addAudioTrack(audioTrackFormat)
                 }
+                if (cancelRequested) {
+                    throw IOException("Tác vụ mã hóa đã bị hủy.")
+                }
                 codec = candidateCodec
                 surface = candidateSurface
                 muxer = candidateMuxer
@@ -177,10 +184,14 @@ internal class FaceSwapSurfaceVideoEncoder(
                 } catch (_: Exception) {
                     // Release the candidate input Surface before retrying.
                 }
+                if (cancelRequested) break
             }
         }
 
         closed = true
+        if (cancelRequested) {
+            throw IOException("Tác vụ mã hóa đã bị hủy.", lastFailure)
+        }
         throw IOException(
             "Không khởi tạo được encoder AVC Surface: ${lastFailure?.message ?: "không rõ nguyên nhân"}",
             lastFailure
