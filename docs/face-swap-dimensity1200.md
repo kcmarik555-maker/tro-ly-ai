@@ -48,3 +48,11 @@ Prefer making a dedicated fork/build from the FaceFusion Mobile Android project,
 - The staged ncnn archives/headers are intentionally generated locally and ignored by Git (about 162 MB according to the staging script). They are not in the public source tree and cannot be reconstructed by the APK workflow without a reproducible ncnn build/staging step.
 - A prebuilt-native build path exists, but it requires trusted matching `libffnative.so`, `libc++_shared.so`, and runtime libraries. Never substitute arbitrary binaries from another version.
 - The upstream debug build has a separate application ID and its own model data; it is not an APK of the user's tro-ly-ai project.
+
+## Upstream version pin and compatibility checks (2026-11-30)
+- Audited upstream `AbrahamPaulJ/facefusion-mobile` at exact `main` commit `afe1467e4c50c05c401283caedd3795d9d2d88d1` (0.9.41, versionCode 115; commit dated 2026-10-21). Any integration/build must pin this SHA, not track a moving `main`.
+- Upstream Android app sets `minSdk = 31` (Android 12) and packages only `arm64-v8a`. Confirm the phone's installed Android version before choosing this base; Android 11 cannot install it without a deliberate and tested compatibility port.
+- The model downloader fetches weights separately from Hugging Face (or an unofficial mirror), resumes interrupted downloads and checks SHA-256. The model set is not embedded in the APK; the upstream source explicitly notes licensing prevents sublicensing some weights. Do not bundle or redistribute them until each model's licence and source are checked.
+- Upstream's content gate is fail-closed when inference returns an error/NaN. Its Android port documents that it uses a single NSFW model, whereas upstream desktop uses a 2-of-3 vote; this is a known parity limitation, not something to silently remove. Keep the gate and its error handling in any derivative.
+- The upstream ncnn content gate and face enhancer are pinned to CPU due to accuracy/correctness measurements; only eligible model stages may use Vulkan. Do not force every graph onto Mali GPU.
+- This repository's current feature branch remains an integration assessment only: no upstream source files, model weights, or native binaries have been copied into it, and no Face Swap APK has been produced.
