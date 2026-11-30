@@ -8,6 +8,7 @@ on:
       - "tools/audit_face_swap_mediatek_apk.py"
       - "tools/test_audit_face_swap_mediatek_apk.py"
       - "tools/check_face_swap_mediatek_source.py"
+      - "tools/test_check_face_swap_mediatek_source.py"
       - ".github/workflows/face-swap-audit.yml"
       - "docs/face-swap-dimensity1200.md"
   pull_request:
@@ -33,6 +34,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python tools
-        run: python -m py_compile tools/audit_face_swap_mediatek_apk.py tools/check_face_swap_mediatek_source.py tools/test_audit_face_swap_mediatek_apk.py
-      - name: Run APK audit unit tests
-        run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py -v
+        run: python -m py_compile tools/audit_face_swap_mediatek_apk.py tools/check_face_swap_mediatek_source.py tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py
+      - name: Run static-check regression tests
+        run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py -v
