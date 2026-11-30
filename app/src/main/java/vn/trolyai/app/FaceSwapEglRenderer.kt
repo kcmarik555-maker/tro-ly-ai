@@ -106,8 +106,10 @@ internal class FaceSwapEglRenderer(
         val y = extractPlane(planes[0], crop.left, crop.top, crop.width(), crop.height())
         val chromaLeft = crop.left / 2
         val chromaTop = crop.top / 2
-        val chromaWidth = (crop.width() + 1) / 2
-        val chromaHeight = (crop.height() + 1) / 2
+        val chromaRight = (crop.right + 1) / 2
+        val chromaBottom = (crop.bottom + 1) / 2
+        val chromaWidth = chromaRight - chromaLeft
+        val chromaHeight = chromaBottom - chromaTop
         val u = extractPlane(planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight)
         val v = extractPlane(planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight)
 
