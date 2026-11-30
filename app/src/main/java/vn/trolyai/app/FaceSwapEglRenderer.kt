@@ -158,6 +158,9 @@ internal class FaceSwapEglRenderer(
 
             val positionLocation = GLES20.glGetAttribLocation(program, "aPosition")
             val texCoordLocation = GLES20.glGetAttribLocation(program, "aTexCoord")
+            if (positionLocation < 0 || texCoordLocation < 0) {
+                throw IOException("Shader GLES thiếu thuộc tính tọa độ đỉnh hoặc texture.")
+            }
             positionBuffer.position(0)
             textureBuffer.position(0)
             GLES20.glEnableVertexAttribArray(positionLocation)
@@ -270,7 +273,9 @@ internal class FaceSwapEglRenderer(
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }
         for (unit in 0..2) {
-            val location = GLES20.glGetUniformLocation(program, arrayOf("uY", "uU", "uV")[unit])
+            val uniform = arrayOf("uY", "uU", "uV")[unit]
+            val location = GLES20.glGetUniformLocation(program, uniform)
+            if (location < 0) throw IOException("Shader GLES thiếu uniform $uniform.")
             GLES20.glUniform1i(location, unit)
         }
         checkGl("Khởi tạo GLES")
