@@ -5,15 +5,12 @@ import android.media.Image
 import android.opengl.EGL14
 import android.opengl.EGLExt
 import android.opengl.GLES20
-import android.opengl.Matrix
 import android.view.Surface
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * GLES2 renderer for Image.YUV_420_888 -> an encoder input Surface.
@@ -33,7 +30,6 @@ internal class FaceSwapEglRenderer(
 
     companion object {
         private const val EGL_RECORDABLE_ANDROID = 0x3142
-        private const val GL_TEXTURE_EXTERNAL_OES_UNUSED = 0
         private const val VERTEX_SHADER = """
             attribute vec4 aPosition;
             attribute vec2 aTexCoord;
@@ -107,12 +103,12 @@ internal class FaceSwapEglRenderer(
         }
         val planes = image.planes
         if (planes.size != 3) throw IOException("Ảnh YUV không có đủ ba plane.")
-        val y = extractPlane(planes[0], crop.left, crop.top, crop.width(), crop.height(), 1)
+        val y = extractPlane(planes[0], crop.left, crop.top, crop.width(), crop.height())
         val chromaLeft = crop.left / 2
         val chromaTop = crop.top / 2
         val chromaWidth = (crop.width() + 1) / 2
         val chromaHeight = (crop.height() + 1) / 2
-        val u = extractPlane(planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight, 2)
+        val u = extractPlane(planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight)
         val v = extractPlane(planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight, 2)
 
         try {
@@ -235,8 +231,7 @@ internal class FaceSwapEglRenderer(
         startX: Int,
         startY: Int,
         width: Int,
-        height: Int,
-        expectedPixelStride: Int
+        height: Int
     ): ByteBuffer {
         if (width <= 0 || height <= 0 || plane.rowStride <= 0 || plane.pixelStride <= 0) {
             throw IOException("Stride hoặc kích thước plane không hợp lệ.")
