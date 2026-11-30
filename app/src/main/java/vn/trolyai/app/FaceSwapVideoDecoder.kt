@@ -82,6 +82,11 @@ internal class FaceSwapVideoDecoder {
         if (rotationDegrees !in setOf(0, 90, 180, 270)) {
             throw IllegalArgumentException("Thông tin xoay video không hợp lệ.")
         }
+        // Honor a cancellation that arrived before decode() was entered without
+        // opening the media source or allocating a hardware codec.
+        if (cancelled) {
+            return DecodeResult(0, 0L, cancelled = true, frameLimitReached = false)
+        }
 
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
@@ -223,7 +228,11 @@ internal class FaceSwapVideoDecoder {
             } catch (_: Exception) {
                 // Best-effort release after codec errors.
             }
-            extractor.release()
+            try {
+                extractor.release()
+            } catch (_: Exception) {
+                // Preserve the original decode failure/result if cleanup also fails.
+            }
         }
     }
 }
