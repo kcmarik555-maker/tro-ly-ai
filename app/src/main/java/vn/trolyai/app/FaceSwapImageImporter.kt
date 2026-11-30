@@ -1,0 +1,90 @@
+package vn.trolyai.app
+
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Safe private-cache importer for user-selected face-swap images.
+ *
+ * Call only with a URI returned by Android's document/photo picker. The picker
+ * UI is intentionally owned by the Activity; this class owns bounded copying
+ * and basic image validation. No broad storage permission is required.
+ */
+internal class FaceSwapImageImporter(context: Context) {
+    private val appContext = context.applicationContext
+    private val resolver: ContentResolver = appContext.contentResolver
+
+    companion object {
+        const val MAX_FILE_BYTES = 50L * 1024L * 1024L
+        const val MAX_IMAGE_PIXELS = 40_000_000L
+        private const val BUFFER_SIZE = 64 * 1024
+    }
+
+    @Throws(IOException::class, SecurityException::class)
+    fun import(uri: Uri): File {
+        val mime = resolver.getType(uri)?.lowercase()
+            ?: throw IOException("Không xác định được định dạng ảnh.")
+        if (!mime.startsWith("image/") || mime == "image/svg+xml" || mime == "image/gif") {
+            throw IOException("Chỉ hỗ trợ ảnh tĩnh định dạng raster.")
+        }
+
+        val root = File(appContext.cacheDir, "face_swap/imports")
+        if (!root.exists() && !root.mkdirs()) {
+            throw IOException("Không tạo được thư mục tạm riêng tư.")
+        }
+
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+            ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{2,5}")) } ?: "img"
+        val destination = File(root, "${UUID.randomUUID()}.$ext")
+        var total = 0L
+
+        try {
+            val input = resolver.openInputStream(uri)
+                ?: throw IOException("Không mở được ảnh đã chọn.")
+            input.use { stream ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_FILE_BYTES) {
+                            throw IOException("Ảnh vượt quá giới hạn 50 MB.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+
+            if (total == 0L) throw IOException("Tệp ảnh rỗng.")
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(destination.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IOException("Tệp không phải ảnh hợp lệ hoặc không được hỗ trợ.")
+            }
+            val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+            if (pixels > MAX_IMAGE_PIXELS) {
+                throw IOException("Ảnh có độ phân giải quá lớn (giới hạn 40 megapixel).")
+            }
+            return destination
+        } catch (failure: Exception) {
+            destination.delete()
+            throw failure
+        }
+    }
+
+    /** Remove only this feature's imported temporary images. */
+    fun clearImportedImages() {
+        File(appContext.cacheDir, "face_swap/imports")
+            .listFiles()
+            ?.forEach { file -> if (file.isFile) file.delete() }
+    }
+}
