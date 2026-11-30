@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Face Swap · Local</title>
+<style>
+:root{color-scheme:dark;--bg:#10141c;--card:#1a2230;--muted:#9aa8bc;--accent:#86b9ff;--line:#2b3545}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef4ff;font:16px system-ui,-apple-system,sans-serif}
+main{max-width:520px;margin:auto;padding:24px 18px 40px}
+h1{font-size:26px;margin:6px 0 4px}.sub{color:var(--muted);margin:0 0 22px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+label{display:block;font-weight:650;margin-bottom:9px}
+.pick{display:block;width:100%;padding:14px;border-radius:13px;background:#202b3b;border:1px solid #36465c;color:#eaf2ff;text-align:center;cursor:pointer}
+input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;object-fit:contain;margin-top:12px;border-radius:12px;background:#0b1017}
+.status{color:var(--muted);font-size:13px;line-height:1.5}.btn{width:100%;padding:15px;border:0;border-radius:14px;font-weight:700;background:var(--accent);color:#122033;margin-top:10px}
+.btn:disabled{opacity:.45}.mode{display:flex;gap:8px}.mode button{flex:1;background:#202b3b;border:1px solid var(--line);border-radius:12px;color:#eaf2ff;padding:12px}
+.mode button.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.foot{font-size:12px;color:var(--muted);line-height:1.55;margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Face Swap</h1>
+<p class="sub">Thay khuôn mặt · xử lý cục bộ (prototype giao diện)</p>
+<section class="card">
+<label>1. Ảnh khuôn mặt nguồn</label>
+<label class="pick" for="source">Chọn ảnh khuôn mặt</label>
+<input id="source" type="file" accept="image/*">
+<img id="sourcePreview" class="preview" alt="Xem trước ảnh nguồn">
+</section>
+<section class="card">
+<label>2. Ảnh đích</label>
+<label class="pick" for="target">Chọn ảnh muốn thay mặt</label>
+<input id="target" type="file" accept="image/*">
+<img id="targetPreview" class="preview" alt="Xem trước ảnh đích">
+</section>
+<section class="card">
+<label>3. Chế độ xử lý</label>
+<div class="mode"><button type="button" class="active" data-mode="auto">Auto</button><button type="button" data-mode="cpu">CPU</button><button type="button" data-mode="gpu">GPU</button></div>
+<p id="modeNote" class="status">Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.</p>
+<button id="start" class="btn" disabled>Bắt đầu thay mặt</button>
+<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p>
+</section>
+<p class="foot">Prototype giao diện — chưa kết nối mô hình AI. Ảnh chỉ được xem trong trang này; xử lý thực tế và lưu file chưa được triển khai. Hãy dùng hình ảnh có sự cho phép.</p>
+</main>
+<script>
+const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status');
+function preview(input,imgId){const file=input.files?.[0];const img=document.getElementById(imgId);if(!file){img.removeAttribute('src');img.style.display='none';return}const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;img.style.display='block';start.disabled=!(source.files?.length&&target.files?.length);status.textContent=start.disabled?'Chọn đủ 2 ảnh để tiếp tục.':'Đã chọn ảnh. Chức năng AI chưa được tích hợp.'}
+source.addEventListener('change',()=>preview(source,'sourcePreview'));target.addEventListener('change',()=>preview(target,'targetPreview'));
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.'}));
+start.addEventListener('click',()=>status.textContent='Chưa thể xử lý: pipeline AI chưa được kết nối. Prototype này chỉ chọn và xem trước ảnh.');
+</script>
+</body>
+</html>
