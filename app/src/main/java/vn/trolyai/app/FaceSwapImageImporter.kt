@@ -90,9 +90,9 @@ internal class FaceSwapImageImporter(context: Context) {
         targetUri: Uri,
         mode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     ): FaceSwapSession.Request {
-        val source = import(sourceUri)
+        val source = importImage(sourceUri)
         try {
-            val target = import(targetUri)
+            val target = importImage(targetUri)
             val request = FaceSwapSession.Request(
                 sourceImagePath = source.absolutePath,
                 targetImagePath = target.absolutePath,
