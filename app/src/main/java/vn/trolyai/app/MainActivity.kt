@@ -1257,7 +1257,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         post("onFaceSwapVideoStatus", "Đang nhập và kiểm tra video MP4...")
         mediaExecutor.execute {
             try {
-                val sourceImage = faceSwapImporter.import(sourceUri)
+                val sourceImage = faceSwapImporter.importImage(sourceUri)
                 val request = faceSwapVideoImporter.importSession(sourceImage.absolutePath, uri, faceSwapMode)
                 faceSwapVideoRequest = request
                 val info = JSONObject().apply {
