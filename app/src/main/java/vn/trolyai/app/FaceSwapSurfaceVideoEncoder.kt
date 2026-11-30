@@ -10,12 +10,15 @@ import java.io.File
 import java.io.IOException
 
 /**
- * First-stage AVC surface encoder. Frames must be rendered into [inputSurface]
- * by a caller-owned EGL pipeline; this class drains encoded samples to the MP4
- * muxer. It does not perform YUV conversion, EGL rendering, or face processing.
+ * First-stage AVC surface encoder with optional passthrough of already-encoded
+ * source AAC samples. Frames must be rendered into [inputSurface] by a
+ * caller-owned EGL pipeline; this class drains encoded samples to the MP4 muxer.
+ * It does not perform YUV conversion, EGL rendering, audio decoding/encoding,
+ * or face processing.
  *
  * Use from one worker thread. The output directory supplied to the muxer must
- * be app-private. This prototype intentionally produces silent video only.
+ * be app-private. AAC metadata validation is conservative preflight only and
+ * does not establish bitstream compatibility or A/V synchronization.
  */
 internal class FaceSwapSurfaceVideoEncoder(
     private val outputDirectory: File,
@@ -172,9 +175,10 @@ internal class FaceSwapSurfaceVideoEncoder(
 
     /**
      * Write one already-encoded source-audio sample. The caller owns the
-     * extractor and must interleave samples by presentation timestamp with
-     * video output. This method is available only when an audio format was
-     * registered before muxer start.
+     * extractor and must preserve strictly increasing timestamps within the
+     * audio track. This method does not coordinate global audio/video ordering
+     * or guarantee perceptual synchronization. It is available only when an
+     * audio format was registered before muxer start.
      */
     @Synchronized
     @Throws(IOException::class)
