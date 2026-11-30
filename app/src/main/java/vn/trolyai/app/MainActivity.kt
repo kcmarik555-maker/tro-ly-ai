@@ -724,7 +724,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         for ((role, content) in turns) {
                             prompt.append("<|im_start|>").append(role).append("\n").append(content)
                             if (role == "user" && media.length() > 0 && content == message) {
-                                for (i in 0 until minOf(media.length(), 4)) {
+                                for (i in 0 until minOf(media.length(), 12)) {
                                     val mediaItem = media.optJSONObject(i)
                                     val label = mediaItem?.optString("label").orEmpty()
                                     if (label.isNotBlank()) prompt.append("\n").append(label).append(": ")
@@ -741,7 +741,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ?: throw Exception("Chưa chọn tệp mmproj. Mở Cài đặt và thêm mmproj tương thích với mô hình vision.")
                             if (!File(mmproj).isFile) throw Exception("Không tìm thấy tệp mmproj đã chọn. Hãy chọn lại.")
                             NativeAi.loadVisionModel(mmproj)
-                            val imageBytes = Array(minOf(media.length(), 4)) { i ->
+                            val imageBytes = Array(minOf(media.length(), 12)) { i ->
                                 val encoded = media.getJSONObject(i).getString("data")
                                 android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
                             }
