@@ -102,12 +102,35 @@ internal class FaceSwapAudioPassthroughReader(
         if (lastPresentationTimeUs >= 0L && ptsUs <= lastPresentationTimeUs) {
             throw IOException("Timestamp mẫu AAC không tăng đơn điệu.")
         }
-        val buffer = sampleBuffer ?: throw IOException("Thiếu buffer mẫu AAC.")
-        buffer.clear()
-        val size = try {
-            extractor.readSampleData(buffer, 0)
-        } catch (failure: Exception) {
-            throw IOException("Không đọc được mẫu AAC nguồn.", failure)
+        var buffer = sampleBuffer ?: throw IOException("Thiếu buffer mẫu AAC.")
+        var size: Int
+        while (true) {
+            buffer.clear()
+            try {
+                size = extractor.readSampleData(buffer, 0)
+                break
+            } catch (failure: IllegalArgumentException) {
+                // Some extractor implementations reject an undersized target
+                // buffer. Retry this same sample with bounded geometric growth;
+                // never let an unknown KEY_MAX_INPUT_SIZE trigger unbounded RAM.
+                val currentCapacity = buffer.capacity()
+                if (currentCapacity >= maxSampleBytes) {
+                    throw IOException("Mẫu AAC vượt giới hạn buffer an toàn.", failure)
+                }
+                val nextCapacity = (currentCapacity.toLong() * 2L)
+                    .coerceAtMost(maxSampleBytes.toLong()).toInt()
+                if (nextCapacity <= currentCapacity) {
+                    throw IOException("Không thể tăng buffer mẫu AAC.", failure)
+                }
+                buffer = try {
+                    ByteBuffer.allocateDirect(nextCapacity)
+                } catch (allocationFailure: Exception) {
+                    throw IOException("Không cấp phát được buffer AAC lớn hơn.", allocationFailure)
+                }
+                sampleBuffer = buffer
+            } catch (failure: Exception) {
+                throw IOException("Không đọc được mẫu AAC nguồn.", failure)
+            }
         }
         if (size < 0) return null
         if (size == 0 || size > buffer.capacity()) {
