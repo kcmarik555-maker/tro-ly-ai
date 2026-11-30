@@ -30,6 +30,10 @@ This prototype is not wired into the UI or Face Swap model pipeline. A cancellat
 
 This helper does not encode decoded YUV frames, does not extract/copy source audio, and is not connected to the decoder or UI. Callers still need to implement a video encoder (including a pixel conversion/rendering path), optional audio decoder/pass-through compatibility checks, interleaving, and cancellation across the complete job. Timestamp monotonicity and muxer behavior must be verified with real MediaCodec outputs on target devices.
 
+## AVC surface encoder prototype now present
+
+`FaceSwapSurfaceVideoEncoder` is a first-stage, silent AVC encoder wrapper. It selects a regular platform encoder advertising `COLOR_FormatSurface`, configures bounded even dimensions plus caller-supplied frame rate/bitrate, exposes the encoder input `Surface`, drains encoded output, registers the output format with `FaceSwapMp4Muxer`, and finalizes on input EOS. The caller must render frames to that surface through EGL and call `drain()` while producing frames; after the final EGL swap it calls `finish()`. The output directory must be app-private. The class does not implement EGL, YUV plane conversion, face processing, audio, or MediaStore publication. It is not connected to the UI or decoder, and its codec lifecycle, buffer flags, timestamp behavior, and EOS handling still require build and device tests.
+
 ## Video encoder / EGL integration contract (next implementation stage)
 
 For broad Android codec compatibility, prefer a surface-input video encoder rather than assuming a hardware encoder accepts arbitrary flexible-YUV input:
