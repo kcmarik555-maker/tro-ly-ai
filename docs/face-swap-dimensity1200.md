@@ -226,3 +226,9 @@ python3 -m unittest tools/test_audit_face_swap_mediatek_apk.py -v
 ```
 
 The test fixtures are synthetic ZIP entries (not real APK/ELF binaries). They verify the archive-name detection logic only; they do not validate Android packaging, ABI compatibility, native library contents, signatures, or runtime safety.
+
+
+## Continuous integration for the static audit
+Added `.github/workflows/face-swap-audit.yml`. On relevant pushes and pull requests it uses Python 3.12 to byte-compile the audit scripts and run the APK-audit unit tests. It has read-only repository permissions and does not build or publish an APK.
+
+A green result from this workflow would validate only these Python checks. It would not validate the Android app, native C++ build, APK contents, model files, or compatibility with the Redmi K40 Gaming. The workflow has been committed but its GitHub Actions run has not yet been observed.
