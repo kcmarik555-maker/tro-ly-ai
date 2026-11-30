@@ -94,4 +94,4 @@ A `Surface` encoder avoids dependence on encoder-side YUV input, but does not re
 
 ## Current limitation
 
-The app currently lets the user select and validate an MP4 and reports its metadata. It does not yet swap faces in video, encode an output video, preserve audio, or export a result.
+The app currently lets the user select and validate an MP4 and reports its metadata. A separate, not-yet-wired prototype can decode, render unchanged frames, and encode a silent MP4 into app-private storage. It does not yet swap faces in video, preserve source audio, integrate with the UI, or export a result to the gallery.
