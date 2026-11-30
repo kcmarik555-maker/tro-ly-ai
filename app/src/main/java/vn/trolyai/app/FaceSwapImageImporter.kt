@@ -28,7 +28,7 @@ internal class FaceSwapImageImporter(context: Context) {
     }
 
     @Throws(IOException::class, SecurityException::class)
-    fun import(uri: Uri): File {
+    fun importImage(uri: Uri): File {
         val mime = resolver.getType(uri)?.lowercase()
             ?: throw IOException("Không xác định được định dạng ảnh.")
         if (!mime.startsWith("image/") || mime == "image/svg+xml" || mime == "image/gif") {
