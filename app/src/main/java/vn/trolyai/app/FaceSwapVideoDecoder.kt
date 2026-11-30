@@ -22,9 +22,17 @@ import java.io.IOException
  */
 internal class FaceSwapVideoDecoder {
 
+    data class FrameInfo(
+        val presentationTimeUs: Long,
+        val width: Int,
+        val height: Int,
+        /** Rotation metadata from the imported source; pixels are not rotated here. */
+        val rotationDegrees: Int
+    )
+
     interface FrameConsumer {
         /** Return false to stop decoding. The Image is valid only during this call. */
-        fun onFrame(image: Image, presentationTimeUs: Long): Boolean
+        fun onFrame(image: Image, info: FrameInfo): Boolean
     }
 
     data class DecodeResult(
@@ -59,7 +67,8 @@ internal class FaceSwapVideoDecoder {
     fun decode(
         videoPath: String,
         consumer: FrameConsumer,
-        maxFrames: Int = MAX_DECODED_FRAMES
+        maxFrames: Int = MAX_DECODED_FRAMES,
+        rotationDegrees: Int = 0
     ): DecodeResult {
         // Do not clear cancellation here: cancel() may have been requested just
         // before this method starts. The owner explicitly resets between jobs.
@@ -69,6 +78,9 @@ internal class FaceSwapVideoDecoder {
         }
         if (maxFrames !in 1..MAX_DECODED_FRAMES) {
             throw IllegalArgumentException("Giới hạn số khung hình không hợp lệ.")
+        }
+        if (rotationDegrees !in setOf(0, 90, 180, 270)) {
+            throw IllegalArgumentException("Thông tin xoay video không hợp lệ.")
         }
 
         val extractor = MediaExtractor()
@@ -150,7 +162,13 @@ internal class FaceSwapVideoDecoder {
                                 val image = decoder.getOutputImage(outputIndex)
                                     ?: throw IOException("Decoder không cung cấp ảnh YUV cho khung hình.")
                                 try {
-                                    if (!consumer.onFrame(image, info.presentationTimeUs)) {
+                                    val frameInfo = FrameInfo(
+                                        presentationTimeUs = info.presentationTimeUs,
+                                        width = image.width,
+                                        height = image.height,
+                                        rotationDegrees = rotationDegrees
+                                    )
+                                    if (!consumer.onFrame(image, frameInfo)) {
                                         cancelled = true
                                     }
                                     frameCount++
