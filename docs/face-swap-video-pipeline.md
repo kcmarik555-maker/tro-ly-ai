@@ -1,0 +1,51 @@
+# Face Swap video pipeline — implementation contract
+
+Status: input selection and private-cache validation are implemented. Frame-level face replacement, MP4 encoding, audio muxing, and export are NOT implemented.
+
+## Supported input in the current preparation stage
+
+- Container MIME: `video/mp4` only.
+- Maximum source file: 500 MiB.
+- Maximum duration: 10 minutes.
+- Maximum coded dimensions: 3840 × 2160.
+- Source face image is imported and validated through `FaceSwapImageImporter`.
+- Video bytes are copied with a bounded streaming buffer into app-private cache.
+- Metadata is read with `MediaMetadataRetriever`; temporary file is deleted on any validation failure.
+
+These are intake limits, not a promise that every 4K/10-minute video can be processed on the device. Actual limits must be tightened after memory, thermal, and sustained-performance tests on Dimensity 1200.
+
+## Required processing design
+
+1. Probe video tracks, rotation, frame rate, duration, dimensions, and audio track before creating output.
+2. Decode with Android `MediaExtractor` + `MediaCodec`; do not decode the entire video into a bitmap array.
+3. Keep a bounded frame queue (initial target: 2–3 frames) and explicit cancellation/back-pressure.
+4. Detect a face on key/sample frames, then track the same face between detections. Re-detect after tracking confidence drops, scene cuts, or a configurable interval.
+5. Run alignment, identity embedding, swap model, and blending on the selected frame. Reuse model sessions and preallocated buffers; avoid per-frame model reload.
+6. GPU/Vulkan is opt-in only after runtime capability and correctness checks. Auto mode must fall back to CPU on initialization failure or validation mismatch. CPU mode must never attempt Vulkan.
+7. Encode video with `MediaCodec` to a unique MP4 in app-private output storage. Preserve source rotation and sensible output dimensions/bitrate.
+8. Mux original audio only when a compatible audio track exists and timestamps can be preserved. If audio cannot be copied safely, tell the user before export or provide an explicit silent-video option; never silently claim audio was preserved.
+9. Release decoder, encoder, muxer, image, and native resources in `finally`. Delete partial output on cancellation/failure.
+10. Publish only completed output via MediaStore after successful finalization. Do not overwrite the source file.
+
+## Privacy and resource controls
+
+- No LAN/HTTP service or remote upload.
+- Unique per-job cache directories; no shared fixed filenames.
+- User-visible progress, cancel action, estimated storage check, and cleanup.
+- Enforce duration, byte, dimension, and decoded-frame limits before allocating large buffers.
+- Stop safely on thermal/resource pressure; report that processing was interrupted.
+- Do not retain source videos or face images after the user clears the session or the job cleanup runs.
+
+## Acceptance tests before claiming video Face Swap works
+
+- Portrait and landscape MP4; rotation metadata; variable frame rate.
+- No-face, multiple-face, and face-occlusion sequences.
+- Audio and no-audio inputs; audio/video sync after export.
+- Cancellation during decode, inference, encode, and mux.
+- Malformed MP4, truncated file, oversized file, duration/dimension limits.
+- Long sustained run on Redmi K40 Gaming / Dimensity 1200: memory ceiling, thermal throttling, frame throughput, battery use.
+- CPU-only and Vulkan modes; compare output correctness and fallback behavior.
+
+## Current limitation
+
+The app currently lets the user select and validate an MP4 and reports its metadata. It does not yet swap faces in video, encode an output video, preserve audio, or export a result.
