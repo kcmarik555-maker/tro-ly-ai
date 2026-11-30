@@ -57,6 +57,7 @@ internal class FaceSwapSurfaceVideoEncoder(
     private var outputEnded = false
     private var closed = false
     private var outputFile: File? = null
+    @Volatile private var cancelRequested = false
 
     init {
         require(width in 16..3840 && height in 16..2160) { "Kích thước video đầu ra không hợp lệ." }
@@ -193,10 +194,16 @@ internal class FaceSwapSurfaceVideoEncoder(
      * or guarantee perceptual synchronization. It is available only when an
      * audio format was registered before muxer start.
      */
+    /** Request worker-thread cancellation without racing codec resource release. */
+    fun requestCancel() {
+        cancelRequested = true
+    }
+
     @Synchronized
     @Throws(IOException::class)
     fun writeAudioSample(data: java.nio.ByteBuffer, info: MediaCodec.BufferInfo) {
         check(started && !closed) { "Encoder chưa sẵn sàng." }
+        if (cancelRequested) throw IOException("Tác vụ mã hóa đã bị hủy.")
         if (audioTrackFormat == null) {
             throw IOException("Encoder chưa đăng ký track âm thanh.")
         }
@@ -236,6 +243,10 @@ internal class FaceSwapSurfaceVideoEncoder(
         val info = MediaCodec.BufferInfo()
         var iterations = 0
         do {
+            if (cancelRequested) {
+                abortAfterFailure()
+                throw IOException("Tác vụ mã hóa đã bị hủy.")
+            }
             val index = try {
                 current.dequeueOutputBuffer(info, DRAIN_TIMEOUT_US)
             } catch (failure: Exception) {
