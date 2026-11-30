@@ -280,3 +280,11 @@ Caveats:
 - The Gradle reference still needs review against the project's full packaging configuration and a real Gradle sync/build.
 - A source-level assumption that Mali-G77 Vulkan works is not a benchmark. GPU auto-detection/correctness must be tested on the actual Redmi K40 Gaming; CPU fallback should remain available.
 - The existing upstream optional LAN HTTP API remains a security concern and should be disabled/removed in a privacy-first first release, as noted above.
+
+
+### Native dispatcher isolation follow-up
+Added `patches/face-swap-dimensity1200/reference/ffnn.cpp.mediatek-reference.v2.cpp`, based on the pinned upstream dispatcher. In MediaTek-only mode it defaults to ncnn, maps Auto directly to ncnn, rejects explicit QNN initialization, and compiles out QNN calls in open/release/execute/shape/name/device/variant dispatch. This is the missing link between excluding the QNN translation units in CMake and avoiding unresolved QNN symbols from the shared dispatcher.
+
+A further CMake reference was added at `patches/facefusion-mobile/reference/CMakeLists.txt.mediatek-reference.v3.txt` to avoid declaring `FF_NCNN` twice. The earlier v2 reference is retained as history; v3 is the preferred reference to review.
+
+Static inspection of the dispatcher reference shows QNN-specific calls remain textually present only inside `#ifndef FF_MEDIATEK_ONLY` sections. This is not a preprocessor or compiler test; a real NDK build is still required to prove the guard boundaries and link result.
