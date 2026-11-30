@@ -72,6 +72,10 @@ internal class FaceSwapEglRenderer(
     private var ownerThread = Thread.currentThread()
     private val positionBuffer = floatBuffer(POSITIONS)
     private val textureBuffer = floatBuffer(TEX_COORDS)
+    private val transformedPositionBuffer = floatBuffer(POSITIONS)
+    private val transformedTextureBuffer = floatBuffer(TEX_COORDS)
+    private val rotatedCoords = FloatArray(8)
+    private val planeBuffers = Array(3) { ByteBuffer.allocateDirect(0) }
 
     init {
         require(outputWidth > 0 && outputHeight > 0)
@@ -103,15 +107,15 @@ internal class FaceSwapEglRenderer(
         }
         val planes = image.planes
         if (planes.size != 3) throw IOException("Ảnh YUV không có đủ ba plane.")
-        val y = extractPlane(planes[0], crop.left, crop.top, crop.width(), crop.height())
+        val y = extractPlane(0, planes[0], crop.left, crop.top, crop.width(), crop.height())
         val chromaLeft = crop.left / 2
         val chromaTop = crop.top / 2
         val chromaRight = (crop.right + 1) / 2
         val chromaBottom = (crop.bottom + 1) / 2
         val chromaWidth = chromaRight - chromaLeft
         val chromaHeight = chromaBottom - chromaTop
-        val u = extractPlane(planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight)
-        val v = extractPlane(planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight)
+        val u = extractPlane(1, planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight)
+        val v = extractPlane(2, planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight)
 
         try {
             GLES20.glViewport(0, 0, outputWidth, outputHeight)
@@ -139,13 +143,17 @@ internal class FaceSwapEglRenderer(
             val scaleX = if (sourceAspect > outputAspect) 1f else sourceAspect / outputAspect
             val scaleY = if (sourceAspect > outputAspect) outputAspect / sourceAspect else 1f
             val rotated = rotatedTextureCoords(rotationDegrees)
-            val transformedPositions = floatBuffer(floatArrayOf(
+            transformedPositionBuffer.clear()
+            transformedPositionBuffer.put(floatArrayOf(
                 -scaleX, -scaleY, scaleX, -scaleY,
                 -scaleX, scaleY, scaleX, scaleY
             ))
-            val transformedCoords = floatBuffer(rotated)
-            GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositions)
-            GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, transformedCoords)
+            transformedPositionBuffer.position(0)
+            transformedTextureBuffer.clear()
+            transformedTextureBuffer.put(rotated)
+            transformedTextureBuffer.position(0)
+            GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositionBuffer)
+            GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, transformedTextureBuffer)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             checkGl("Vẽ khung hình")
 
@@ -229,27 +237,40 @@ internal class FaceSwapEglRenderer(
     }
 
     private fun extractPlane(
+        bufferIndex: Int,
         plane: Image.Plane,
         startX: Int,
         startY: Int,
         width: Int,
         height: Int
     ): ByteBuffer {
-        if (width <= 0 || height <= 0 || plane.rowStride <= 0 || plane.pixelStride <= 0) {
+        if (bufferIndex !in planeBuffers.indices || width <= 0 || height <= 0 ||
+            startX < 0 || startY < 0 || plane.rowStride <= 0 || plane.pixelStride <= 0) {
             throw IOException("Stride hoặc kích thước plane không hợp lệ.")
         }
+        val needed = try {
+            Math.multiplyExact(width, height)
+        } catch (_: ArithmeticException) {
+            throw IOException("Kích thước plane YUV vượt giới hạn.")
+        }
+        var result = planeBuffers[bufferIndex]
+        if (result.capacity() < needed) {
+            result = ByteBuffer.allocateDirect(needed)
+            planeBuffers[bufferIndex] = result
+        }
+        result.clear()
         val source = plane.buffer.duplicate()
-        val base = source.position()
-        val needed = width * height
-        val result = ByteBuffer.allocateDirect(needed)
+        val base = source.position().toLong()
+        val limit = source.limit().toLong()
         for (row in 0 until height) {
-            val rowStart = base + (startY + row) * plane.rowStride + startX * plane.pixelStride
+            val rowStart = base + (startY.toLong() + row) * plane.rowStride.toLong() +
+                startX.toLong() * plane.pixelStride.toLong()
             for (column in 0 until width) {
-                val offset = rowStart + column * plane.pixelStride
-                if (offset < base || offset >= source.limit()) {
+                val offset = rowStart + column.toLong() * plane.pixelStride.toLong()
+                if (offset < base || offset >= limit) {
                     throw IOException("Plane YUV bị thiếu dữ liệu hoặc stride không hợp lệ.")
                 }
-                result.put(source.get(offset))
+                result.put(source.get(offset.toInt()))
             }
         }
         result.flip()
