@@ -330,7 +330,11 @@ internal class FaceSwapEglRenderer(
             throw IOException("Không tải được dữ liệu plane YUV ($reason): 0x" + uploadError.toString(16))
         }
         val location = GLES20.glGetUniformLocation(program, uniform)
+        if (location < 0) {
+            throw IOException("Shader GLES thiếu uniform $uniform.")
+        }
         GLES20.glUniform1i(location, unit)
+        checkGl("Thiết lập uniform $uniform")
     }
 
     private fun extractPlane(
