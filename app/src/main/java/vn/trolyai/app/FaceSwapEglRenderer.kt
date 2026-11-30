@@ -284,6 +284,15 @@ internal class FaceSwapEglRenderer(
             GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
             GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, data
         )
+        val uploadError = GLES20.glGetError()
+        if (uploadError != GLES20.GL_NO_ERROR) {
+            val reason = when (uploadError) {
+                GLES20.GL_OUT_OF_MEMORY -> "GPU không đủ bộ nhớ"
+                GLES20.GL_INVALID_VALUE, GLES20.GL_INVALID_OPERATION -> "dữ liệu hoặc texture không hợp lệ"
+                else -> "lỗi GLES"
+            }
+            throw IOException("Không tải được dữ liệu plane YUV ($reason): 0x" + uploadError.toString(16))
+        }
         val location = GLES20.glGetUniformLocation(program, uniform)
         GLES20.glUniform1i(location, unit)
     }
