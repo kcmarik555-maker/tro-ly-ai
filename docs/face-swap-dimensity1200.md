@@ -138,3 +138,13 @@ The API source does route source and target media through the content gate, and 
 - Keep the system picker/local-only file workflow as the initial supported interface. Do not claim that the upstream app is network-silent: model downloads and this optional API are distinct network surfaces.
 
 This is a concrete design-level exposure in the upstream code, not a claim that a particular user has been attacked. The LAN mode is user-selectable and not shown to start automatically in the inspected service path. No network penetration test or runtime socket test was performed. Treat the API as a release blocker until removed or redesigned and independently tested.
+
+
+### Additional API implementation risks found in the same pinned source
+A closer read of `ApiServer.kt` found two more concrete hardening issues in addition to the unauthenticated LAN listener:
+
+1. **Concurrent video-upload file collision.** The server uses a two-thread worker pool. `readRequest()` writes every incoming `/swap_video` body to the same cache path, `api_in.mp4`, before the request reaches `withPipeline()` and obtains the serial pipeline guard. Two simultaneous uploads can therefore truncate/interleave/replace the same file before either swap starts. The output is also a shared fixed path, `api_out.mp4`. The pipeline guard serializes inference, but it does not protect the earlier upload write. Use a unique unpredictable per-request temporary directory/file, bind its lifecycle to that request, and clean it in `finally`; use a unique output file too.
+
+2. **Compressed-image dimensions are not bounded before bitmap allocation.** The HTTP body has a 64 MiB byte cap, but `decode()` passes the complete byte array to `ImageDecoder.decodeBitmap()` without an explicit maximum width, height, or pixel count in the reviewed function. A small compressed image can expand to a very large bitmap and trigger excessive heap use or process termination. Check image dimensions before full decode, enforce conservative width/height/pixel limits, and decode with a bounded target size where appropriate. Also guard the later `width * height` / pixel-array allocations against integer overflow and memory exhaustion.
+
+These findings reinforce the decision to omit the API entirely from the first derivative release. They are source-review findings only; no concurrent-upload reproduction, crafted-image test, fuzzing, or runtime exploit test has been performed.
