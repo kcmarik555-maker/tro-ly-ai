@@ -24,6 +24,12 @@ These are intake limits, not a promise that every 4K/10-minute video can be proc
 
 This prototype is not wired into the UI or Face Swap model pipeline. A cancellation requested just before `decode()` starts is preserved; the owner must call `resetCancellation()` while no decode is running before reusing the decoder for a new job. `getOutputImage()` is treated as the authoritative runtime check for image output rather than rejecting a codec solely from its reported output color-format integer. Codec support varies by device and file; flexible-YUV behavior, rotation handling, timestamps, variable frame rate, and sustained performance still require Android build and device tests.
 
+## MP4 muxer prototype now present
+
+`FaceSwapMp4Muxer` is a private-output muxing helper for samples that have already been encoded by `MediaCodec`. It creates a unique MP4 path, requires a video track, optionally accepts an audio track, starts only after track formats are registered, checks sample bounds and per-track increasing presentation timestamps, enforces a configurable output-size ceiling (default 1 GiB), and deletes partial output on abort/failure. A file is returned only after `finish()` successfully stops and releases the muxer.
+
+This helper does not encode decoded YUV frames, does not extract/copy source audio, and is not connected to the decoder or UI. Callers still need to implement a video encoder (including a pixel conversion/rendering path), optional audio decoder/pass-through compatibility checks, interleaving, and cancellation across the complete job. Timestamp monotonicity and muxer behavior must be verified with real MediaCodec outputs on target devices.
+
 ## Required processing design
 
 1. Probe video tracks, rotation, frame rate, duration, dimensions, and audio track before creating output.
@@ -32,8 +38,8 @@ This prototype is not wired into the UI or Face Swap model pipeline. A cancellat
 4. Detect a face on key/sample frames, then track the same face between detections. Re-detect after tracking confidence drops, scene cuts, or a configurable interval.
 5. Run alignment, identity embedding, swap model, and blending on the selected frame. Reuse model sessions and preallocated buffers; avoid per-frame model reload.
 6. GPU/Vulkan is opt-in only after runtime capability and correctness checks. Auto mode must fall back to CPU on initialization failure or validation mismatch. CPU mode must never attempt Vulkan.
-7. Encode video with `MediaCodec` to a unique MP4 in app-private output storage. Preserve source rotation and sensible output dimensions/bitrate.
-8. Mux original audio only when a compatible audio track exists and timestamps can be preserved. If audio cannot be copied safely, tell the user before export or provide an explicit silent-video option; never silently claim audio was preserved.
+7. Encode video with `MediaCodec` to a unique MP4 in app-private output storage. Feed encoded samples to `FaceSwapMp4Muxer` only after its track formats are registered. Preserve source rotation and sensible output dimensions/bitrate.
+8. Mux original audio only when a compatible audio track exists and timestamps can be preserved; `FaceSwapMp4Muxer` supports a separately supplied encoded audio track but does not extract or encode it. If audio cannot be copied safely, tell the user before export or provide an explicit silent-video option; never silently claim audio was preserved.
 9. Release decoder, encoder, muxer, image, and native resources in `finally`. Delete partial output on cancellation/failure.
 10. Publish only completed output via MediaStore after successful finalization. Do not overwrite the source file.
 
