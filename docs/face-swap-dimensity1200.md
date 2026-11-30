@@ -148,3 +148,25 @@ A closer read of `ApiServer.kt` found two more concrete hardening issues in addi
 2. **Compressed-image dimensions are not bounded before bitmap allocation.** The HTTP body has a 64 MiB byte cap, but `decode()` passes the complete byte array to `ImageDecoder.decodeBitmap()` without an explicit maximum width, height, or pixel count in the reviewed function. A small compressed image can expand to a very large bitmap and trigger excessive heap use or process termination. Check image dimensions before full decode, enforce conservative width/height/pixel limits, and decode with a bounded target size where appropriate. Also guard the later `width * height` / pixel-array allocations against integer overflow and memory exhaustion.
 
 These findings reinforce the decision to omit the API entirely from the first derivative release. They are source-review findings only; no concurrent-upload reproduction, crafted-image test, fuzzing, or runtime exploit test has been performed.
+
+
+## Native backend separation for the MediaTek build (2026-11-30)
+Reviewed the pinned upstream native dispatcher and build files: `ffnn.cpp`, `ffnn_qnn.cpp`, `ffqnn.cpp`, `ffnn_ncnn.cpp`, `ffpipe.cpp`, `ffjni.cpp`, and `CMakeLists.txt`.
+
+### Confirmed architecture
+- The ncnn backend already implements the model operations needed by this path and can run CPU/NEON or Vulkan. It is the relevant backend for Dimensity 1200 / Mali-G77.
+- The generic dispatcher in `ffnn.cpp` still has QNN as its default backend and calls QNN functions. Its Auto mode tries QNN first, then ncnn.
+- The current CMake target always compiles `ffqnn.cpp` and `ffnn_qnn.cpp`, and includes QNN headers. Enabling `FF_NCNN` adds ncnn; it does not remove the QNN dependency.
+- Therefore a MediaTek-specific build cannot be achieved safely by only setting `FF_NCNN=ON`. A QNN-free build variant needs a deliberate dispatcher/build change: select ncnn as the only backend, provide clear failure behaviour for unsupported QNN requests (or compile-time exclusion), remove QNN source/header requirements from that target, and retain the ncnn CPU fallback.
+- The existing ncnn backend's automatic Vulkan check compares YOLOFace output against CPU and can fall back to CPU when it disagrees. Keep this behaviour; do not force Vulkan on Mali before testing on the target phone.
+- The inspected native sources do not establish that the Mali Vulkan driver on this specific Redmi K40 Gaming is correct or fast. That remains a device-test requirement.
+
+### Integration constraints
+1. Create a dedicated MediaTek CMake target/configuration rather than editing the Qualcomm-capable build in place.
+2. Make backend selection explicit and deterministic for this build; do not let Auto attempt to load Qualcomm QNN libraries on a MediaTek phone.
+3. Ensure every QNN symbol is conditionally excluded or stubbed at the dispatcher boundary, and verify the final link has no QNN headers or QNN shared-library dependency.
+4. Keep ncnn CPU as the guaranteed baseline. Treat Vulkan as optional and retain the upstream detector agreement check and CPU-pinned content-gate/enhancer stages.
+5. Add CI checks that inspect the APK/native library contents and fail if QNN libraries, QNN skeletons, or unexplained native binaries are packaged in the MediaTek variant.
+
+### Scope
+This is a source/build-architecture finding from the pinned upstream commit, not a completed CMake patch. No native compilation, link test, APK inspection, or on-device benchmark has been performed.
