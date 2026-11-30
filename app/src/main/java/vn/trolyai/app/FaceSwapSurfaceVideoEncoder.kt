@@ -216,11 +216,16 @@ internal class FaceSwapSurfaceVideoEncoder(
             drain(endOfStream = false)
             attempts++
         }
+        if (cancelRequested) {
+            abortAfterFailure()
+            throw IOException("Tác vụ mã hóa đã bị hủy.")
+        }
         if (!trackAdded) {
             abortAfterFailure()
             throw IOException("Encoder chưa cung cấp định dạng video để bắt đầu muxer.")
         }
         try {
+            if (cancelRequested) throw IOException("Tác vụ mã hóa đã bị hủy.")
             muxer?.writeAudioSample(data, info)
                 ?: throw IOException("Bộ ghép MP4 không còn sẵn sàng.")
         } catch (failure: Exception) {
@@ -321,6 +326,7 @@ internal class FaceSwapSurfaceVideoEncoder(
                 loops++
                 if (loops > MAX_DRAIN_ITERATIONS) throw IOException("Không hoàn tất được luồng mã hóa.")
             }
+            if (cancelRequested) throw IOException("Tác vụ mã hóa đã bị hủy.")
             val completed = muxer?.finish()
                 ?: throw IOException("Không có bộ ghép MP4.")
             outputFile = completed
