@@ -140,7 +140,16 @@ internal class FaceSwapVideoImporter(context: Context) {
             if (codedWidth != width || codedHeight != height) {
                 throw IOException("Thông tin độ phân giải video không nhất quán giữa metadata và track.")
             }
-            val audioTrack = tracks.firstOrNull { it.second.startsWith("audio/") }
+            val audioTracks = tracks.filter { it.second.startsWith("audio/") }
+            // The current export pipeline can preserve exactly one source audio
+            // track. Choosing the first track implicitly could discard alternate
+            // language, commentary, or descriptive-audio tracks without consent.
+            if (audioTracks.size > 1) {
+                throw IOException(
+                    "Video có nhiều track âm thanh; hiện chưa hỗ trợ chọn và giữ riêng từng track."
+                )
+            }
+            val audioTrack = audioTracks.firstOrNull()
             val frameRate = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_FRAME_RATE) }
                 ?.getInteger(MediaFormat.KEY_FRAME_RATE)
                 ?.takeIf { it in 1..60 }
