@@ -231,10 +231,23 @@ internal class FaceSwapVideoDecoder {
                             )
                             inputEnded = true
                         } else {
+                            if (sampleSize == 0) {
+                                throw IOException("Mẫu video đầu vào rỗng.")
+                            }
+                            val sampleFlags = extractor.sampleFlags
+                            if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+                                throw IOException("Không hỗ trợ giải mã track video được mã hóa.")
+                            }
+                            if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+                                throw IOException("Không hỗ trợ mẫu video chỉ chứa một phần khung hình.")
+                            }
                             val pts = extractor.sampleTime
                             if (pts < 0L) {
                                 throw IOException("Timestamp mẫu video đầu vào không hợp lệ.")
                             }
+                            // Extractor flags are not codec input flags. In
+                            // particular, never forward PARTIAL_FRAME (0x4),
+                            // which has a different meaning to MediaCodec.
                             decoder.queueInputBuffer(inputIndex, 0, sampleSize, pts, 0)
                             extractor.advance()
                         }
