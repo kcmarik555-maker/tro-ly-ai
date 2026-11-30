@@ -285,12 +285,7 @@ internal class FaceSwapEglRenderer(
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }
-        for (unit in 0..2) {
-            val uniform = arrayOf("uY", "uU", "uV")[unit]
-            val location = GLES20.glGetUniformLocation(program, uniform)
-            if (location < 0) throw IOException("Shader GLES thiếu uniform $uniform.")
-            GLES20.glUniform1i(location, unit)
-        }
+        // Sampler uniforms are assigned during render(), after glUseProgram().
         checkGl("Khởi tạo GLES")
     }
 
