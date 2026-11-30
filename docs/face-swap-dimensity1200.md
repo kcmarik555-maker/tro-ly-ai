@@ -255,3 +255,11 @@ A green result from this workflow would validate only these Python checks. It wo
 - This is a **reference source artifact**, not yet installed into an upstream checkout. It has not been compiled, and it does not prove the CMake/JNI integration is complete.
 - It deliberately rejects an explicit QNN backend request in MediaTek-only mode and maps Auto to ncnn. This avoids accidentally masking a bad caller request.
 - Next verification remains: compare against the pinned file, apply it in a clean upstream checkout, finish JNI/CMake guards, and compile both the MediaTek-only and normal variants.
+
+
+## JNI, CMake and Gradle reference files (2026-11-30, follow-up)
+- Added `patches/facefusion-mobile/reference/ffjni.cpp.mediatek-reference.cpp`. In MediaTek mode it returns the ncnn variant, reports FP16 as unknown, and reports backend/GPU state without invoking QNN probes. Original JNI behavior remains in the non-MediaTek branch.
+- Added `patches/facefusion-mobile/reference/CMakeLists.txt.mediatek-reference.txt`. It omits `ffqnn.cpp` and `ffnn_qnn.cpp`, omits QNN include directories, and requires `FF_NCNN=ON` when `FF_MEDIATEK_ONLY=ON`.
+- Added `patches/facefusion-mobile/reference/build.gradle.kts.mediatek-reference.txt`. It introduces a `-PmediatekOnly=true` build switch, skips mandatory QNN staging in that mode, passes the CMake flag, requires staged ncnn, and excludes QNN runtime .so files from APK packaging.
+- These are reference copies, not yet applied to the upstream checkout. No Gradle, CMake, Kotlin, C++ or APK build has been run. The Kotlin model downloader/settings still need a review to ensure no QNN tier/model downloads or UI controls are exposed in the MediaTek variant.
+- Before release, inspect all APK native libraries and assets; packaging exclusions and source-level guards are not substitutes for an APK audit.
