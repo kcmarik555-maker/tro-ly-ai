@@ -94,6 +94,7 @@ internal class FaceSwapVideoDecoder {
         var lastPtsUs = -1L
         var inputEnded = false
         var outputEnded = false
+        var frameLimitReached = false
         var noProgressLoops = 0
 
         try {
@@ -168,7 +169,9 @@ internal class FaceSwapVideoDecoder {
                 )
             }
 
-            while (!outputEnded && !cancelled && frameCount < maxFrames) {
+            // Decode one frame beyond the requested cap only as a probe. This
+            // distinguishes an exactly-at-limit video from a truncated export.
+            while (!outputEnded && !cancelled && frameCount <= maxFrames) {
                 var madeProgress = false
 
                 if (!inputEnded) {
@@ -198,7 +201,9 @@ internal class FaceSwapVideoDecoder {
                     outputIndex >= 0 -> {
                         madeProgress = true
                         try {
-                            if (info.size > 0) {
+                            if (info.size > 0 && frameCount == maxFrames) {
+                                frameLimitReached = true
+                            } else if (info.size > 0) {
                                 if (info.presentationTimeUs < 0L ||
                                     (frameCount > 0 && info.presentationTimeUs <= lastPtsUs)
                                 ) {
@@ -239,6 +244,8 @@ internal class FaceSwapVideoDecoder {
                     outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> madeProgress = true
                 }
 
+                if (frameLimitReached) break
+
                 if (madeProgress) {
                     noProgressLoops = 0
                 } else {
@@ -252,7 +259,7 @@ internal class FaceSwapVideoDecoder {
             if (frameCount == 0 && !cancelled) {
                 throw IOException("Không giải mã được khung hình video nào.")
             }
-            return DecodeResult(frameCount, lastPtsUs, cancelled, frameCount >= maxFrames && !cancelled)
+            return DecodeResult(frameCount, lastPtsUs, cancelled, frameLimitReached && !cancelled)
         } catch (failure: IOException) {
             throw failure
         } catch (failure: Exception) {
