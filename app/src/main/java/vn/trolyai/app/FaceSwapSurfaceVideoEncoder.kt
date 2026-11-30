@@ -23,7 +23,8 @@ internal class FaceSwapSurfaceVideoEncoder(
     private val height: Int,
     private val frameRate: Int,
     private val bitrate: Int,
-    private val rotationDegrees: Int = 0
+    private val rotationDegrees: Int = 0,
+    private val audioTrackFormat: MediaFormat? = null
 ) : Closeable {
 
     companion object {
@@ -90,6 +91,12 @@ internal class FaceSwapSurfaceVideoEncoder(
                 // object state. If construction fails, the catch block can release
                 // the local codec/surface without leaving stale fields behind.
                 val candidateMuxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
+                // Register known source-audio format before the first encoded
+                // video output format starts the muxer. Callers must only pass
+                // a format that has passed an explicit compatibility check.
+                if (audioTrackFormat != null) {
+                    candidateMuxer.addAudioTrack(audioTrackFormat)
+                }
                 codec = candidateCodec
                 surface = candidateSurface
                 muxer = candidateMuxer
@@ -120,6 +127,29 @@ internal class FaceSwapSurfaceVideoEncoder(
             "Không khởi tạo được encoder AVC Surface: ${lastFailure?.message ?: "không rõ nguyên nhân"}",
             lastFailure
         )
+    }
+
+    /**
+     * Write one already-encoded source-audio sample. The caller owns the
+     * extractor and must interleave samples by presentation timestamp with
+     * video output. This method is available only when an audio format was
+     * registered before muxer start.
+     */
+    @Synchronized
+    @Throws(IOException::class)
+    fun writeAudioSample(data: java.nio.ByteBuffer, info: MediaCodec.BufferInfo) {
+        check(started && !closed) { "Encoder chưa sẵn sàng." }
+        if (audioTrackFormat == null) {
+            throw IOException("Encoder chưa đăng ký track âm thanh.")
+        }
+        try {
+            muxer?.writeAudioSample(data, info)
+                ?: throw IOException("Bộ ghép MP4 không còn sẵn sàng.")
+        } catch (failure: Exception) {
+            abortAfterFailure()
+            if (failure is IOException) throw failure
+            throw IOException("Không ghi được mẫu âm thanh nguồn.", failure)
+        }
     }
 
     /**
