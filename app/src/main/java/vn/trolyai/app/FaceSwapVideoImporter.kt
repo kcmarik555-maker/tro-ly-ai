@@ -203,7 +203,11 @@ internal class FaceSwapVideoImporter(context: Context) {
                 audioPassthroughCandidate = audioPassthroughCandidate
             )
         } catch (failure: Exception) {
-            destination.delete()
+            // Preserve the original failure while recording an unsuccessful
+            // cleanup so a temporary private-cache file is not silently hidden.
+            if (destination.exists() && !destination.delete()) {
+                failure.addSuppressed(IOException("Không xóa được video tạm sau khi import thất bại."))
+            }
             throw failure
         }
     }
@@ -219,8 +223,23 @@ internal class FaceSwapVideoImporter(context: Context) {
         }
     }
 
+    @Throws(IOException::class)
     fun clearImportedVideos() {
-        File(appContext.cacheDir, "face_swap/videos")
-            .listFiles()?.forEach { if (it.isFile) it.delete() }
+        val directory = File(appContext.cacheDir, "face_swap/videos")
+        if (!directory.exists()) return
+        if (!directory.isDirectory) {
+            throw IOException("Đường dẫn cache video không phải thư mục.")
+        }
+        val entries = directory.listFiles()
+            ?: throw IOException("Không thể liệt kê video trong cache để dọn dẹp.")
+        var failedDeletes = 0
+        entries.forEach { entry ->
+            if (entry.isFile && !entry.delete() && entry.exists()) {
+                failedDeletes++
+            }
+        }
+        if (failedDeletes > 0) {
+            throw IOException("Không xóa được $failedDeletes video tạm khỏi cache.")
+        }
     }
 }
