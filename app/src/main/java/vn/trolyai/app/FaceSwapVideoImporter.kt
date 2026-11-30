@@ -110,7 +110,13 @@ internal class FaceSwapVideoImporter(context: Context) {
             val extractor = MediaExtractor()
             val tracks = try {
                 extractor.setDataSource(destination.absolutePath)
-                (0 until extractor.trackCount).map { index ->
+                val trackCount = extractor.trackCount
+                // Track metadata is supplied by the input container. Bound
+                // enumeration work before allocating a list for every track.
+                if (trackCount !in 1..32) {
+                    throw IOException("Video có số lượng track không hợp lệ hoặc vượt giới hạn hỗ trợ.")
+                }
+                (0 until trackCount).map { index ->
                     val format = extractor.getTrackFormat(index)
                     val mimeType = format.getString(MediaFormat.KEY_MIME)
                         ?: throw IOException("Không xác định được codec của track media.")
