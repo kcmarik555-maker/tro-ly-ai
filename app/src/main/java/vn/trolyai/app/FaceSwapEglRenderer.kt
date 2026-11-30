@@ -319,21 +319,29 @@ internal class FaceSwapEglRenderer(
 
     private fun createProgram(vertex: String, fragment: String): Int {
         val vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
-        val fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, fragment)
-        val result = GLES20.glCreateProgram()
-        GLES20.glAttachShader(result, vertexShader)
-        GLES20.glAttachShader(result, fragmentShader)
-        GLES20.glLinkProgram(result)
-        val status = IntArray(1)
-        GLES20.glGetProgramiv(result, GLES20.GL_LINK_STATUS, status, 0)
-        GLES20.glDeleteShader(vertexShader)
-        GLES20.glDeleteShader(fragmentShader)
-        if (status[0] == 0) {
-            val log = GLES20.glGetProgramInfoLog(result)
-            GLES20.glDeleteProgram(result)
-            throw IOException("Liên kết shader thất bại: $log")
+        var fragmentShader = 0
+        var result = 0
+        try {
+            fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, fragment)
+            result = GLES20.glCreateProgram()
+            if (result == 0) throw IOException("Không tạo được GLES program.")
+            GLES20.glAttachShader(result, vertexShader)
+            GLES20.glAttachShader(result, fragmentShader)
+            GLES20.glLinkProgram(result)
+            val status = IntArray(1)
+            GLES20.glGetProgramiv(result, GLES20.GL_LINK_STATUS, status, 0)
+            if (status[0] == 0) {
+                val log = GLES20.glGetProgramInfoLog(result)
+                throw IOException("Liên kết shader thất bại: $log")
+            }
+            return result
+        } catch (failure: Exception) {
+            if (result != 0) GLES20.glDeleteProgram(result)
+            throw failure
+        } finally {
+            GLES20.glDeleteShader(vertexShader)
+            if (fragmentShader != 0) GLES20.glDeleteShader(fragmentShader)
         }
-        return result
     }
 
     private fun compileShader(type: Int, source: String): Int {
