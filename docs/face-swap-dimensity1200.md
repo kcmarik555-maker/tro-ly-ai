@@ -214,3 +214,15 @@ python3 tools/check_face_swap_mediatek_source.py path/to/facefusion-mobile/work/
 ```
 
 This guard is intentionally fail-closed and heuristic. It is not a C++ parser; a PASS does not prove preprocessor correctness, absence of indirect QNN references, successful linking, or a safe APK. The actual upstream source tree still needs the conditional CMake/JNI/dispatcher patch and a real arm64 build. This tool has not been run against a patched tree because no such integrated tree exists in this branch yet.
+
+
+## Regression tests for the APK archive audit
+Added standard-library unit tests at `tools/test_audit_face_swap_mediatek_apk.py` covering a nominal arm64 native-library path, QNN library detection, Hexagon skeleton detection, an APK with no native libraries, and a corrupt ZIP.
+
+Run from the repository root:
+
+```bash
+python3 -m unittest tools/test_audit_face_swap_mediatek_apk.py -v
+```
+
+The test fixtures are synthetic ZIP entries (not real APK/ELF binaries). They verify the archive-name detection logic only; they do not validate Android packaging, ABI compatibility, native library contents, signatures, or runtime safety.
