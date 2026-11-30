@@ -106,6 +106,9 @@ internal class FaceSwapVideoPipeline(
             if (decodeResult.decodedFrames <= 0) {
                 throw IOException("Không có khung hình video để xuất.")
             }
+            if (decodeResult.frameLimitReached) {
+                throw IOException("Video vượt giới hạn số khung hình; đã hủy để tránh xuất tệp bị cắt cụt.")
+            }
 
             // EGL must be torn down on the same GL thread before encoder EOS.
             val activeRenderer = renderer ?: throw IOException("EGL renderer không còn sẵn sàng.")
