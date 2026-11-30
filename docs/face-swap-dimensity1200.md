@@ -240,3 +240,11 @@ A green result from this workflow would validate only these Python checks. It wo
 - It must be paired with guarded QNN references in `ffnn.cpp` and `ffjni.cpp`. The current dispatcher defaults to QNN and has unconditional QNN calls in release/execute/output/device-info paths; JNI also exports QNN-specific probes. Excluding QNN translation units alone will fail to compile/link.
 - Next native patch must: default MediaTek-only builds to `Backend::Ncnn`; reject explicit QNN selection; compile out every QNN include/declaration/call; make QNN probe JNI methods return a clear unsupported result (without loading QNN); retain the ncnn probe path; and preserve the normal dual-backend build when `FF_MEDIATEK_ONLY=OFF`.
 - Do not treat this patch as a usable build recipe until the paired dispatcher/JNI changes and an actual CMake+NDK build pass.
+
+
+## Dispatcher/JNI integration analysis (2026-11-30)
+- Added `patches/facefusion-mobile/0002-mediatek-ncnn-dispatcher-draft.patch` as an abbreviated review fragment only. **It is not valid `git apply` input and must not be represented as an applied source patch.**
+- Added `patches/facefusion-mobile/MEDIATEK-DISPATCHER-JNI-PLAN.md` with the required conditional compilation and JNI behavior, based on the pinned upstream source.
+- Key JNI QNN touchpoints: `probeTier`, QNN fallback in `probeTierChain`, `probeFp16`, and QNN hardware section of `probeDeviceInfo`. `probeBackend` should remain backend-neutral through the dispatcher.
+- The first CMake patch is also a draft proposal; neither patch has been applied to the upstream checkout or built. There is no confirmed compiler result.
+- Required next step: produce proper line-numbered, apply-ready diffs against the exact pinned SHA, then run Android CMake/NDK builds for both MediaTek-only and ordinary dual-backend variants.
