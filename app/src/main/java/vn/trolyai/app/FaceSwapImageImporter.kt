@@ -76,7 +76,9 @@ internal class FaceSwapImageImporter(context: Context) {
             }
             return destination
         } catch (failure: Exception) {
-            destination.delete()
+            if (destination.exists() && !destination.delete()) {
+                failure.addSuppressed(IOException("Không thể xóa ảnh tạm sau khi nhập thất bại: ${destination.name}"))
+            }
             throw failure
         }
     }
@@ -105,16 +107,29 @@ internal class FaceSwapImageImporter(context: Context) {
                 is FaceSwapSession.Validation.Invalid -> throw IOException(validation.reason)
             }
         } catch (failure: Exception) {
-            source.delete()
-            target?.delete()
+            if (source.exists() && !source.delete()) {
+                failure.addSuppressed(IOException("Không thể xóa ảnh nguồn tạm sau khi tạo phiên thất bại."))
+            }
+            if (target?.exists() == true && !target.delete()) {
+                failure.addSuppressed(IOException("Không thể xóa ảnh đích tạm sau khi tạo phiên thất bại."))
+            }
             throw failure
         }
     }
 
     /** Remove only this feature's imported temporary images. */
+    @Throws(IOException::class)
     fun clearImportedImages() {
-        File(appContext.cacheDir, "face_swap/imports")
-            .listFiles()
-            ?.forEach { file -> if (file.isFile) file.delete() }
+        val root = File(appContext.cacheDir, "face_swap/imports")
+        if (!root.exists()) return
+        if (!root.isDirectory) {
+            throw IOException("Đường dẫn ảnh tạm không phải thư mục.")
+        }
+        val files = root.listFiles()
+            ?: throw IOException("Không thể liệt kê ảnh tạm cần dọn dẹp.")
+        val failed = files.filter { it.isFile && !it.delete() }
+        if (failed.isNotEmpty()) {
+            throw IOException("Không thể xóa ${failed.size} ảnh tạm.")
+        }
     }
 }
