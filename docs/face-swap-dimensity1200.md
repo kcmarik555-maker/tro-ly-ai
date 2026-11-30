@@ -170,3 +170,23 @@ Reviewed the pinned upstream native dispatcher and build files: `ffnn.cpp`, `ffn
 
 ### Scope
 This is a source/build-architecture finding from the pinned upstream commit, not a completed CMake patch. No native compilation, link test, APK inspection, or on-device benchmark has been performed.
+
+
+## JNI/backend selection audit: QNN-free means more than a CMake switch
+A follow-up review of the pinned upstream `ffjni.cpp` and `NativePipe.kt` found additional QNN coupling that a MediaTek-only build must address:
+
+- `ffjni.cpp` directly includes `ffqnn.h`; the JNI exports `probeTier`, `probeTierChain`, `probeFp16`, and `probeDeviceInfo` call QNN runner functions directly. Merely excluding `ffqnn.cpp` / `ffnn_qnn.cpp` from CMake will therefore leave unresolved symbols or compilation failures unless those QNN-specific JNI paths are conditionally compiled or replaced with explicit non-QNN responses.
+- The generic `probeTierChain` has a QNN fallback branch after attempting the backend seam. A MediaTek-only build should return the ncnn model-set identifier directly and must not fall through to a fabricated Hexagon tier.
+- `NativePipe.initEx` still accepts `libDir` and `skelDir`, and `ffpipe::Pipeline::init` receives them. In an ncnn-only build those arguments may remain ABI-compatible but must be unused; the UI/downloader must not attempt to stage QNN libraries or DSP skeletons.
+- The Kotlin surface exposes QNN-only probes as well as shared runtime selection. The derivative must either hide/disable QNN-only UI and download flows at build time or make those calls return a documented "not applicable" value. Do not report a QNN probe failure as an unsupported phone.
+- `probeBackend` and `probeDeviceInfo` both initialize the generic backend; for the dedicated MediaTek build the backend choice should be compile-time ncnn-only, not environment-driven Auto. The backend report should identify ncnn and whether Vulkan is available/accepted by the detector check.
+
+### Required shape of a safe MediaTek variant
+1. Add a dedicated CMake option such as `FF_MEDIATEK_ONLY`, requiring `FF_NCNN=ON`.
+2. In that configuration compile `ffnn_ncnn.cpp`, `ffnn.cpp`, and the shared pipeline/JNI sources, but exclude `ffqnn.cpp` and `ffnn_qnn.cpp`; do not add the QNN include directories.
+3. Add a compile-time dispatcher path in `ffnn.cpp` that defaults to `Backend::Ncnn`, rejects explicit QNN requests cleanly, and makes Auto resolve directly to ncnn without referencing QNN symbols. Preserve the normal dual-backend build unchanged.
+4. Guard the QNN-specific include and JNI probe implementations in `ffjni.cpp`; return explicit not-applicable values for tier/fp16/HTP probes, and make `probeTierChain` return only the ncnn variant. Keep shared `probeBackend`, `runtimeNote`, and `hasNcnnBackend` working.
+5. Update the Kotlin model downloader and settings so this variant fetches only the ncnn model manifest and never offers QNN tier controls.
+6. Add compile/link tests for both the existing dual-backend build and the new ncnn-only build. Inspect exported JNI symbols and the packaged APK to ensure no QNN implementation, skeleton, runtime .so, or proprietary Qualcomm binary is present.
+
+This is a more complete integration specification based on source inspection. It is not yet a code patch and has not been compiled or run. The upstream project already contains a non-Qualcomm ncnn route; the work here is to make a clean, minimal, deterministic MediaTek-only derivative rather than fork the inference pipeline unnecessarily.
