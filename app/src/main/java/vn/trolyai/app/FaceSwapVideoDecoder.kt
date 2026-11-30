@@ -123,8 +123,10 @@ internal class FaceSwapVideoDecoder {
             val rotated = rotationDegrees == 90 || rotationDegrees == 270
             val displayWidth = if (rotated) codedHeight else codedWidth
             val displayHeight = if (rotated) codedWidth else codedHeight
+            // A portrait stream may have a coded height above 2160 and
+            // still fit the display limit after its rotation metadata is applied.
             if (codedWidth <= 0 || codedHeight <= 0 ||
-                codedWidth > 3840 || codedHeight > 2160 ||
+                codedWidth > 3840 || codedHeight > 3840 ||
                 displayWidth <= 0 || displayHeight <= 0 ||
                 displayWidth > 3840 || displayHeight > 2160
             ) {
