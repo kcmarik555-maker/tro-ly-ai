@@ -294,3 +294,8 @@ Static inspection of the dispatcher reference shows QNN-specific calls remain te
 - Added `CMakeLists.txt.mediatek-reference.v4.txt`. It places the `FF_MEDIATEK_ONLY`/ `FF_NCNN` dependency check after the `FF_NCNN` option declaration, so the check reads the declared cache option rather than relying on an earlier undefined variable lookup.
 - Corrected the copied upstream comment that described the shared native target as four objects; the actual target list has six shared translation units before backend-specific sources.
 - This is still a reference configuration only. It has not been applied to the pinned upstream checkout, run through CMake configuration, compiled, or linked.
+
+## CMake reference ordering cleanup (2026-11-30)
+- Corrected `patches/facefusion-mobile/reference/CMakeLists.txt.mediatek-reference.v3.txt`: the `FF_MEDIATEK_ONLY=ON` requires-`FF_NCNN=ON` validation now appears immediately after the `FF_NCNN` option declaration, rather than before it.
+- This is a source-clarity/configuration-order cleanup only. It does not change the intended target sources or prove the CMake file configures successfully.
+- The reference CMake still has not been applied to the pinned upstream checkout or tested with Android CMake/NDK. The next meaningful integration step remains generating exact apply-ready diffs for the pinned upstream SHA and then running both ncnn-only and ordinary dual-backend builds.
