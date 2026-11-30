@@ -35,7 +35,14 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <img id="targetPreview" class="preview" alt="Xem trước ảnh đích">
 </section>
 <section class="card">
-<label>3. Chế độ xử lý</label>
+<label>3. Video cần thay mặt (MP4)</label>
+<button class="pick" type="button" id="pickVideo">Chọn video MP4</button>
+<input id="videoFile" type="file" accept="video/mp4">
+<p id="videoInfo" class="status">Giới hạn hiện tại: 500 MB, tối đa 10 phút, độ phân giải tối đa 4K.</p>
+<p id="videoStatus" class="status" aria-live="polite">Chưa chọn video.</p>
+</section>
+<section class="card">
+<label>4. Chế độ xử lý</label>
 <div class="mode"><button type="button" class="active" data-mode="auto">Auto</button><button type="button" data-mode="cpu">CPU</button><button type="button" data-mode="gpu">GPU</button></div>
 <p id="modeNote" class="status">Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.</p>
 <button id="start" class="btn" disabled>Bắt đầu thay mặt</button>
@@ -44,7 +51,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. Hiện tại mới kiểm tra và chuẩn bị phiên; mô hình AI thay mặt và lưu kết quả chưa được tích hợp. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
 <script>
-const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status');
+const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status'),videoFile=document.getElementById('videoFile'),videoStatus=document.getElementById('videoStatus');
 let nativeSessionReady=false;
 function updateReady(){start.disabled=!(nativeSessionReady || (source.files?.length&&target.files?.length));}
 function preview(input,imgId){const file=input.files?.[0];const img=document.getElementById(imgId);if(!file){img.removeAttribute('src');img.style.display='none';return}const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;img.style.display='block';updateReady();status.textContent='Đã chọn ảnh trong trình duyệt. Trên Android, hãy dùng nút chọn ảnh để nhập vào vùng lưu trữ riêng của ứng dụng.'}
@@ -52,11 +59,17 @@ source.addEventListener('change',()=>preview(source,'sourcePreview'));target.add
 document.getElementById('backHome').addEventListener('click',()=>{if(window.Android?.closeFaceSwap)Android.closeFaceSwap();else status.textContent='Hãy đóng trang thử nghiệm để trở về.';});
 document.getElementById('pickSource').addEventListener('click',()=>{if(window.Android?.pickFaceSwapSource){Android.pickFaceSwapSource();}else source.click();});
 document.getElementById('pickTarget').addEventListener('click',()=>{if(window.Android?.pickFaceSwapTarget){Android.pickFaceSwapTarget();}else target.click();});
+document.getElementById('pickVideo').addEventListener('click',()=>{if(window.Android?.pickFaceSwapVideo){Android.pickFaceSwapVideo();}else videoFile.click();});
+videoFile.addEventListener('change',()=>{const f=videoFile.files?.[0];if(f)videoStatus.textContent='Đã chọn '+f.name+' ('+(f.size/1024/1024).toFixed(1)+' MB). Cần ứng dụng Android để kiểm tra và nhập video.';});
+
 document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
 start.addEventListener('click',()=>status.textContent=nativeSessionReady?'Hai ảnh đã được nhập và kiểm tra. Chưa thể thay mặt vì mô hình AI chưa được tích hợp.':'Chưa có phiên ảnh hợp lệ. Hãy chọn cả ảnh nguồn và ảnh đích.');
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
 window.onFaceSwapSessionReady=function(raw){try{const data=JSON.parse(raw);nativeSessionReady=!!data.ready;status.textContent=data.message||'Đã chuẩn bị phiên ảnh.';updateReady();}catch(_){status.textContent='Không đọc được trạng thái phiên ảnh.';}};
 window.onFaceSwapSessionCleared=function(){nativeSessionReady=false;updateReady();status.textContent='Đã xóa phiên ảnh và ảnh tạm.';};
+window.onFaceSwapVideoStatus=function(message){videoStatus.textContent=String(message||'');};
+window.onFaceSwapVideoReady=function(raw){try{const d=JSON.parse(raw);videoStatus.textContent=d.message+' Video: '+d.width+'×'+d.height+', '+Math.round(d.durationMs/1000)+' giây.';}catch(_){videoStatus.textContent='Không đọc được trạng thái video.';}};
+
 </script>
 </body>
 </html>
