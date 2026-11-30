@@ -90,8 +90,9 @@ internal class FaceSwapAudioPassthroughReader(
     }
 
     /**
-     * Returns null at end-of-track. Consume the returned sample before the
-     * next call because its data buffer is reused.
+     * Returns null at end-of-track or when the next sample reaches the
+     * exclusive presentation-time limit. Consume the returned sample before
+     * the next call because its data buffer is reused.
      */
     @Throws(IOException::class)
     fun readNext(maxPresentationTimeUs: Long = Long.MAX_VALUE): Sample? {
@@ -104,7 +105,10 @@ internal class FaceSwapAudioPassthroughReader(
         if (ptsUs < -1L) {
             throw IOException("Timestamp mẫu AAC âm không hợp lệ.")
         }
-        if (ptsUs > maxPresentationTimeUs) return null
+        // Treat the upper bound as exclusive. In particular, a sample
+        // timestamped exactly at the declared video duration belongs beyond
+        // the output timeline and must not be copied into the MP4.
+        if (ptsUs >= maxPresentationTimeUs) return null
         if (lastPresentationTimeUs >= 0L && ptsUs <= lastPresentationTimeUs) {
             throw IOException("Timestamp mẫu AAC không tăng đơn điệu.")
         }
