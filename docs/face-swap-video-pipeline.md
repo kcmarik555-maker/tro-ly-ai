@@ -4,14 +4,15 @@ Status: input selection and private-cache validation are implemented. Frame-leve
 
 ## Supported input in the current preparation stage
 
-- Container MIME: `video/mp4` only.
+- Container: ISO-BMFF/MP4; the importer checks the `ftyp` box and then requires Android `MediaExtractor` to parse a video track. Provider MIME labels are not trusted as the sole validator.
 - Maximum source file: 500 MiB.
 - Maximum duration: 10 minutes.
-- Maximum coded dimensions: 3840 × 2160.
+- Maximum display dimensions after applying 90°/270° rotation: 3840 × 2160. Rotation metadata is retained in the request.
 - Source face image is imported and validated through `FaceSwapImageImporter`.
 - Video bytes are copied with a bounded streaming buffer into app-private cache.
 - Container metadata is read with `MediaMetadataRetriever` (duration, coded dimensions, rotation).
 - Actual tracks are enumerated with `MediaExtractor`; the importer requires a video track and records video/audio MIME types plus frame rate when available.
+- MP4 signature check is a lightweight container pre-check, not a full structural/security validation; `MediaExtractor` probing remains required.
 - Track probing is metadata-only: it does not decode or transform frames.
 - Temporary video is deleted on any copy/probe/validation failure.
 
