@@ -1061,7 +1061,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun openMediaPicker(requestCode: Int, mime: String) {
         runOnUiThread {
             try {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = mime }
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mime
+                    // Image selection supports multi-pick for collage and batch workflows.
+                    if (requestCode == 103) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
                 startActivityForResult(intent, requestCode)
             } catch (e: Exception) { post("onMediaError", e.message ?: "Không mở được trình chọn tệp") }
         }
@@ -1248,8 +1253,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else if (requestCode == 101 && resultCode == RESULT_CANCELED) {
             post("onAudioStatus", "Đã đóng micro.")
         } else if ((requestCode == 103 || requestCode == 104) && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
-            processSelectedMedia(uri, requestCode == 104)
+            val isVideo = requestCode == 104
+            val selected = LinkedHashSet<android.net.Uri>()
+            data?.data?.let { selected.add(it) }
+            data?.clipData?.let { clips ->
+                for (index in 0 until clips.itemCount) clips.getItemAt(index)?.uri?.let { selected.add(it) }
+            }
+            if (selected.isEmpty()) return
+            val limit = if (isVideo) 1 else 12
+            if (selected.size > limit) {
+                post("onMediaError", "Chỉ chọn tối đa $limit tệp trong một lần.")
+                return
+            }
+            selected.forEach { uri ->
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                processSelectedMedia(uri, isVideo)
+            }
         } else if (requestCode == 106 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
