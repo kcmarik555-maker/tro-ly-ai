@@ -55,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // Short-lived cache avoids repeating network round trips for identical queries.
     private val searchCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private var pendingMediaJson: JSONArray? = null
+    @Volatile private var pendingCollageUris: List<android.net.Uri> = emptyList()
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
@@ -656,6 +657,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
+        @JavascriptInterface fun pickCollageImages() { openMediaPicker(107, "image/*") }
+        @JavascriptInterface fun createCollage(columns: Int) {
+            val selected = pendingCollageUris
+            if (selected.size !in 2..9) {
+                post("onCollageStatus", "Hãy chọn từ 2 đến 9 ảnh trước.")
+                return
+            }
+            if (columns !in 2..3) {
+                post("onCollageStatus", "Chọn bố cục 2 hoặc 3 cột.")
+                return
+            }
+            mediaExecutor.execute {
+                try {
+                    post("onCollageStatus", "Đang ghép ${selected.size} ảnh offline…")
+                    val result = ImageStudio.createCollage(this@MainActivity, selected, columns)
+                    post("onCollageStatus", "Đã lưu ảnh ghép ${result.width} × ${result.height} vào thư viện Ảnh (Pictures/TroLyAI).")
+                    post("onCollageComplete", result.uri.toString())
+                } catch (e: Exception) {
+                    post("onCollageStatus", "Ghép ảnh thất bại: ${e.message ?: "lỗi không xác định"}")
+                }
+            }
+        }
         @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
         @JavascriptInterface fun pickVideoForEditor() { openMediaPicker(106, "video/*") }
         @JavascriptInterface fun exportTrimmedVideo(startSeconds: Double, endSeconds: Double) { exportTrimmedVideoInternal(startSeconds, endSeconds) }
@@ -1065,7 +1088,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = mime
                     // Image selection supports multi-pick for collage and batch workflows.
-                    if (requestCode == 103) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    if (requestCode == 103 || requestCode == 107) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
                 startActivityForResult(intent, requestCode)
             } catch (e: Exception) { post("onMediaError", e.message ?: "Không mở được trình chọn tệp") }
@@ -1269,6 +1292,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
                 processSelectedMedia(uri, isVideo)
             }
+        } else if (requestCode == 107 && resultCode == RESULT_OK) {
+            val selected = LinkedHashSet<android.net.Uri>()
+            data?.data?.let { selected.add(it) }
+            data?.clipData?.let { clips ->
+                for (index in 0 until clips.itemCount) clips.getItemAt(index)?.uri?.let { selected.add(it) }
+            }
+            if (selected.size !in 2..9) {
+                post("onCollageStatus", "Chọn từ 2 đến 9 ảnh trong một lần.")
+                return
+            }
+            selected.forEach { uri ->
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            }
+            pendingCollageUris = selected.toList()
+            post("onCollageSelected", "Đã chọn ${selected.size} ảnh. Chọn số cột rồi bấm Ghép ảnh.")
         } else if (requestCode == 106 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
