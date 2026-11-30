@@ -19,6 +19,11 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
+import androidx.media3.common.MediaItem
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import androidx.core.app.ActivityCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,6 +55,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // Short-lived cache avoids repeating network round trips for identical queries.
     private val searchCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private var pendingMediaJson: JSONArray? = null
+    @Volatile private var videoEditorUri: android.net.Uri? = null
+    @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
@@ -650,6 +657,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickVideo() { openMediaPicker(104, "video/*") }
+        @JavascriptInterface fun pickVideoForEditor() { openMediaPicker(106, "video/*") }
+        @JavascriptInterface fun exportTrimmedVideo(startSeconds: Double, endSeconds: Double) { exportTrimmedVideoInternal(startSeconds, endSeconds) }
+        @JavascriptInterface fun cancelVideoExport() { runOnUiThread { activeVideoTransformer?.cancel(); activeVideoTransformer = null; post("onVideoEditStatus", "Đã yêu cầu dừng xuất video.") } }
         @JavascriptInterface fun clearPendingMedia() {
             synchronized(mediaLock) { pendingMediaJson = null }
             post("onMediaCleared", "")
@@ -1025,6 +1035,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Export a real trimmed MP4 with Media3 Transformer. Face replacement is a separate ML pipeline. */
+    private fun exportTrimmedVideoInternal(startSeconds: Double, endSeconds: Double) {
+        val source = videoEditorUri
+        if (source == null) { post("onVideoEditStatus", "Hãy chọn video trong Video Studio trước."); return }
+        if (!startSeconds.isFinite() || !endSeconds.isFinite() || startSeconds < 0.0 || endSeconds <= startSeconds) {
+            post("onVideoEditStatus", "Mốc thời gian không hợp lệ. Thời điểm kết thúc phải lớn hơn bắt đầu."); return
+        }
+        runOnUiThread {
+            try {
+                activeVideoTransformer?.cancel()
+                val item = MediaItem.Builder().setUri(source).setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs((startSeconds * 1000.0).toLong())
+                        .setEndPositionMs((endSeconds * 1000.0).toLong()).build()).build()
+                val outputDir = getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: File(filesDir, "Movies")
+                if (!outputDir.exists() && !outputDir.mkdirs()) throw IllegalStateException("Không tạo được thư mục xuất video.")
+                val output = File(outputDir, "TroLyAI_" + System.currentTimeMillis() + ".mp4")
+                val transformer = Transformer.Builder(this@MainActivity).addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        activeVideoTransformer = null
+                        post("onVideoEditStatus", "Đã xuất MP4 thành công: " + output.absolutePath)
+                    }
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                        activeVideoTransformer = null
+                        post("onVideoEditStatus", "Xuất video thất bại: " + (exportException.message ?: "lỗi mã hóa"))
+                    }
+                }).build()
+                activeVideoTransformer = transformer
+                post("onVideoEditStatus", "Đang xử lý và xuất MP4…")
+                transformer.start(item, output.absolutePath)
+            } catch (e: Exception) {
+                activeVideoTransformer = null
+                post("onVideoEditStatus", "Không thể xuất video: " + (e.message ?: "lỗi không xác định"))
+            }
+        }
+    }
     private fun importMmproj(uri: android.net.Uri) {
         executor.execute {
             val modelDir = File(filesDir, "models").apply { mkdirs() }
@@ -1169,6 +1214,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else if ((requestCode == 103 || requestCode == 104) && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             processSelectedMedia(uri, requestCode == 104)
+        } else if (requestCode == 106 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            videoEditorUri = uri
+            post("onVideoEditorSelected", "Đã chọn video. Nhập thời điểm bắt đầu/kết thúc rồi xuất MP4.")
         } else if (requestCode == 105 && resultCode == RESULT_OK) {
             data?.data?.let { importMmproj(it) }
         } else if (requestCode == 102 && resultCode == RESULT_OK) {
