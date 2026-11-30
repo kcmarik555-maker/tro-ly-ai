@@ -1178,8 +1178,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         for (i in 0 until existing.length()) combined.put(existing.getJSONObject(i))
                     }
                     for (i in 0 until incoming.length()) combined.put(incoming.getJSONObject(i))
-                    if (combined.length() > 4) {
-                        throw IllegalArgumentException("Mỗi lượt chỉ hỗ trợ tối đa 4 ảnh/khung hình.")
+                    if (combined.length() > 12) {
+                        throw IllegalArgumentException("Mỗi lượt chỉ hỗ trợ tối đa 12 ảnh/khung hình.")
                     }
                     var totalBytes = 0L
                     val labels = JSONArray()
