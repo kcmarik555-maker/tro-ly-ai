@@ -16,6 +16,7 @@ import java.nio.FloatBuffer
  * GLES2 renderer for Image.YUV_420_888 -> an encoder input Surface.
  *
  * Construct, render, and close this object on the same dedicated GL thread.
+ * The caller owns [encoderSurface] and releases it after the encoder is finished.
  * The input Image is read synchronously and is never retained. This prototype
  * handles row/pixel strides and cropRect, and uses a limited-range BT.601
  * conversion. Color-standard/range metadata adaptation remains future work.
@@ -184,11 +185,6 @@ internal class FaceSwapEglRenderer(
         checkThread()
         if (closed) return
         closeEglInternal()
-        try {
-            encoderSurface.release()
-        } catch (_: Exception) {
-            // Best-effort release after EGL has disconnected from the Surface.
-        }
         closed = true
     }
 
