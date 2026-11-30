@@ -22,7 +22,7 @@ These are intake limits, not a promise that every 4K/10-minute video can be proc
 
 `FaceSwapVideoDecoder` is a bounded, synchronous prototype that selects the first video track, looks for a platform decoder advertising flexible YUV420 output, and delivers one `Image` at a time to a callback. The callback must consume the image synchronously; the decoder closes it and releases the codec output buffer before continuing. It has cancellation and a hard frame-count ceiling (18,000), and releases codec/extractor resources in `finally`.
 
-This prototype is not wired into the UI or Face Swap model pipeline. Codec support varies by device and file; the flexible-YUV path, rotation handling, timestamps, variable frame rate, and sustained performance still require Android build and device tests. The decoder intentionally fails rather than silently switching to an unverified output format.
+This prototype is not wired into the UI or Face Swap model pipeline. A cancellation requested just before `decode()` starts is preserved; the owner must call `resetCancellation()` while no decode is running before reusing the decoder for a new job. `getOutputImage()` is treated as the authoritative runtime check for image output rather than rejecting a codec solely from its reported output color-format integer. Codec support varies by device and file; flexible-YUV behavior, rotation handling, timestamps, variable frame rate, and sustained performance still require Android build and device tests.
 
 ## Required processing design
 
