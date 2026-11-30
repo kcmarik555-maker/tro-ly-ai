@@ -54,7 +54,7 @@ internal class FaceSwapSurfaceVideoEncoder(
     @Throws(IOException::class)
     fun start(): Surface {
         check(!closed && !started) { "Encoder đã được khởi tạo hoặc đóng." }
-        val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { candidate ->
+        val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { candidate ->
             candidate.isEncoder && candidate.isTypeSupported(MIME) &&
                 try {
                     candidate.getCapabilitiesForType(MIME).colorFormats.contains(
@@ -63,30 +63,59 @@ internal class FaceSwapSurfaceVideoEncoder(
                 } catch (_: Exception) {
                     false
                 }
-        } ?: throw IOException("Thiết bị không có encoder AVC nhận Surface.")
-
-        try {
-            val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            }
-            codec = MediaCodec.createByCodecName(info.name)
-            codec!!.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            surface = codec!!.createInputSurface()
-            codec!!.start()
-            muxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
-            started = true
-            return surface!!
-        } catch (failure: Exception) {
-            releaseCodec()
-            muxer?.abort()
-            muxer = null
-            closed = true
-            if (failure is IOException) throw failure
-            throw IOException("Không khởi tạo được encoder AVC Surface.", failure)
         }
+        if (candidates.isEmpty()) throw IOException("Thiết bị không có encoder AVC nhận Surface.")
+
+        var lastFailure: Exception? = null
+        for (candidate in candidates) {
+            var candidateCodec: MediaCodec? = null
+            var candidateSurface: Surface? = null
+            var candidateStarted = false
+            try {
+                // Build a fresh format and codec instance for each candidate:
+                // support declarations do not guarantee configure/start succeeds.
+                val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                }
+                candidateCodec = MediaCodec.createByCodecName(candidate.name)
+                candidateCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                candidateSurface = candidateCodec.createInputSurface()
+                candidateCodec.start()
+                candidateStarted = true
+
+                codec = candidateCodec
+                surface = candidateSurface
+                muxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
+                started = true
+                return candidateSurface
+            } catch (failure: Exception) {
+                lastFailure = failure
+                try {
+                    if (candidateStarted) candidateCodec?.stop()
+                } catch (_: Exception) {
+                    // A partially started codec may reject stop().
+                }
+                try {
+                    candidateCodec?.release()
+                } catch (_: Exception) {
+                    // Continue to the next advertised Surface encoder.
+                }
+                try {
+                    candidateSurface?.release()
+                } catch (_: Exception) {
+                    // Release the candidate input Surface before retrying.
+                }
+            }
+        }
+
+        closed = true
+        throw IOException(
+            "Không khởi tạo được encoder AVC Surface: ${lastFailure?.message ?: "không rõ nguyên nhân"}",
+            lastFailure
+        )
     }
 
     /**
