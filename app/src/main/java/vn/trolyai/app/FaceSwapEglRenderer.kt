@@ -142,7 +142,7 @@ internal class FaceSwapEglRenderer(
             val outputAspect = outputWidth.toFloat() / outputHeight.toFloat()
             val scaleX = if (sourceAspect > outputAspect) 1f else sourceAspect / outputAspect
             val scaleY = if (sourceAspect > outputAspect) outputAspect / sourceAspect else 1f
-            val rotated = rotatedTextureCoords(rotationDegrees)
+            rotatedTextureCoords(rotationDegrees, rotatedCoords)
             transformedPositionBuffer.clear()
             transformedPositionBuffer.put(floatArrayOf(
                 -scaleX, -scaleY, scaleX, -scaleY,
@@ -150,7 +150,7 @@ internal class FaceSwapEglRenderer(
             ))
             transformedPositionBuffer.position(0)
             transformedTextureBuffer.clear()
-            transformedTextureBuffer.put(rotated)
+            transformedTextureBuffer.put(rotatedCoords)
             transformedTextureBuffer.position(0)
             GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositionBuffer)
             GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, transformedTextureBuffer)
@@ -277,22 +277,29 @@ internal class FaceSwapEglRenderer(
         return result
     }
 
-    private fun rotatedTextureCoords(degrees: Int): FloatArray {
-        val base = TEX_COORDS
-        val result = FloatArray(8)
+    private fun rotatedTextureCoords(degrees: Int, result: FloatArray) {
         for (i in 0 until 4) {
-            val x = base[i * 2]
-            val y = base[i * 2 + 1]
-            val pair = when (degrees) {
-                90 -> floatArrayOf(y, 1f - x)
-                180 -> floatArrayOf(1f - x, 1f - y)
-                270 -> floatArrayOf(1f - y, x)
-                else -> floatArrayOf(x, y)
+            val x = TEX_COORDS[i * 2]
+            val y = TEX_COORDS[i * 2 + 1]
+            when (degrees) {
+                90 -> {
+                    result[i * 2] = y
+                    result[i * 2 + 1] = 1f - x
+                }
+                180 -> {
+                    result[i * 2] = 1f - x
+                    result[i * 2 + 1] = 1f - y
+                }
+                270 -> {
+                    result[i * 2] = 1f - y
+                    result[i * 2 + 1] = x
+                }
+                else -> {
+                    result[i * 2] = x
+                    result[i * 2 + 1] = y
+                }
             }
-            result[i * 2] = pair[0]
-            result[i * 2 + 1] = pair[1]
         }
-        return result
     }
 
     private fun createProgram(vertex: String, fragment: String): Int {
