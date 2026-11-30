@@ -769,11 +769,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 }
                                 post("onNativeRuntimeStatus", "Đang phân tích ảnh/khung hình ${batchStart + 1}–${batchEnd}/${totalFrames} bằng vision offline...")
                                 val batchPrompt = prompt.toString() +
-                                    "\\n\\nPhân tích nhóm khung hình theo thứ tự thời gian: ${labels}. " +
+                                    "\n\nPhân tích nhóm khung hình theo thứ tự thời gian: ${labels}. " +
                                     "Ghi nhận vật thể, chữ đọc được, hành động và thay đổi quan sát được. " +
                                     "Không suy đoán diễn biến nằm ngoài các khung hình được cung cấp."
                                 val note = NativeAi.generateWithImages(batchPrompt, imageBytes, 160, 0.2f)
-                                frameNotes.add("Nhóm ${batchStart + 1}–${batchEnd} (${labels}):\\n${note}")
+                                frameNotes.add("Nhóm ${batchStart + 1}–${batchEnd} (${labels}):\n${note}")
                                 batchStart = batchEnd
                             }
                             if (frameNotes.size == 1) frameNotes.first()
@@ -782,8 +782,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 NativeAi.generate(
                                     "Dựa trên các ghi chú phân tích ảnh/khung hình sau, hãy trả lời yêu cầu của người dùng bằng tiếng Việt. " +
                                         "Sắp xếp theo thứ tự thời gian, nêu mốc giây nếu có, phân biệt điều quan sát trực tiếp với suy luận, " +
-                                        "và nói rõ giới hạn vì đây là các khung hình lấy mẫu chứ không phải toàn bộ video.\\n\\n" +
-                                        frameNotes.joinToString("\\n\\n"),
+                                        "và nói rõ giới hạn vì đây là các khung hình lấy mẫu chứ không phải toàn bộ video.\n\n" +
+                                        frameNotes.joinToString("\n\n"),
                                     320,
                                     0.25f
                                 )
