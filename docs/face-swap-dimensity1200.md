@@ -121,3 +121,20 @@ Reviewed additional Kotlin sources at upstream SHA `afe1467e4c50c05c401283caedd3
 
 ### Scope and decision
 These are source-level observations from the listed functions, not proof of an exploitable vulnerability. No malicious media fuzzing, codec stress testing, dynamic analysis, APK scan, or device test was performed. Do not transplant the upstream video pipeline unchanged into a release. Prioritize exception-safe codec/image cleanup, unconditional native-state reset, and bounded streaming imports before any integration.
+
+
+## Follow-up source audit: optional HTTP/LAN API (2026-11-30)
+Reviewed `ApiService.kt`, `ApiServer.kt`, and the manifest at upstream SHA `afe1467e4c50c05c401283caedd3795d9d2d88d1`.
+
+### Important security finding
+The upstream app contains a built-in HTTP API on TCP port 8760. It defaults to loopback when started in local mode, but has an explicit LAN mode that binds to `0.0.0.0`. The source comment explicitly states that there is **no authentication token**. When LAN mode is enabled, any device able to reach the phone's port can call the API endpoints, upload a source face and target media, and request face swaps. The service is started by an explicit app action and is `exported=false` as an Android service, but that does not protect the network socket once it is listening.
+
+The API source does route source and target media through the content gate, and the server has request-size limits (64 MiB for in-memory bodies; 512 MiB for streamed video). Those are useful controls, but they do not authenticate clients or protect traffic confidentiality. The API uses plain HTTP, including its LAN URL. A device on the same network could potentially inspect or interfere with requests/responses, and an unauthorised LAN client could consume CPU, memory, storage, and processing time. The server has a two-thread worker pool and a 120-second socket read timeout; these are not substitutes for authentication/rate limiting.
+
+### Decision for this derivative
+- **Remove the HTTP API and its service from the first release** (including the manifest service declaration, API start controls, and any auto-restore path), unless remote control is an explicitly required feature.
+- If remote control is later required, do not expose an unauthenticated HTTP listener. Require strong per-install random credentials, explicit per-session LAN opt-in, authenticated requests, TLS or a secure authenticated tunnel, strict request/body/time limits, and a visible stop control/notification. Never place a reusable secret in a URL or log.
+- Test that the listener is absent when the feature is disabled and after process death/reboot; inspect actual bound interfaces and network traffic on device.
+- Keep the system picker/local-only file workflow as the initial supported interface. Do not claim that the upstream app is network-silent: model downloads and this optional API are distinct network surfaces.
+
+This is a concrete design-level exposure in the upstream code, not a claim that a particular user has been attacked. The LAN mode is user-selectable and not shown to start automatically in the inspected service path. No network penetration test or runtime socket test was performed. Treat the API as a release blocker until removed or redesigned and independently tested.
