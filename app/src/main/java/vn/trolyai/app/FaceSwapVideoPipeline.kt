@@ -66,13 +66,18 @@ internal class FaceSwapVideoPipeline(
         if (request.audioPassthroughCandidate && request.audioTrackIndex == null) {
             throw IOException("Thông tin track AAC nguồn không đầy đủ.")
         }
+        val audioDurationUs = if (request.audioPassthroughCandidate) {
+            try {
+                Math.multiplyExact(request.durationMs, 1_000L)
+            } catch (_: ArithmeticException) {
+                throw IOException("Thời lượng video vượt giới hạn timestamp âm thanh.")
+            }
+        } else null
         return process(
             videoPath = request.targetVideoPath,
             sourceRotationDegrees = request.rotationDegrees,
             audioTrackIndex = if (request.audioPassthroughCandidate) request.audioTrackIndex else null,
-            audioDurationUs = if (request.audioPassthroughCandidate) {
-                Math.multiplyExact(request.durationMs, 1_000L)
-            } else null
+            audioDurationUs = audioDurationUs
         )
     }
 
