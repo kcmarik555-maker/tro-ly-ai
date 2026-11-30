@@ -60,6 +60,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapSourceUri: android.net.Uri? = null
     @Volatile private var faceSwapTargetUri: android.net.Uri? = null
     @Volatile private var faceSwapRequest: FaceSwapSession.Request? = null
+    @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
@@ -776,16 +777,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "gpu", "vulkan" -> FaceSwapSession.Mode.VULKAN
                 else -> FaceSwapSession.Mode.AUTO
             }
-            val current = faceSwapRequest
-            if (current != null) {
-                faceSwapRequest = current.copy(mode = parsed)
-                post("onFaceSwapStatus", "Đã đổi chế độ. Phiên ảnh hiện tại vẫn chưa chạy AI.")
-            }
+            faceSwapMode = parsed
+            faceSwapRequest = faceSwapRequest?.copy(mode = parsed)
+            post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}. Bộ máy AI chưa được tích hợp.")
         }
         @JavascriptInterface fun clearFaceSwapSession() {
             faceSwapSourceUri = null
             faceSwapTargetUri = null
             faceSwapRequest = null
+            faceSwapMode = FaceSwapSession.Mode.AUTO
             mediaExecutor.execute { faceSwapImporter.clearImportedImages() }
             post("onFaceSwapSessionCleared", "")
         }
@@ -1238,7 +1238,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (source == null || target == null) return
         mediaExecutor.execute {
             try {
-                val request = faceSwapImporter.importSession(source, target)
+                val request = faceSwapImporter.importSession(source, target, faceSwapMode)
                 faceSwapRequest = request
                 val info = JSONObject().apply {
                     put("ready", true)
