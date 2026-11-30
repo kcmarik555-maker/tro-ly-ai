@@ -273,6 +273,10 @@ internal class FaceSwapEglRenderer(
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         textures = IntArray(3)
         GLES20.glGenTextures(3, textures, 0)
+        checkGl("Cấp phát texture YUV")
+        if (textures.any { it == 0 }) {
+            throw IOException("Không cấp phát đủ ba texture YUV.")
+        }
         for (unit in 0..2) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[unit])
@@ -444,8 +448,9 @@ internal class FaceSwapEglRenderer(
     private fun closeEglInternal() {
         if (eglClosed) return
         if (display != EGL14.EGL_NO_DISPLAY) {
-            if (eglSurface != EGL14.EGL_NO_SURFACE && context != EGL14.EGL_NO_CONTEXT) {
+            if (context != EGL14.EGL_NO_CONTEXT &&
                 EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
+            ) {
                 if (textures.any { it != 0 }) GLES20.glDeleteTextures(textures.size, textures, 0)
                 if (program != 0) GLES20.glDeleteProgram(program)
             }
@@ -454,6 +459,10 @@ internal class FaceSwapEglRenderer(
             if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
             EGL14.eglTerminate(display)
         }
+        textures.fill(0)
+        program = 0
+        textureWidths.fill(0)
+        textureHeights.fill(0)
         display = EGL14.EGL_NO_DISPLAY
         context = EGL14.EGL_NO_CONTEXT
         eglSurface = EGL14.EGL_NO_SURFACE
