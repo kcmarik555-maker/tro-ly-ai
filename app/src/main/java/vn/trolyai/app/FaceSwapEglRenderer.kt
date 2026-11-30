@@ -71,6 +71,8 @@ internal class FaceSwapEglRenderer(
     private var eglSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var maxTextureSize = 0
+    private var positionAttributeLocation = -1
+    private var textureAttributeLocation = -1
     private val samplerLocations = IntArray(3) { -1 }
     private var textures = IntArray(3)
     private val textureWidths = IntArray(3)
@@ -157,17 +159,16 @@ internal class FaceSwapEglRenderer(
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             GLES20.glUseProgram(program)
 
-            val positionLocation = GLES20.glGetAttribLocation(program, "aPosition")
-            val texCoordLocation = GLES20.glGetAttribLocation(program, "aTexCoord")
-            if (positionLocation < 0 || texCoordLocation < 0) {
-                throw IOException("Shader GLES thiếu thuộc tính tọa độ đỉnh hoặc texture.")
-            }
             positionBuffer.position(0)
             textureBuffer.position(0)
-            GLES20.glEnableVertexAttribArray(positionLocation)
-            GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, positionBuffer)
-            GLES20.glEnableVertexAttribArray(texCoordLocation)
-            GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, textureBuffer)
+            GLES20.glEnableVertexAttribArray(positionAttributeLocation)
+            GLES20.glVertexAttribPointer(
+                positionAttributeLocation, 2, GLES20.GL_FLOAT, false, 0, positionBuffer
+            )
+            GLES20.glEnableVertexAttribArray(textureAttributeLocation)
+            GLES20.glVertexAttribPointer(
+                textureAttributeLocation, 2, GLES20.GL_FLOAT, false, 0, textureBuffer
+            )
 
             uploadPlane(0, y, crop.width(), crop.height(), "uY")
             uploadPlane(1, u, chromaWidth, chromaHeight, "uU")
@@ -189,8 +190,12 @@ internal class FaceSwapEglRenderer(
             transformedTextureBuffer.clear()
             transformedTextureBuffer.put(rotatedCoords)
             transformedTextureBuffer.position(0)
-            GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositionBuffer)
-            GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, transformedTextureBuffer)
+            GLES20.glVertexAttribPointer(
+                positionAttributeLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositionBuffer
+            )
+            GLES20.glVertexAttribPointer(
+                textureAttributeLocation, 2, GLES20.GL_FLOAT, false, 0, transformedTextureBuffer
+            )
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             checkGl("Vẽ khung hình")
 
@@ -280,6 +285,11 @@ internal class FaceSwapEglRenderer(
         maxTextureSize = maxTexture[0]
         if (maxTextureSize <= 0) throw IOException("Không đọc được giới hạn kích thước texture GLES.")
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        positionAttributeLocation = GLES20.glGetAttribLocation(program, "aPosition")
+        textureAttributeLocation = GLES20.glGetAttribLocation(program, "aTexCoord")
+        if (positionAttributeLocation < 0 || textureAttributeLocation < 0) {
+            throw IOException("Shader GLES thiếu thuộc tính tọa độ đỉnh hoặc texture.")
+        }
         val samplerNames = arrayOf("uY", "uU", "uV")
         for (unit in samplerNames.indices) {
             samplerLocations[unit] = GLES20.glGetUniformLocation(program, samplerNames[unit])
