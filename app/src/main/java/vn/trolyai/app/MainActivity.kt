@@ -56,6 +56,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val searchCache = ConcurrentHashMap<String, Pair<Long, String>>()
     private var pendingMediaJson: JSONArray? = null
     @Volatile private var pendingCollageUris: List<android.net.Uri> = emptyList()
+    // Face Swap imports are kept in the app-private cache; no image bytes cross the JS bridge.
+    @Volatile private var faceSwapSourceUri: android.net.Uri? = null
+    @Volatile private var faceSwapTargetUri: android.net.Uri? = null
+    @Volatile private var faceSwapRequest: FaceSwapSession.Request? = null
+    private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
@@ -763,6 +768,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
+        @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
+        @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
+        @JavascriptInterface fun setFaceSwapMode(mode: String) {
+            val parsed = when (mode.lowercase()) {
+                "cpu" -> FaceSwapSession.Mode.CPU
+                "gpu", "vulkan" -> FaceSwapSession.Mode.VULKAN
+                else -> FaceSwapSession.Mode.AUTO
+            }
+            val current = faceSwapRequest
+            if (current != null) {
+                faceSwapRequest = current.copy(mode = parsed)
+                post("onFaceSwapStatus", "Đã đổi chế độ. Phiên ảnh hiện tại vẫn chưa chạy AI.")
+            }
+        }
+        @JavascriptInterface fun clearFaceSwapSession() {
+            faceSwapSourceUri = null
+            faceSwapTargetUri = null
+            faceSwapRequest = null
+            mediaExecutor.execute { faceSwapImporter.clearImportedImages() }
+            post("onFaceSwapSessionCleared", "")
+        }
         @JavascriptInterface fun pickCollageImages() { openMediaPicker(107, "image/*") }
         @JavascriptInterface fun createCollage(columns: Int) {
             val selected = pendingCollageUris
@@ -1187,6 +1213,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun openFaceSwapPicker(requestCode: Int) {
+        runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivityForResult(intent, requestCode)
+            } catch (e: Exception) {
+                post("onFaceSwapStatus", "Không mở được trình chọn ảnh: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
+    }
+
+    private fun acceptFaceSwapImage(requestCode: Int, uri: android.net.Uri) {
+        if (requestCode == 108) faceSwapSourceUri = uri else faceSwapTargetUri = uri
+        val source = faceSwapSourceUri
+        val target = faceSwapTargetUri
+        post("onFaceSwapStatus", if (requestCode == 108)
+            "Đã chọn ảnh khuôn mặt nguồn. Hãy chọn ảnh đích."
+        else "Đã chọn ảnh đích. Đang kiểm tra hai ảnh...")
+        if (source == null || target == null) return
+        mediaExecutor.execute {
+            try {
+                val request = faceSwapImporter.importSession(source, target)
+                faceSwapRequest = request
+                val info = JSONObject().apply {
+                    put("ready", true)
+                    put("sourceName", source.lastPathSegment ?: "Ảnh nguồn")
+                    put("targetName", target.lastPathSegment ?: "Ảnh đích")
+                    put("mode", request.mode.name.lowercase())
+                    put("message", "Đã nhập và kiểm tra hai ảnh vào bộ nhớ riêng của ứng dụng. Bộ máy AI chưa được tích hợp.")
+                }
+                post("onFaceSwapSessionReady", info.toString())
+                post("onFaceSwapStatus", info.getString("message"))
+            } catch (e: Exception) {
+                faceSwapRequest = null
+                post("onFaceSwapStatus", "Không tạo được phiên Face Swap: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
+    }
+
     private fun openMediaPicker(requestCode: Int, mime: String) {
         runOnUiThread {
             try {
@@ -1398,6 +1467,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
                 processSelectedMedia(uri, isVideo)
             }
+        } else if ((requestCode == 108 || requestCode == 109) && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) acceptFaceSwapImage(requestCode, uri)
+            else post("onFaceSwapStatus", "Không nhận được ảnh đã chọn.")
+        } else if ((requestCode == 108 || requestCode == 109) && resultCode == RESULT_CANCELED) {
+            post("onFaceSwapStatus", "Đã hủy chọn ảnh.")
         } else if (requestCode == 107 && resultCode == RESULT_OK) {
             val selected = LinkedHashSet<android.net.Uri>()
             data?.data?.let { selected.add(it) }
