@@ -2,6 +2,7 @@ package vn.trolyai.app
 
 import android.content.Context
 import android.media.MediaExtractor
+import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -49,6 +50,7 @@ internal class FaceSwapVideoImporter(context: Context) {
         val audioTrackIndex: Int?,
         val audioSampleRate: Int?,
         val audioChannelCount: Int?,
+        val audioProfile: Int?,
         val audioPassthroughCandidate: Boolean
     )
 
@@ -132,11 +134,20 @@ internal class FaceSwapVideoImporter(context: Context) {
                 ?.takeIf { it.containsKey(MediaFormat.KEY_CHANNEL_COUNT) }
                 ?.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 ?.takeIf { it in 1..8 }
-            // Android MP4 muxing commonly supports AAC-LC/HE-AAC passthrough;
-            // do not imply arbitrary audio MIME types can be copied safely.
+            val audioProfile = audioFormat
+                ?.takeIf { it.containsKey(MediaFormat.KEY_AAC_PROFILE) }
+                ?.getInteger(MediaFormat.KEY_AAC_PROFILE)
+            // Limit initial passthrough eligibility to common AAC profiles
+            // represented in MP4. Missing/unknown profiles remain ineligible.
+            val supportedAacProfiles = setOf(
+                MediaCodecInfo.CodecProfileLevel.AACObjectLC,
+                MediaCodecInfo.CodecProfileLevel.AACObjectHE,
+                MediaCodecInfo.CodecProfileLevel.AACObjectHE_PS
+            )
             val audioPassthroughCandidate =
                 audioTrack?.second == MediaFormat.MIMETYPE_AUDIO_AAC &&
-                    audioSampleRate != null && audioChannelCount != null
+                    audioSampleRate != null && audioChannelCount != null &&
+                    audioProfile in supportedAacProfiles
             if (duration <= 0L || duration > MAX_DURATION_MS) {
                 throw IOException("Video phải dài từ 1 ms đến tối đa 10 phút.")
             }
@@ -165,6 +176,7 @@ internal class FaceSwapVideoImporter(context: Context) {
                 audioTrackIndex = audioTrack?.first,
                 audioSampleRate = audioSampleRate,
                 audioChannelCount = audioChannelCount,
+                audioProfile = audioProfile,
                 audioPassthroughCandidate = audioPassthroughCandidate
             )
         } catch (failure: Exception) {
