@@ -1,0 +1,157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 2/2] android: route MediaTek-only builds exclusively through ncnn
+
+Target: AbrahamPaulJ/facefusion-mobile
+Pinned upstream: afe1467e4c50c05c401283caedd3795d9d2d88d1
+
+This is a reviewable patch draft. It must be applied together with
+0001-mediatek-only-cmake.patch. It has NOT been compiled.
+
+--- a/work/android/app/src/main/cpp/ffnn.cpp
++++ b/work/android/app/src/main/cpp/ffnn.cpp
+@@
+-#include "ffqnn.h"
++#ifndef FF_MEDIATEK_ONLY
++#include "ffqnn.h"
++#endif
+@@
+-// Implemented in ffnn_qnn.cpp.
++#ifndef FF_MEDIATEK_ONLY
++// Implemented in ffnn_qnn.cpp.
+ bool qnnInit(const InitSpec&);
+@@
+ const std::string& qnnTier();
++#endif
+@@
+-Backend g_active = Backend::Qnn;
++#ifdef FF_MEDIATEK_ONLY
++Backend g_active = Backend::Ncnn;
++#else
++Backend g_active = Backend::Qnn;
++#endif
+@@
+ bool init(Backend b, const InitSpec& spec) {
++#ifdef FF_MEDIATEK_ONLY
++  // A MediaTek binary has no QNN objects or Qualcomm runtime. Auto is ncnn,
++  // and an explicit QNN request is rejected rather than silently redirected.
++  if (b == Backend::Qnn) {
++    g_ready = false;
++    return false;
++  }
++  if (b == Backend::Auto) b = Backend::Ncnn;
++#else
+@@
+   if (b == Backend::Auto) {
+@@
+   }
++#endif
+   g_active = b;
+   switch (b) {
++#ifndef FF_MEDIATEK_ONLY
+     case Backend::Qnn:
+       g_ready = qnnInit(spec);
+       return g_ready;
++#endif
+@@
+ Handle open(const std::string& logicalName, Placement p) {
+@@
+   switch (g_active) {
++#ifndef FF_MEDIATEK_ONLY
+     case Backend::Qnn: inner = qnnOpen(logicalName); break;
++#endif
+@@
+ void release(Handle h) {
+@@
+ #ifdef FFNN_HAVE_NCNN
+   if (r->backend == Backend::Ncnn) ncnnRelease(r->inner);
++#ifndef FF_MEDIATEK_ONLY
+   else ffqnn::release(r->inner);
++#endif
+ #else
++#ifndef FF_MEDIATEK_ONLY
+   ffqnn::release(r->inner);
++#endif
+ #endif
+@@
+ #ifdef FFNN_HAVE_NCNN
+   if (r->backend == Backend::Ncnn) return ncnnExecute(r->inner, names, data, outs);
+ #endif
++#ifndef FF_MEDIATEK_ONLY
+   return ffqnn::execute(r->inner, names, data, outs);
++#else
++  return false;
++#endif
+@@
+ #ifdef FFNN_HAVE_NCNN
+   if (r->backend == Backend::Ncnn) return ncnnOutputShapes(r->inner);
+ #endif
++#ifndef FF_MEDIATEK_ONLY
+   return ffqnn::outputShapes(r->inner);
++#else
++  return {};
++#endif
+@@
+ #ifdef FFNN_HAVE_NCNN
+   if (r->backend == Backend::Ncnn) return {};
+ #endif
++#ifndef FF_MEDIATEK_ONLY
+   return ffqnn::outputNames(r->inner);
++#else
++  return {};
++#endif
+@@
+ #ifdef FFNN_HAVE_NCNN
+   if (r->backend == Backend::Ncnn) return ncnnInputNames(r->inner);
+ #endif
++#ifndef FF_MEDIATEK_ONLY
+   return ffqnn::inputNames(r->inner);
++#else
++  return {};
++#endif
+@@
+ #ifdef FFNN_HAVE_NCNN
+   if (r->backend == Backend::Ncnn) return ncnnInputShapes(r->inner);
+ #endif
++#ifndef FF_MEDIATEK_ONLY
+   return ffqnn::inputShapes(r->inner);
++#else
++  return {};
++#endif
+@@
+   switch (g_active) {
++#ifndef FF_MEDIATEK_ONLY
+     case Backend::Qnn: return qnnLastError();
++#endif
+@@
+ std::vector<std::string> variantChain(Backend b) {
+   switch (b) {
++#ifndef FF_MEDIATEK_ONLY
+     case Backend::Qnn: return qnnChain();
++#endif
+@@
+ bool variantPresent(const std::string& v) {
+   switch (g_active) {
++#ifndef FF_MEDIATEK_ONLY
+     case Backend::Qnn: return qnnVariantPresent(v);
++#endif
+@@
+ void useVariant(const std::string& v) {
++#ifndef FF_MEDIATEK_ONLY
+   if (g_active == Backend::Qnn) qnnUseTier(v);
++#else
++  (void)v;
++#endif
+ }
+@@
+-  return g_active == Backend::Qnn ? qnnTier() : none;
++#ifndef FF_MEDIATEK_ONLY
++  return g_active == Backend::Qnn ? qnnTier() : none;
++#else
++  return none;
++#endif
+@@
+ DeviceInfo deviceInfo(Backend b) {
+   switch (b) {
++#ifndef FF_MEDIATEK_ONLY
+     case Backend::Qnn: return qnnDeviceInfo();
++#endif
