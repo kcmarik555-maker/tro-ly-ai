@@ -20,7 +20,8 @@
 4. Add Vulkan only behind a device/runtime self-test. Compare face-detector outputs against CPU on the same frames; fall back to CPU on disagreement or any driver/runtime error.
 5. Video processing must be sequential and bounded-memory: decode one frame, process, encode, release; preserve audio when possible. Never load an entire video into RAM.
 6. Keep model downloads separate from the APK, resume downloads, verify SHA-256, show model license/version, and refuse unknown or disallowed model packages.
-7. Before shipping, test on the actual Redmi K40 Gaming: photo swap, 10-second 720p clip, cancellation, low-memory behavior, thermal throttling, and Vulkan-vs-CPU consistency.
+7. The upstream Android build requires JDK 17, Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. Its documented native build also expects Qualcomm QNN headers/runtime and optionally staged ncnn libraries; a prebuilt-native shortcut is only safe when binaries match the exact native source and JNI contract. Do not blindly copy those libraries into this project.
+8. Before shipping, test on the actual Redmi K40 Gaming: photo swap, 10-second 720p clip, cancellation, low-memory behavior, thermal throttling, and Vulkan-vs-CPU consistency.
 
 ## Current status
 This branch contains this engineering decision record only. No face-swap engine has been integrated and no APK has been built or device-tested yet. Do not describe this branch as a working face-swap app.
