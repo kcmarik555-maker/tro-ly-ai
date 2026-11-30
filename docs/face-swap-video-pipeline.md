@@ -1,6 +1,6 @@
 # Face Swap video pipeline — implementation contract
 
-Status: input selection/private-cache validation and prototype decode → EGL render → silent AVC/MP4 output are present. Frame-level face replacement, audio preservation, UI integration, and gallery export are NOT implemented.
+Status: input selection/private-cache validation, prototype decode → EGL render → AVC/MP4 output, and initial optional AAC passthrough wiring are present. Frame-level face replacement, UI integration, and gallery export are NOT implemented. AAC passthrough and A/V synchronization are not yet validated on target devices.
 
 ## Supported input in the current preparation stage
 
@@ -11,7 +11,7 @@ Status: input selection/private-cache validation and prototype decode → EGL re
 - Source face image is imported and validated through `FaceSwapImageImporter`.
 - Video bytes are copied with a bounded streaming buffer into app-private cache.
 - Container metadata is read with `MediaMetadataRetriever` (duration, coded dimensions, rotation).
-- Actual tracks are enumerated with `MediaExtractor`; the importer requires a video track and records video/audio MIME types plus frame rate when available. For the first audio-passthrough design, it also records the audio track index, sample rate, channel count, and AAC profile when present. It marks only AAC with valid sample-rate/channel metadata, a recognized LC, HE, or HE-PS profile, and non-empty `csd-0` codec-specific data as a passthrough candidate; missing or unknown profiles/configuration are conservatively ineligible. This is preflight metadata only: no audio samples are copied yet, and the flag does not guarantee that a particular device/container combination will mux successfully.
+- Actual tracks are enumerated with `MediaExtractor`; the importer requires a video track and records video/audio MIME types plus frame rate when available. For the first audio-passthrough design, it also records the audio track index, sample rate, channel count, and AAC profile when present. It marks only AAC with valid sample-rate/channel metadata, a recognized LC, HE, or HE-PS profile, and non-empty `csd-0` codec-specific data as a passthrough candidate; missing or unknown profiles/configuration are conservatively ineligible. The pipeline has initial sample-copy wiring for this candidate, but the flag does not guarantee that a particular device/container combination will mux successfully.
 - MP4 signature check is a lightweight container pre-check, not a full structural/security validation; `MediaExtractor` probing remains required.
 - Track probing is metadata-only: it does not decode or transform frames.
 - Temporary video is deleted on any copy/probe/validation failure.
@@ -28,7 +28,7 @@ This prototype is not wired into the UI or Face Swap model pipeline. A cancellat
 
 `FaceSwapMp4Muxer` is a transactional muxing helper for samples that have already been encoded by `MediaCodec`. The caller MUST pass an app-private output directory (for example, a dedicated directory beneath `Context.getFilesDir()`); the class checks writability but cannot prove directory privacy. It creates a unique MP4 path, requires at least one written video sample, optionally accepts an audio track (and rejects finalization if that declared track received no samples), starts only after track formats are registered, checks sample bounds and per-track increasing presentation timestamps, counts written video/audio samples for diagnostics, enforces a configurable output-size ceiling (default 1 GiB), and deletes partial output on abort/failure. A file is returned only after `finish()` successfully stops and releases the muxer.
 
-This helper does not encode decoded YUV frames, does not extract/copy source audio, and is not connected to the decoder or UI. Callers still need to implement a video encoder (including a pixel conversion/rendering path), optional audio decoder/pass-through compatibility checks, interleaving, and cancellation across the complete job. Timestamp monotonicity and muxer behavior must be verified with real MediaCodec outputs on target devices.
+This helper does not encode decoded YUV frames and is not connected to the UI. The current pipeline supplies encoded AAC samples through a separate reader when requested; global A/V interleave quality and synchronization remain unverified. Callers still need face processing, robust audio compatibility handling, and cancellation across the complete job. Timestamp monotonicity and muxer behavior must be verified with real MediaCodec outputs on target devices.
 
 ## AAC source-sample reader prototype now present
 
@@ -38,7 +38,7 @@ This helper does not encode decoded YUV frames, does not extract/copy source aud
 
 `FaceSwapVideoPipeline` now wires the existing decoder, EGL renderer, AVC Surface encoder, and MP4 muxer into a synchronous worker-thread flow. It passes each decoded `Image` directly to the renderer during the decoder callback (so the image is not retained after the callback), drains encoder output after each rendered frame, destroys EGL resources on their owning thread while retaining the encoder input `Surface`, then signals encoder EOS, drains output, finalizes the MP4, and lets the encoder release its owned `Surface`. Cancellation is requested cross-thread but codec/EGL cleanup remains on the processing thread. The result reports output path, decoded frame count, last source timestamp, and whether the configured frame cap was reached. The orchestrator now rejects a job when the decoder reaches that cap instead of silently returning a potentially truncated MP4.
 
-This prototype performs a video transcode/render pass only: it does not perform face detection or replacement, does not preserve source audio, does not publish to MediaStore, and is not wired to the UI. It uses the currently documented BT.601 limited-range shader assumption and repacks YUV planes per frame. Do not present the generated silent video as a completed Face Swap result. Build and device validation are still required; in particular verify Kotlin compilation, codec capability selection, color conversion, orientation/crop, timestamp monotonicity, cancellation during codec stalls, EOS/muxer behavior, storage limits, and sustained thermal performance.
+This prototype performs a video transcode/render pass without face detection or replacement. It can optionally copy eligible AAC source samples through the initial passthrough path, but that path is not yet proven to preserve synchronization across source/container/device variants. It does not publish to MediaStore and is not wired to the UI. It uses the currently documented BT.601 limited-range shader assumption and repacks YUV planes per frame. Do not present the generated silent video as a completed Face Swap result. Build and device validation are still required; in particular verify Kotlin compilation, codec capability selection, color conversion, orientation/crop, timestamp monotonicity, cancellation during codec stalls, EOS/muxer behavior, storage limits, and sustained thermal performance.
 
 ## GLES2 EGL YUV renderer prototype now present
 
@@ -73,7 +73,7 @@ A `Surface` encoder avoids dependence on encoder-side YUV input, but does not re
 5. Run alignment, identity embedding, swap model, and blending on the selected frame. Reuse model sessions and preallocated buffers; avoid per-frame model reload.
 6. GPU/Vulkan is opt-in only after runtime capability and correctness checks. Auto mode must fall back to CPU on initialization failure or validation mismatch. CPU mode must never attempt Vulkan.
 7. Encode video with `MediaCodec` to a unique MP4 in app-private output storage. Feed encoded samples to `FaceSwapMp4Muxer` only after its track formats are registered. Preserve source rotation and sensible output dimensions/bitrate.
-8. Mux original audio only when a compatible audio track exists and timestamps can be preserved; `FaceSwapMp4Muxer` supports a separately supplied encoded audio track but does not extract or encode it. If audio cannot be copied safely, tell the user before export or provide an explicit silent-video option; never silently claim audio was preserved.
+8. Mux original audio only when a compatible audio track exists and timestamps can be preserved. The prototype includes bounded AAC sample extraction and passthrough, but it does not yet prove compatibility with all AAC profiles, edit lists, priming/encoder delay, or global A/V interleaving. If audio cannot be copied safely, tell the user before export or provide an explicit silent-video option; never silently claim audio was preserved.
 9. Release decoder, encoder, muxer, image, and native resources in `finally`. Delete partial output on cancellation/failure.
 10. Publish only completed output via MediaStore after successful finalization. Do not overwrite the source file.
 
@@ -98,4 +98,4 @@ A `Surface` encoder avoids dependence on encoder-side YUV input, but does not re
 
 ## Current limitation
 
-The app currently lets the user select and validate an MP4 and reports its metadata. A separate, not-yet-wired prototype can decode, render unchanged frames, and encode a silent MP4 into app-private storage. It does not yet swap faces in video, preserve source audio, integrate with the UI, or export a result to the gallery.
+The app currently lets the user select and validate an MP4 and reports its metadata. A separate, not-yet-wired prototype can decode, render unchanged frames, and encode an MP4 into app-private storage; an optional initial AAC passthrough path is present when the caller supplies an eligible source track. This is not yet device-validated for AAC compatibility or A/V synchronization. It does not yet swap faces in video, integrate with the UI, or export a result to the gallery.
