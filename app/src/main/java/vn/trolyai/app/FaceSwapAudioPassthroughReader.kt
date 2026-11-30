@@ -98,7 +98,13 @@ internal class FaceSwapAudioPassthroughReader(
         check(opened && !closed) { "Audio reader chưa được mở." }
         require(maxPresentationTimeUs >= 0L) { "Mốc thời gian âm thanh không hợp lệ." }
         val ptsUs = extractor.sampleTime
-        if (ptsUs < 0L || ptsUs > maxPresentationTimeUs) return null
+        // MediaExtractor documents -1 as the no-more-samples sentinel.
+        // Other negative values are invalid timestamps, not end-of-track.
+        if (ptsUs == -1L) return null
+        if (ptsUs < -1L) {
+            throw IOException("Timestamp mẫu AAC âm không hợp lệ.")
+        }
+        if (ptsUs > maxPresentationTimeUs) return null
         if (lastPresentationTimeUs >= 0L && ptsUs <= lastPresentationTimeUs) {
             throw IOException("Timestamp mẫu AAC không tăng đơn điệu.")
         }
@@ -132,7 +138,9 @@ internal class FaceSwapAudioPassthroughReader(
                 throw IOException("Không đọc được mẫu AAC nguồn.", failure)
             }
         }
-        if (size < 0) return null
+        if (size < 0) {
+            throw IOException("Extractor không đọc được mẫu AAC có timestamp hợp lệ.")
+        }
         if (size == 0 || size > buffer.capacity()) {
             throw IOException("Kích thước mẫu AAC không hợp lệ hoặc vượt buffer.")
         }
