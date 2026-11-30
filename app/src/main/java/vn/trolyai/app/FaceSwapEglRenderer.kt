@@ -435,6 +435,9 @@ internal class FaceSwapEglRenderer(
 
     private fun compileShader(type: Int, source: String): Int {
         val shader = GLES20.glCreateShader(type)
+        if (shader == 0) {
+            throw IOException("Không cấp phát được đối tượng shader GLES.")
+        }
         GLES20.glShaderSource(shader, source)
         GLES20.glCompileShader(shader)
         val status = IntArray(1)
