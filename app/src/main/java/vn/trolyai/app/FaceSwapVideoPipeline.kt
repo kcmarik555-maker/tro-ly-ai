@@ -48,6 +48,33 @@ internal class FaceSwapVideoPipeline(
     }
 
     /**
+     * Process an importer request without allowing an ineligible source audio
+     * track to be silently dropped. The caller must obtain explicit user
+     * consent for a video-only export when the source contains unsupported
+     * audio; this overload deliberately refuses that case.
+     */
+    @Throws(IOException::class)
+    fun process(request: FaceSwapVideoImporter.Request): Result {
+        if (request.audioMime != null && !request.audioPassthroughCandidate) {
+            throw IOException(
+                "Video có track âm thanh không thuộc nhóm AAC được hỗ trợ; " +
+                    "cần thông báo và xin xác nhận xuất video không âm thanh."
+            )
+        }
+        if (request.audioPassthroughCandidate && request.audioTrackIndex == null) {
+            throw IOException("Thông tin track AAC nguồn không đầy đủ.")
+        }
+        return process(
+            videoPath = request.targetVideoPath,
+            sourceRotationDegrees = request.rotationDegrees,
+            audioTrackIndex = if (request.audioPassthroughCandidate) request.audioTrackIndex else null,
+            audioDurationUs = if (request.audioPassthroughCandidate) {
+                Math.multiplyExact(request.durationMs, 1_000L)
+            } else null
+        )
+    }
+
+    /**
      * Process one imported MP4. Invoke on a dedicated background thread.
      * If both audio arguments are supplied, eligible source AAC samples are
      * copied without decoding; otherwise the output contains video only.
