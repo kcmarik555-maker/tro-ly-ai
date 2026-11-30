@@ -107,7 +107,7 @@ internal class FaceSwapSurfaceVideoEncoder(
     fun start(): Surface {
         check(!closed && !started) { "Encoder đã được khởi tạo hoặc đóng." }
         val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { candidate ->
-            candidate.isEncoder && candidate.isTypeSupported(MIME) &&
+            candidate.isEncoder && candidate.supportedTypes.any { it.equals(MIME, ignoreCase = true) } &&
                 try {
                     candidate.getCapabilitiesForType(MIME).colorFormats.contains(
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
