@@ -157,7 +157,9 @@ internal class FaceSwapEglRenderer(
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             checkGl("Vẽ khung hình")
 
-            EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeUs * 1000L)
+            if (!EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeUs * 1000L)) {
+                throw IOException("Không đặt được presentation timestamp cho khung hình EGL.")
+            }
             if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                 throw IOException("Không gửi được khung hình tới encoder Surface.")
             }
