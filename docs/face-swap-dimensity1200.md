@@ -232,3 +232,11 @@ The test fixtures are synthetic ZIP entries (not real APK/ELF binaries). They ve
 Added `.github/workflows/face-swap-audit.yml`. On relevant pushes and pull requests it uses Python 3.12 to byte-compile the audit scripts and run the APK-audit unit tests. It has read-only repository permissions and does not build or publish an APK.
 
 A green result from this workflow would validate only these Python checks. It would not validate the Android app, native C++ build, APK contents, model files, or compatibility with the Redmi K40 Gaming. The workflow has been committed but its GitHub Actions run has not yet been observed.
+
+
+## Draft MediaTek CMake patch (2026-11-30)
+- Added `patches/facefusion-mobile/0001-mediatek-only-cmake.patch`, targeting the pinned upstream CMake file. It introduces `FF_MEDIATEK_ONLY`, requires `FF_NCNN=ON`, excludes `ffqnn.cpp` and `ffnn_qnn.cpp`, and removes the QNN include directory from this variant.
+- This is a **draft patch artifact**, not an applied upstream source integration. It has not been applied with `git apply`, configured with CMake, compiled, or linked.
+- It must be paired with guarded QNN references in `ffnn.cpp` and `ffjni.cpp`. The current dispatcher defaults to QNN and has unconditional QNN calls in release/execute/output/device-info paths; JNI also exports QNN-specific probes. Excluding QNN translation units alone will fail to compile/link.
+- Next native patch must: default MediaTek-only builds to `Backend::Ncnn`; reject explicit QNN selection; compile out every QNN include/declaration/call; make QNN probe JNI methods return a clear unsupported result (without loading QNN); retain the ncnn probe path; and preserve the normal dual-backend build when `FF_MEDIATEK_ONLY=OFF`.
+- Do not treat this patch as a usable build recipe until the paired dispatcher/JNI changes and an actual CMake+NDK build pass.
