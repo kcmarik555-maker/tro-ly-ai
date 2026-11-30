@@ -1,6 +1,8 @@
 package vn.trolyai.app
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
@@ -31,7 +33,11 @@ internal class FaceSwapVideoImporter(context: Context) {
         val mode: FaceSwapSession.Mode,
         val durationMs: Long,
         val width: Int,
-        val height: Int
+        val height: Int,
+        val rotationDegrees: Int,
+        val frameRate: Int?,
+        val videoMime: String,
+        val audioMime: String?
     )
 
     @Throws(IOException::class, SecurityException::class)
@@ -74,18 +80,57 @@ internal class FaceSwapVideoImporter(context: Context) {
                     ?.toIntOrNull() ?: throw IOException("Không đọc được chiều rộng video.")
                 val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
                     ?.toIntOrNull() ?: throw IOException("Không đọc được chiều cao video.")
-                Triple(duration, width, height)
+                val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                    ?.toIntOrNull()?.let { ((it % 360) + 360) % 360 } ?: 0
+                arrayOf(duration, width, height, rotation)
             } finally {
                 retriever.release()
             }
-            val (duration, width, height) = metadata
+            val duration = metadata[0]
+            val width = metadata[1].toInt()
+            val height = metadata[2].toInt()
+            val rotation = metadata[3].toInt()
+
+            // Probe actual tracks rather than trusting only the provider MIME label.
+            val extractor = MediaExtractor()
+            val tracks = try {
+                extractor.setDataSource(destination.absolutePath)
+                (0 until extractor.trackCount).map { index ->
+                    val format = extractor.getTrackFormat(index)
+                    val mimeType = format.getString(MediaFormat.KEY_MIME)
+                        ?: throw IOException("Không xác định được codec của track video.")
+                    Pair(mimeType, format)
+                }
+            } finally {
+                extractor.release()
+            }
+            val videoTrack = tracks.firstOrNull { it.first.startsWith("video/") }
+                ?: throw IOException("Tệp MP4 không có track video.")
+            val audioTrack = tracks.firstOrNull { it.first.startsWith("audio/") }
+            val frameRate = if (videoTrack.second.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                videoTrack.second.getInteger(MediaFormat.KEY_FRAME_RATE).takeIf { it in 1..120 }
+            } else null
             if (duration <= 0L || duration > MAX_DURATION_MS) {
                 throw IOException("Video phải dài từ 1 ms đến tối đa 10 phút.")
             }
             if (width <= 0 || height <= 0 || width > MAX_WIDTH || height > MAX_HEIGHT) {
                 throw IOException("Độ phân giải video vượt giới hạn 4K.")
             }
-            return Request(source.absolutePath, destination.absolutePath, mode, duration, width, height)
+            if (rotation !in setOf(0, 90, 180, 270)) {
+                throw IOException("Video có thông tin xoay không hợp lệ.")
+            }
+            return Request(
+                sourceFaceImagePath = source.absolutePath,
+                targetVideoPath = destination.absolutePath,
+                mode = mode,
+                durationMs = duration,
+                width = width,
+                height = height,
+                rotationDegrees = rotation,
+                frameRate = frameRate,
+                videoMime = videoTrack.first,
+                audioMime = audioTrack?.first
+            )
         } catch (failure: Exception) {
             destination.delete()
             throw failure
