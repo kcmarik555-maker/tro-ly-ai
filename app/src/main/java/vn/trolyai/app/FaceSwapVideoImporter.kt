@@ -45,7 +45,11 @@ internal class FaceSwapVideoImporter(context: Context) {
         val rotationDegrees: Int,
         val frameRate: Int?,
         val videoMime: String,
-        val audioMime: String?
+        val audioMime: String?,
+        val audioTrackIndex: Int?,
+        val audioSampleRate: Int?,
+        val audioChannelCount: Int?,
+        val audioPassthroughCandidate: Boolean
     )
 
     @Throws(IOException::class, SecurityException::class)
@@ -107,18 +111,32 @@ internal class FaceSwapVideoImporter(context: Context) {
                 (0 until extractor.trackCount).map { index ->
                     val format = extractor.getTrackFormat(index)
                     val mimeType = format.getString(MediaFormat.KEY_MIME)
-                        ?: throw IOException("Không xác định được codec của track video.")
-                    Pair(mimeType, format)
+                        ?: throw IOException("Không xác định được codec của track media.")
+                    Triple(index, mimeType, format)
                 }
             } finally {
                 extractor.release()
             }
-            val videoTrack = tracks.firstOrNull { it.first.startsWith("video/") }
+            val videoTrack = tracks.firstOrNull { it.second.startsWith("video/") }
                 ?: throw IOException("Tệp MP4 không có track video.")
-            val audioTrack = tracks.firstOrNull { it.first.startsWith("audio/") }
-            val frameRate = if (videoTrack.second.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                videoTrack.second.getInteger(MediaFormat.KEY_FRAME_RATE).takeIf { it in 1..120 }
+            val audioTrack = tracks.firstOrNull { it.second.startsWith("audio/") }
+            val frameRate = if (videoTrack.third.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                videoTrack.third.getInteger(MediaFormat.KEY_FRAME_RATE).takeIf { it in 1..120 }
             } else null
+            val audioFormat = audioTrack?.third
+            val audioSampleRate = audioFormat
+                ?.takeIf { it.containsKey(MediaFormat.KEY_SAMPLE_RATE) }
+                ?.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                ?.takeIf { it in 8_000..192_000 }
+            val audioChannelCount = audioFormat
+                ?.takeIf { it.containsKey(MediaFormat.KEY_CHANNEL_COUNT) }
+                ?.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                ?.takeIf { it in 1..8 }
+            // Android MP4 muxing commonly supports AAC-LC/HE-AAC passthrough;
+            // do not imply arbitrary audio MIME types can be copied safely.
+            val audioPassthroughCandidate =
+                audioTrack?.second == MediaFormat.MIMETYPE_AUDIO_AAC &&
+                    audioSampleRate != null && audioChannelCount != null
             if (duration <= 0L || duration > MAX_DURATION_MS) {
                 throw IOException("Video phải dài từ 1 ms đến tối đa 10 phút.")
             }
@@ -142,8 +160,12 @@ internal class FaceSwapVideoImporter(context: Context) {
                 height = height,
                 rotationDegrees = rotation,
                 frameRate = frameRate,
-                videoMime = videoTrack.first,
-                audioMime = audioTrack?.first
+                videoMime = videoTrack.second,
+                audioMime = audioTrack?.second,
+                audioTrackIndex = audioTrack?.first,
+                audioSampleRate = audioSampleRate,
+                audioChannelCount = audioChannelCount,
+                audioPassthroughCandidate = audioPassthroughCandidate
             )
         } catch (failure: Exception) {
             destination.delete()
