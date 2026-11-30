@@ -26,10 +26,24 @@ This prototype is not wired into the UI or Face Swap model pipeline. A cancellat
 
 ## MP4 muxer prototype now present
 
-`FaceSwapMp4Muxer` is a private-output muxing helper for samples that have already been encoded by `MediaCodec`. It creates a unique MP4 path, requires a video track, optionally accepts an audio track, starts only after track formats are registered, checks sample bounds and per-track increasing presentation timestamps, enforces a configurable output-size ceiling (default 1 GiB), and deletes partial output on abort/failure. A file is returned only after `finish()` successfully stops and releases the muxer.
+`FaceSwapMp4Muxer` is a transactional muxing helper for samples that have already been encoded by `MediaCodec`. The caller MUST pass an app-private output directory (for example, a dedicated directory beneath `Context.getFilesDir()`); the class checks writability but cannot prove directory privacy. It creates a unique MP4 path, requires a video track, optionally accepts an audio track, starts only after track formats are registered, checks sample bounds and per-track increasing presentation timestamps, enforces a configurable output-size ceiling (default 1 GiB), and deletes partial output on abort/failure. A file is returned only after `finish()` successfully stops and releases the muxer.
 
 This helper does not encode decoded YUV frames, does not extract/copy source audio, and is not connected to the decoder or UI. Callers still need to implement a video encoder (including a pixel conversion/rendering path), optional audio decoder/pass-through compatibility checks, interleaving, and cancellation across the complete job. Timestamp monotonicity and muxer behavior must be verified with real MediaCodec outputs on target devices.
 
+## Video encoder / EGL integration contract (next implementation stage)
+
+For broad Android codec compatibility, prefer a surface-input video encoder rather than assuming a hardware encoder accepts arbitrary flexible-YUV input:
+
+1. Query `MediaCodecList` for an encoder supporting the selected output MIME (initial target: `video/avc`) and `COLOR_FormatSurface`. Treat capability discovery as advisory; configuration and `createInputSurface()` are the runtime checks.
+2. Configure the encoder with bounded output dimensions, a bitrate derived from dimensions/frame rate and clamped to a product limit, a supported frame rate, and a key-frame interval. Do not blindly reuse source dimensions above the importer limit or request unsupported profiles/levels.
+3. Create the encoder input `Surface`, then an EGL display/context/window surface bound to it. Keep EGL resources on one dedicated GL thread and make the context current only there.
+4. Convert each decoded `Image` into a GL texture using a tested YUV-to-RGB path that respects `Image` plane row/pixel strides and crop rectangle. Do not assume tightly packed planes. Apply source rotation and output scaling in the shader; avoid CPU full-frame bitmap copies.
+5. Render one processed frame, set EGL presentation time from the source presentation timestamp (microseconds converted to nanoseconds), then swap buffers. Preserve monotonic timestamps; handle variable-frame-rate input without synthesizing a constant cadence unless explicitly intended.
+6. Drain encoder output concurrently with rendering. On `INFO_OUTPUT_FORMAT_CHANGED`, register the video track with the muxer before writing encoded samples. Ignore codec-config/zero-sized buffers as appropriate; write valid samples with their original `BufferInfo` flags and timestamps. Signal end-of-input-stream only after the final frame has been submitted, then drain through output EOS.
+7. Only call muxer `start()` after all intended track formats (video and optional audio) have been registered. Audio pass-through requires its own extractor/codec compatibility and timestamp/interleaving design; do not block video muxing waiting for an audio format that may never arrive.
+8. On cancellation or any failure, stop feeding frames, signal/drain or release the encoder safely, release EGL surface/context/display on the GL thread, abort the muxer, and delete the incomplete output. Publish only after muxer finalization succeeds.
+
+A `Surface` encoder avoids dependence on encoder-side YUV input, but does not remove the need to validate decoder `Image` plane layouts, EGL behavior, codec support, timestamp handling, and sustained thermal performance on the actual Redmi K40 Gaming. No encoder or EGL implementation is claimed by this design note.
 ## Required processing design
 
 1. Probe video tracks, rotation, frame rate, duration, dimensions, and audio track before creating output.
