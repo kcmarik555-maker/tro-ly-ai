@@ -248,3 +248,10 @@ A green result from this workflow would validate only these Python checks. It wo
 - Key JNI QNN touchpoints: `probeTier`, QNN fallback in `probeTierChain`, `probeFp16`, and QNN hardware section of `probeDeviceInfo`. `probeBackend` should remain backend-neutral through the dispatcher.
 - The first CMake patch is also a draft proposal; neither patch has been applied to the upstream checkout or built. There is no confirmed compiler result.
 - Required next step: produce proper line-numbered, apply-ready diffs against the exact pinned SHA, then run Android CMake/NDK builds for both MediaTek-only and ordinary dual-backend variants.
+
+
+## Dispatcher reference implementation (2026-11-30, follow-up)
+- Added `patches/facefusion-mobile/reference/ffnn.cpp.mediatek-reference.cpp`: a complete transformed copy of the pinned upstream `ffnn.cpp` with `FF_MEDIATEK_ONLY` guards around QNN declarations, initialization, dispatch, and metadata calls.
+- This is a **reference source artifact**, not yet installed into an upstream checkout. It has not been compiled, and it does not prove the CMake/JNI integration is complete.
+- It deliberately rejects an explicit QNN backend request in MediaTek-only mode and maps Auto to ncnn. This avoids accidentally masking a bad caller request.
+- Next verification remains: compare against the pinned file, apply it in a clean upstream checkout, finish JNI/CMake guards, and compile both the MediaTek-only and normal variants.
