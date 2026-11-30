@@ -70,12 +70,13 @@ internal class FaceSwapEglRenderer(
     private var context = EGL14.EGL_NO_CONTEXT
     private var eglSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
+    private var maxTextureSize = 0
     private var textures = IntArray(3)
     private val textureWidths = IntArray(3)
     private val textureHeights = IntArray(3)
     private var eglClosed = false
     private var closed = false
-    private var ownerThread = Thread.currentThread()
+    private val ownerThread = Thread.currentThread()
     private val positionBuffer = floatBuffer(POSITIONS)
     private val textureBuffer = floatBuffer(TEX_COORDS)
     private val transformedPositionBuffer = floatBuffer(POSITIONS)
@@ -235,6 +236,10 @@ internal class FaceSwapEglRenderer(
     }
 
     private fun initializeGl() {
+        val maxTexture = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxTexture, 0)
+        maxTextureSize = maxTexture[0]
+        if (maxTextureSize <= 0) throw IOException("Không đọc được giới hạn kích thước texture GLES.")
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         textures = IntArray(3)
         GLES20.glGenTextures(3, textures, 0)
@@ -253,7 +258,11 @@ internal class FaceSwapEglRenderer(
         checkGl("Khởi tạo GLES")
     }
 
+    @Throws(IOException::class)
     private fun uploadPlane(unit: Int, data: ByteBuffer, width: Int, height: Int, uniform: String) {
+        if (width <= 0 || height <= 0 || width > maxTextureSize || height > maxTextureSize) {
+            throw IOException("Kích thước plane vượt giới hạn texture GLES của thiết bị.")
+        }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[unit])
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
@@ -264,6 +273,10 @@ internal class FaceSwapEglRenderer(
                 GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, width, height, 0,
                 GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, null
             )
+            val allocationError = GLES20.glGetError()
+            if (allocationError != GLES20.GL_NO_ERROR) {
+                throw IOException("Không cấp phát được texture YUV: 0x" + allocationError.toString(16))
+            }
             textureWidths[unit] = width
             textureHeights[unit] = height
         }
@@ -404,6 +417,10 @@ internal class FaceSwapEglRenderer(
         context = EGL14.EGL_NO_CONTEXT
         eglSurface = EGL14.EGL_NO_SURFACE
         eglClosed = true
+        // Drop references to native direct buffers promptly after GL work ends.
+        for (index in planeBuffers.indices) {
+            planeBuffers[index] = ByteBuffer.allocateDirect(0)
+        }
     }
 
     private fun checkThread() {
