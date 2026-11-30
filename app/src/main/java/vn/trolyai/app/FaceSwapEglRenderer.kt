@@ -229,7 +229,8 @@ internal class FaceSwapEglRenderer(
         if (display == EGL14.EGL_NO_DISPLAY) throw IOException("Không lấy được EGL display.")
         val versions = IntArray(2)
         if (!EGL14.eglInitialize(display, versions, 0, versions, 1)) {
-            throw IOException("Không khởi tạo được EGL.")
+            val error = EGL14.eglGetError()
+            throw IOException("Không khởi tạo được EGL (mã lỗi 0x" + error.toString(16) + ").")
         }
         val configAttributes = intArrayOf(
             EGL14.EGL_RED_SIZE, 8,
@@ -243,16 +244,24 @@ internal class FaceSwapEglRenderer(
         val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
         val count = IntArray(1)
         if (!EGL14.eglChooseConfig(display, configAttributes, 0, configs, 0, 1, count, 0) || count[0] == 0) {
-            throw IOException("Không tìm được EGL config hỗ trợ encoder.")
+            val error = EGL14.eglGetError()
+            throw IOException("Không tìm được EGL config hỗ trợ encoder (mã lỗi 0x" + error.toString(16) + ").")
         }
         val contextAttributes = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
         context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
-        if (context == EGL14.EGL_NO_CONTEXT) throw IOException("Không tạo được EGL context.")
+        if (context == EGL14.EGL_NO_CONTEXT) {
+            val error = EGL14.eglGetError()
+            throw IOException("Không tạo được EGL context (mã lỗi 0x" + error.toString(16) + ").")
+        }
         val surfaceAttributes = intArrayOf(EGL14.EGL_NONE)
         eglSurface = EGL14.eglCreateWindowSurface(display, configs[0], encoderSurface, surfaceAttributes, 0)
-        if (eglSurface == EGL14.EGL_NO_SURFACE) throw IOException("Không tạo được EGL window surface.")
+        if (eglSurface == EGL14.EGL_NO_SURFACE) {
+            val error = EGL14.eglGetError()
+            throw IOException("Không tạo được EGL window surface (mã lỗi 0x" + error.toString(16) + ").")
+        }
         if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
-            throw IOException("Không đặt được EGL context hiện hành.")
+            val error = EGL14.eglGetError()
+            throw IOException("Không đặt được EGL context hiện hành (mã lỗi 0x" + error.toString(16) + ").")
         }
     }
 
