@@ -91,7 +91,7 @@ internal class FaceSwapVideoDecoder {
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
         var frameCount = 0
-        var lastPtsUs = 0L
+        var lastPtsUs = -1L
         var inputEnded = false
         var outputEnded = false
         var noProgressLoops = 0
@@ -164,6 +164,11 @@ internal class FaceSwapVideoDecoder {
                         madeProgress = true
                         try {
                             if (info.size > 0) {
+                                if (info.presentationTimeUs < 0L ||
+                                    (frameCount > 0 && info.presentationTimeUs <= lastPtsUs)
+                                ) {
+                                    throw IOException("Timestamp khung hình không tăng đơn điệu.")
+                                }
                                 val image = decoder.getOutputImage(outputIndex)
                                     ?: throw IOException("Decoder không cung cấp ảnh YUV cho khung hình.")
                                 try {
