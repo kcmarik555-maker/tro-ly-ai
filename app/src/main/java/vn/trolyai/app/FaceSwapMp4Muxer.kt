@@ -1,0 +1,205 @@
+package vn.trolyai.app
+
+import android.media.MediaCodec
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Private, transactional MP4 muxer for already-encoded audio/video samples.
+ * This class does not encode frames or audio. Output is usable only after finish().
+ */
+internal class FaceSwapMp4Muxer(
+    outputDirectory: File,
+    rotationDegrees: Int = 0,
+    private val maxOutputBytes: Long = DEFAULT_MAX_OUTPUT_BYTES
+) : Closeable {
+
+    companion object {
+        const val DEFAULT_MAX_OUTPUT_BYTES = 1024L * 1024L * 1024L
+    }
+
+    private val outputFile: File
+    private var muxer: MediaMuxer? = null
+    private var videoTrack = -1
+    private var audioTrack = -1
+    private var started = false
+    private var finished = false
+    private var closed = false
+    private var lastVideoPtsUs = Long.MIN_VALUE
+    private var lastAudioPtsUs = Long.MIN_VALUE
+
+    init {
+        require(rotationDegrees in setOf(0, 90, 180, 270)) {
+            "Thông tin xoay video không hợp lệ."
+        }
+        require(maxOutputBytes > 0L) { "Giới hạn dung lượng đầu ra không hợp lệ." }
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
+            throw IOException("Không tạo được thư mục video đầu ra.")
+        }
+        if (!outputDirectory.isDirectory || !outputDirectory.canWrite()) {
+            throw IOException("Không thể ghi vào thư mục video đầu ra.")
+        }
+        outputFile = File(outputDirectory, "faceswap-${UUID.randomUUID()}.mp4")
+        try {
+            muxer = MediaMuxer(
+                outputFile.absolutePath,
+                MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
+            ).apply {
+                if (rotationDegrees != 0) setOrientationHint(rotationDegrees)
+            }
+        } catch (failure: Exception) {
+            outputFile.delete()
+            throw IOException("Không khởi tạo được bộ ghép MP4.", failure)
+        }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun addVideoTrack(format: MediaFormat) {
+        checkCanAddTrack()
+        if (videoTrack >= 0) throw IllegalStateException("Track video đã được thêm.")
+        videoTrack = try {
+            muxer!!.addTrack(format)
+        } catch (failure: Exception) {
+            failAndDelete()
+            throw IOException("Không thêm được track video.", failure)
+        }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun addAudioTrack(format: MediaFormat) {
+        checkCanAddTrack()
+        if (audioTrack >= 0) throw IllegalStateException("Track âm thanh đã được thêm.")
+        audioTrack = try {
+            muxer!!.addTrack(format)
+        } catch (failure: Exception) {
+            failAndDelete()
+            throw IOException("Không thêm được track âm thanh.", failure)
+        }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun start() {
+        check(!closed && !finished) { "Muxer đã đóng." }
+        if (started) throw IllegalStateException("Muxer đã bắt đầu.")
+        if (videoTrack < 0) throw IOException("Không có track video đầu ra.")
+        try {
+            muxer!!.start()
+            started = true
+        } catch (failure: Exception) {
+            failAndDelete()
+            throw IOException("Không thể bắt đầu ghép MP4.", failure)
+        }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun writeVideoSample(data: java.nio.ByteBuffer, info: MediaCodec.BufferInfo) {
+        writeSample(videoTrack, data, info, true)
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun writeAudioSample(data: java.nio.ByteBuffer, info: MediaCodec.BufferInfo) {
+        writeSample(audioTrack, data, info, false)
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    private fun writeSample(
+        track: Int,
+        data: java.nio.ByteBuffer,
+        info: MediaCodec.BufferInfo,
+        isVideo: Boolean
+    ) {
+        check(!closed && !finished && started) { "Muxer chưa sẵn sàng." }
+        if (track < 0) throw IOException(if (isVideo) "Chưa có track video." else "Không có track âm thanh.")
+        if (info.size <= 0) return
+        if (info.offset < 0 || info.offset.toLong() + info.size > data.limit().toLong()) {
+            throw IOException("Vùng dữ liệu codec không hợp lệ.")
+        }
+        if (info.presentationTimeUs < 0L) throw IOException("Timestamp mẫu codec không hợp lệ.")
+        val previousPts = if (isVideo) lastVideoPtsUs else lastAudioPtsUs
+        if (info.presentationTimeUs <= previousPts) {
+            throw IOException("Timestamp mẫu không tăng đơn điệu.")
+        }
+        if (outputFile.length() > maxOutputBytes) throw IOException("Video đầu ra vượt giới hạn dung lượng.")
+        val sampleInfo = MediaCodec.BufferInfo().apply {
+            set(info.offset, info.size, info.presentationTimeUs, info.flags)
+        }
+        try {
+            muxer!!.writeSampleData(track, data, sampleInfo)
+        } catch (failure: Exception) {
+            failAndDelete()
+            throw IOException("Ghi mẫu MP4 thất bại.", failure)
+        }
+        if (isVideo) lastVideoPtsUs = info.presentationTimeUs else lastAudioPtsUs = info.presentationTimeUs
+        if (outputFile.length() > maxOutputBytes) {
+            failAndDelete()
+            throw IOException("Video đầu ra vượt giới hạn dung lượng.")
+        }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun finish(): File {
+        check(!closed && !finished) { "Muxer đã đóng." }
+        if (!started || lastVideoPtsUs == Long.MIN_VALUE) {
+            failAndDelete()
+            throw IOException("Không có khung hình video để hoàn tất MP4.")
+        }
+        try {
+            muxer?.stop()
+            muxer?.release()
+            muxer = null
+            started = false
+            closed = true
+            finished = true
+            if (!outputFile.isFile || outputFile.length() <= 0L || outputFile.length() > maxOutputBytes) {
+                outputFile.delete()
+                throw IOException("Tệp MP4 hoàn tất không hợp lệ hoặc vượt giới hạn.")
+            }
+            return outputFile
+        } catch (failure: Exception) {
+            failAndDelete()
+            if (failure is IOException) throw failure
+            throw IOException("Không thể hoàn tất MP4.", failure)
+        }
+    }
+
+    @Synchronized
+    fun abort() {
+        failAndDelete()
+    }
+
+    @Synchronized
+    override fun close() {
+        if (!finished) failAndDelete()
+    }
+
+    private fun checkCanAddTrack() {
+        check(!closed && !finished && !started) { "Không thể thêm track sau khi muxer bắt đầu." }
+    }
+
+    private fun failAndDelete() {
+        try {
+            muxer?.let { current ->
+                if (started) {
+                    try { current.stop() } catch (_: Exception) { }
+                }
+                try { current.release() } catch (_: Exception) { }
+            }
+        } finally {
+            muxer = null
+            started = false
+            closed = true
+            if (!finished) outputFile.delete()
+        }
+    }
+}
