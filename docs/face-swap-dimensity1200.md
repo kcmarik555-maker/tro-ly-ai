@@ -202,3 +202,15 @@ python3 tools/audit_face_swap_mediatek_apk.py path/to/candidate.apk --require-na
 ```
 
 This tool is deliberately narrow: a PASS means only that the scanned ZIP paths did not match the current forbidden-name list. It is not a malware scanner, does not inspect native machine code or prove source provenance, and does not replace dependency/license review, APK signature verification, dynamic testing, or a device test. No APK was available to scan when this tool was added.
+
+
+## Source-level pre-build guard added
+Added `tools/check_face_swap_mediatek_source.py`. It checks that the upstream Android CMake, dispatcher, and JNI files contain the dedicated `FF_MEDIATEK_ONLY` build marker, and flags obvious QNN include/source-list coupling that has not been guarded.
+
+Usage after obtaining the pinned upstream source tree:
+
+```bash
+python3 tools/check_face_swap_mediatek_source.py path/to/facefusion-mobile/work/android
+```
+
+This guard is intentionally fail-closed and heuristic. It is not a C++ parser; a PASS does not prove preprocessor correctness, absence of indirect QNN references, successful linking, or a safe APK. The actual upstream source tree still needs the conditional CMake/JNI/dispatcher patch and a real arm64 build. This tool has not been run against a patched tree because no such integrated tree exists in this branch yet.
