@@ -25,3 +25,8 @@
 
 ## Current status
 This branch contains this engineering decision record only. No face-swap engine has been integrated and no APK has been built or device-tested yet. Do not describe this branch as a working face-swap app.
+
+## Existing CI is not a Face Swap build
+- The existing `.github/workflows/android.yml` builds the current llama.cpp-based Trợ lý AI APK and checks for `libggml-vulkan.so`, `libggml-cpu.so` and `libtrolyai_native.so`. It does not compile FaceFusion or ncnn.
+- The latest observed successful run on 2026-11-30 was run #129 on `experiment/fast-inference` (commit `62300adbb8a7b941266c7115227838eeb65c04d9`). It produced a 26.7 MB artifact named `tro-ly-ai-debug-apk`; this is the old assistant app, not a face-swap APK.
+- The workflow branch filter currently includes `main`, `fix/**` and `experiment/**`, but not `feature/**`. The new Face Swap branch therefore does not trigger that workflow. Do not use its artifact as evidence that Face Swap has built.
