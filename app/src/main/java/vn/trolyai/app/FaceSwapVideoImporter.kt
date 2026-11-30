@@ -121,11 +121,16 @@ internal class FaceSwapVideoImporter(context: Context) {
             if (duration <= 0L || duration > MAX_DURATION_MS) {
                 throw IOException("Video phải dài từ 1 ms đến tối đa 10 phút.")
             }
-            if (width <= 0 || height <= 0 || width > MAX_WIDTH || height > MAX_HEIGHT) {
-                throw IOException("Độ phân giải video vượt giới hạn 4K.")
-            }
             if (rotation !in setOf(0, 90, 180, 270)) {
                 throw IOException("Video có thông tin xoay không hợp lệ.")
+            }
+            // Rotation changes display orientation, not the coded frame dimensions.
+            val displayWidth = if (rotation == 90 || rotation == 270) height else width
+            val displayHeight = if (rotation == 90 || rotation == 270) width else height
+            if (displayWidth <= 0 || displayHeight <= 0 ||
+                displayWidth > MAX_WIDTH || displayHeight > MAX_HEIGHT
+            ) {
+                throw IOException("Độ phân giải hiển thị video vượt giới hạn 4K.")
             }
             return Request(
                 sourceFaceImagePath = source.absolutePath,
