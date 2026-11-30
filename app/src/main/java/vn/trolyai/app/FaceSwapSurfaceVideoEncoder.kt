@@ -183,6 +183,19 @@ internal class FaceSwapSurfaceVideoEncoder(
         if (audioTrackFormat == null) {
             throw IOException("Encoder chưa đăng ký track âm thanh.")
         }
+        // The muxer cannot accept any sample until the encoder publishes its
+        // output format and the video track is registered. Give that format
+        // event a bounded opportunity to arrive before writing the first AAC
+        // sample; never buffer an unbounded number of compressed samples.
+        var attempts = 0
+        while (!trackAdded && attempts < 50) {
+            drain(endOfStream = false)
+            attempts++
+        }
+        if (!trackAdded) {
+            abortAfterFailure()
+            throw IOException("Encoder chưa cung cấp định dạng video để bắt đầu muxer.")
+        }
         try {
             muxer?.writeAudioSample(data, info)
                 ?: throw IOException("Bộ ghép MP4 không còn sẵn sàng.")
