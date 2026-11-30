@@ -148,14 +148,25 @@ internal class FaceSwapAudioPassthroughReader(
         if (size == 0 || size > buffer.capacity()) {
             throw IOException("Kích thước mẫu AAC không hợp lệ hoặc vượt buffer.")
         }
-        val flags = extractor.sampleFlags
-        if ((flags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+        val extractorFlags = extractor.sampleFlags
+        if ((extractorFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
             throw IOException("Không hỗ trợ mẫu AAC được mã hóa.")
+        }
+        if ((extractorFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+            throw IOException("Không hỗ trợ mẫu AAC chỉ chứa một phần khung.")
+        }
+        // MediaExtractor and MediaCodec use different meanings for some flag
+        // bits: in particular, extractor PARTIAL_FRAME (0x4) must never be
+        // forwarded as codec END_OF_STREAM (0x4).
+        val codecFlags = if ((extractorFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+            MediaCodec.BUFFER_FLAG_KEY_FRAME
+        } else {
+            0
         }
         buffer.position(0)
         buffer.limit(size)
         val info = MediaCodec.BufferInfo().apply {
-            set(0, size, ptsUs, flags)
+            set(0, size, ptsUs, codecFlags)
         }
         lastPresentationTimeUs = ptsUs
         return Sample(buffer, info)
