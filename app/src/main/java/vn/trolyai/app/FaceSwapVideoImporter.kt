@@ -126,8 +126,11 @@ internal class FaceSwapVideoImporter(context: Context) {
                 ?.getInteger(MediaFormat.KEY_WIDTH) ?: 0
             val codedHeight = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_HEIGHT) }
                 ?.getInteger(MediaFormat.KEY_HEIGHT) ?: 0
+            // Coded orientation may be portrait and then rotated by metadata.
+            // Bound each coded axis by the larger display limit; validate the
+            // oriented dimensions against MAX_WIDTH x MAX_HEIGHT below.
             if (codedWidth <= 0 || codedHeight <= 0 ||
-                codedWidth > MAX_WIDTH || codedHeight > MAX_HEIGHT
+                codedWidth > MAX_WIDTH || codedHeight > MAX_WIDTH
             ) {
                 throw IOException("Kích thước khung hình gốc của track video không hợp lệ hoặc vượt giới hạn 4K.")
             }
