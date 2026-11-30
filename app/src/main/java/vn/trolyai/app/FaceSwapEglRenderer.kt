@@ -76,6 +76,7 @@ internal class FaceSwapEglRenderer(
     private val textureHeights = IntArray(3)
     private var eglClosed = false
     private var closed = false
+    private var lastPresentationTimeUs = Long.MIN_VALUE
     private val ownerThread = Thread.currentThread()
     private val positionBuffer = floatBuffer(POSITIONS)
     private val textureBuffer = floatBuffer(TEX_COORDS)
@@ -107,6 +108,9 @@ internal class FaceSwapEglRenderer(
         }
         if (presentationTimeUs < 0L || rotationDegrees !in setOf(0, 90, 180, 270)) {
             throw IOException("Timestamp hoặc góc xoay khung hình không hợp lệ.")
+        }
+        if (presentationTimeUs <= lastPresentationTimeUs) {
+            throw IOException("Timestamp EGL phải tăng đơn điệu.")
         }
         // EGL expects nanoseconds; reject values that would overflow during conversion.
         val presentationTimeNs = try {
@@ -186,6 +190,8 @@ internal class FaceSwapEglRenderer(
             if (!EGL14.eglSwapBuffers(display, eglSurface)) {
                 throw IOException("Không gửi được khung hình tới encoder Surface.")
             }
+            // Commit the timestamp only after the frame was successfully submitted.
+            lastPresentationTimeUs = presentationTimeUs
         } catch (failure: Exception) {
             if (failure is IOException) throw failure
             throw IOException("Render khung hình YUV thất bại.", failure)
