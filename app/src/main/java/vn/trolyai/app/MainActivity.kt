@@ -392,12 +392,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val uri = request?.url ?: return true
                 // Match the complete canonical asset URL; path-only checks can
                 // accidentally admit file URLs with an authority, query or fragment.
-                return uri.toString() != "file:///android_asset/index.html"
+                return uri.toString() !in setOf(
+                    "file:///android_asset/index.html",
+                    "file:///android_asset/face-swap-prototype.html"
+                )
             }
 
             @Suppress("DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                return url != "file:///android_asset/index.html"
+                return url !in setOf(
+                    "file:///android_asset/index.html",
+                    "file:///android_asset/face-swap-prototype.html"
+                )
             }
         }
         web.addJavascriptInterface(Bridge(), "Android")
@@ -438,6 +444,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     inner class Bridge {
+        @JavascriptInterface fun openFaceSwap() {
+            runOnUiThread { if (!isFinishing && !isDestroyed) web.loadUrl("file:///android_asset/face-swap-prototype.html") }
+        }
+        @JavascriptInterface fun closeFaceSwap() {
+            runOnUiThread { if (!isFinishing && !isDestroyed) web.loadUrl("file:///android_asset/index.html") }
+        }
+
         @JavascriptInterface fun getConfig(): String = JSONObject().apply {
             put("mode", prefs.getString("mode", "online"))
             put("endpoint", prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions"))
