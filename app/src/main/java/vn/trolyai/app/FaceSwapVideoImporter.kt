@@ -119,8 +119,19 @@ internal class FaceSwapVideoImporter(context: Context) {
             } finally {
                 extractor.release()
             }
-            val videoTrack = tracks.firstOrNull { it.second.startsWith("video/") }
-                ?: throw IOException("Tệp MP4 không có track video.")
+            val videoTracks = tracks.filter { it.second.startsWith("video/") }
+            if (videoTracks.isEmpty()) {
+                throw IOException("Tệp MP4 không có track video.")
+            }
+            // The current decoder selects one video stream only. Refuse
+            // ambiguous multi-video containers rather than silently choosing
+            // one angle, thumbnail stream, or alternate presentation.
+            if (videoTracks.size > 1) {
+                throw IOException(
+                    "Video có nhiều track hình ảnh; hiện chưa hỗ trợ chọn luồng video."
+                )
+            }
+            val videoTrack = videoTracks.single()
             val videoFormat = videoTrack.third
             val codedWidth = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_WIDTH) }
                 ?.getInteger(MediaFormat.KEY_WIDTH) ?: 0
