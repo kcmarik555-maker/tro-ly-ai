@@ -7,11 +7,14 @@ import java.io.IOException
 
 /**
  * Synchronous decode -> EGL render -> AVC encode -> MP4 mux pipeline.
+ * Optional source AAC passthrough is available when the caller supplies a
+ * preflight-approved audio track and source duration. This is prototype wiring,
+ * not a guarantee of cross-device AAC compatibility or perceptual A/V sync.
  *
  * Run process() on a dedicated worker thread. cancel() is safe from another
  * thread; it requests decoder cancellation and the worker performs cleanup.
- * This pipeline is a video transcode/render skeleton only: no face detection,
- * face replacement, audio preservation, or gallery publication is performed.
+ * Face detection/replacement, UI integration, and gallery publication are not
+ * implemented here.
  */
 internal class FaceSwapVideoPipeline(
     private val outputDirectory: File,
@@ -46,7 +49,9 @@ internal class FaceSwapVideoPipeline(
 
     /**
      * Process one imported MP4. Invoke on a dedicated background thread.
-     * The returned MP4 is silent and contains rendered source frames only.
+     * If both audio arguments are supplied, eligible source AAC samples are
+     * copied without decoding; otherwise the output contains video only.
+     * The caller is responsible for importer preflight and user-facing policy.
      */
     @Synchronized
     @Throws(IOException::class)
