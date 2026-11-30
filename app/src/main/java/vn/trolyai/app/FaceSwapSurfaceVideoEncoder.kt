@@ -139,7 +139,13 @@ internal class FaceSwapSurfaceVideoEncoder(
                 }
                 candidateCodec = MediaCodec.createByCodecName(candidate.name)
                 candidateCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                if (cancelRequested) {
+                    throw IOException("Tác vụ mã hóa đã bị hủy.")
+                }
                 candidateSurface = candidateCodec.createInputSurface()
+                if (cancelRequested) {
+                    throw IOException("Tác vụ mã hóa đã bị hủy.")
+                }
                 candidateCodec.start()
                 candidateStarted = true
 
