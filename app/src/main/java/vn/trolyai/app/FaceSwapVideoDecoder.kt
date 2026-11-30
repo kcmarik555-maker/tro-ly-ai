@@ -163,6 +163,11 @@ internal class FaceSwapVideoDecoder {
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
                     )
                     candidate = MediaCodec.createByCodecName(codecInfo.name)
+                    if (cancelled) {
+                        candidate.release()
+                        candidate = null
+                        break
+                    }
                     candidate.configure(candidateFormat, null, null, 0)
                     if (cancelled) {
                         candidate.release()
