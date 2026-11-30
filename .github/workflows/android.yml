@@ -52,7 +52,19 @@ jobs:
           test -f app/src/main/cpp/CMakeLists.txt
           test -f app/src/main/assets/index.html
       - name: Build debug APK including llama.cpp native engine
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; retrying in ${delay}s (attempt ${attempt}/3)"
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle build failed after 3 attempts"
+          exit 1
       - name: Verify Mali Vulkan backend is packaged
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libggml-vulkan.so|libggml-cpu.so|libtrolyai_native.so'
