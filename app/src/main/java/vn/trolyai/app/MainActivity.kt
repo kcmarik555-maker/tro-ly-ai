@@ -65,6 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeChatCancelled = false
     @Volatile private var videoModelDownloadCancelled = false
+    @Volatile private var videoModelDownloadRunning = false
     @Volatile private var activeVideoModelConnection: HttpURLConnection? = null
 
     private fun videoModelFile(): File = File(filesDir, "video_models/MobileI2V/hybrid_371.pth")
@@ -575,12 +576,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun downloadVideoModel() {
-            if (activeVideoModelConnection != null) {
+            if (videoModelDownloadRunning) {
                 post("onVideoModelProgress", "Đang tải mô hình. Không cần bấm lại.")
                 return
             }
+            videoModelDownloadRunning = true
             videoModelDownloadCancelled = false
-            mediaExecutor.execute {
+            webExecutor.execute {
                 try {
                     val target = videoModelFile()
                     val parent = target.parentFile ?: throw Exception("Không tạo được thư mục mô hình")
@@ -652,6 +654,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     activeVideoModelConnection?.disconnect()
                     activeVideoModelConnection = null
                     videoModelDownloadCancelled = false
+                    videoModelDownloadRunning = false
                 }
             }
         }
