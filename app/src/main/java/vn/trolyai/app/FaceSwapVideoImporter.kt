@@ -1,0 +1,99 @@
+package vn.trolyai.app
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Bounded private-cache importer for a user-selected MP4 Face Swap source.
+ * It prepares inputs only; frame-level face replacement is performed by a
+ * separate native/video pipeline that is not integrated yet.
+ */
+internal class FaceSwapVideoImporter(context: Context) {
+    private val appContext = context.applicationContext
+    private val resolver = appContext.contentResolver
+
+    companion object {
+        const val MAX_VIDEO_BYTES = 500L * 1024L * 1024L
+        const val MAX_DURATION_MS = 10L * 60L * 1000L
+        const val MAX_WIDTH = 3840
+        const val MAX_HEIGHT = 2160
+        private const val BUFFER_SIZE = 128 * 1024
+    }
+
+    data class Request(
+        val sourceFaceImagePath: String,
+        val targetVideoPath: String,
+        val mode: FaceSwapSession.Mode,
+        val durationMs: Long,
+        val width: Int,
+        val height: Int
+    )
+
+    @Throws(IOException::class, SecurityException::class)
+    fun importSession(sourceFaceImagePath: String, videoUri: Uri, mode: FaceSwapSession.Mode): Request {
+        val source = File(sourceFaceImagePath)
+        if (!source.isFile || !source.canRead() || source.length() <= 0L) {
+            throw IOException("Ảnh khuôn mặt nguồn không còn hợp lệ.")
+        }
+        val mime = resolver.getType(videoUri)?.lowercase()
+        if (mime != "video/mp4") throw IOException("Hiện chỉ nhận video MP4.")
+        val directory = File(appContext.cacheDir, "face_swap/videos")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Không tạo được vùng lưu video riêng tư.")
+        }
+        val destination = File(directory, "${UUID.randomUUID()}.mp4")
+        var total = 0L
+        try {
+            val input = resolver.openInputStream(videoUri) ?: throw IOException("Không mở được video.")
+            input.use { stream ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_VIDEO_BYTES) throw IOException("Video vượt giới hạn 500 MB.")
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            if (total == 0L) throw IOException("Video rỗng.")
+
+            val retriever = MediaMetadataRetriever()
+            val metadata = try {
+                retriever.setDataSource(destination.absolutePath)
+                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: throw IOException("Không đọc được thời lượng video.")
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                    ?.toIntOrNull() ?: throw IOException("Không đọc được chiều rộng video.")
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                    ?.toIntOrNull() ?: throw IOException("Không đọc được chiều cao video.")
+                Triple(duration, width, height)
+            } finally {
+                retriever.release()
+            }
+            val (duration, width, height) = metadata
+            if (duration <= 0L || duration > MAX_DURATION_MS) {
+                throw IOException("Video phải dài từ 1 ms đến tối đa 10 phút.")
+            }
+            if (width <= 0 || height <= 0 || width > MAX_WIDTH || height > MAX_HEIGHT) {
+                throw IOException("Độ phân giải video vượt giới hạn 4K.")
+            }
+            return Request(source.absolutePath, destination.absolutePath, mode, duration, width, height)
+        } catch (failure: Exception) {
+            destination.delete()
+            throw failure
+        }
+    }
+
+    fun clearImportedVideos() {
+        File(appContext.cacheDir, "face_swap/videos")
+            .listFiles()?.forEach { if (it.isFile) it.delete() }
+    }
+}
