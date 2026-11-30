@@ -8,6 +8,7 @@ import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
@@ -53,8 +54,6 @@ internal class FaceSwapVideoImporter(context: Context) {
         if (!source.isFile || !source.canRead() || source.length() <= 0L) {
             throw IOException("Ảnh khuôn mặt nguồn không còn hợp lệ.")
         }
-        val mime = resolver.getType(videoUri)?.lowercase()
-        if (mime != "video/mp4") throw IOException("Hiện chỉ nhận video MP4.")
         val directory = File(appContext.cacheDir, "face_swap/videos")
         if (!directory.exists() && !directory.mkdirs()) {
             throw IOException("Không tạo được vùng lưu video riêng tư.")
@@ -77,6 +76,9 @@ internal class FaceSwapVideoImporter(context: Context) {
                 }
             }
             if (total == 0L) throw IOException("Video rỗng.")
+            if (!hasMp4FileTypeBox(destination)) {
+                throw IOException("Tệp được chọn không có chữ ký container MP4 hợp lệ.")
+            }
 
             val retriever = MediaMetadataRetriever()
             val metadata = try {
@@ -141,6 +143,17 @@ internal class FaceSwapVideoImporter(context: Context) {
         } catch (failure: Exception) {
             destination.delete()
             throw failure
+        }
+    }
+
+    /** Provider MIME labels are inconsistent, so verify the ISO-BMFF ftyp box. */
+    private fun hasMp4FileTypeBox(file: File): Boolean {
+        if (file.length() < 12L) return false
+        return RandomAccessFile(file, "r").use { input ->
+            input.seek(4L)
+            val boxType = ByteArray(4)
+            input.readFully(boxType)
+            boxType.contentEquals(byteArrayOf(102, 116, 121, 112))
         }
     }
 
