@@ -18,7 +18,6 @@ import java.util.UUID
  */
 internal class FaceSwapVideoImporter(context: Context) {
     private val appContext = context.applicationContext
-    private val resolver = appContext.contentResolver
 
     companion object {
         const val MAX_VIDEO_BYTES = 500L * 1024L * 1024L
