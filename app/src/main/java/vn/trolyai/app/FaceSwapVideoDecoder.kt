@@ -47,6 +47,10 @@ internal class FaceSwapVideoDecoder {
         cancelled = true
     }
 
+    /**
+     * Prepare this decoder for a new job. Call only while decode() is not running.
+     * A cancel request made before decode() starts is intentionally preserved.
+     */
     fun resetCancellation() {
         cancelled = false
     }
@@ -57,7 +61,8 @@ internal class FaceSwapVideoDecoder {
         consumer: FrameConsumer,
         maxFrames: Int = MAX_DECODED_FRAMES
     ): DecodeResult {
-        cancelled = false
+        // Do not clear cancellation here: cancel() may have been requested just
+        // before this method starts. The owner explicitly resets between jobs.
         val file = File(videoPath)
         if (!file.isFile || !file.canRead() || file.length() <= 0L) {
             throw IOException("Không thể đọc tệp video đầu vào.")
@@ -162,13 +167,10 @@ internal class FaceSwapVideoDecoder {
                         }
                     }
                     outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        val outputFormat = decoder.outputFormat
-                        val colorFormat = if (outputFormat.containsKey(MediaFormat.KEY_COLOR_FORMAT)) {
-                            outputFormat.getInteger(MediaFormat.KEY_COLOR_FORMAT)
-                        } else MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
-                        if (colorFormat != MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) {
-                            throw IOException("Decoder đổi sang định dạng màu không hỗ trợ xuất Image YUV.")
-                        }
+                        // Do not reject based only on KEY_COLOR_FORMAT here.
+                        // Android's getOutputImage() is the authoritative check:
+                        // some codecs expose an Image even when the reported
+                        // color-format integer differs across implementations.
                         madeProgress = true
                     }
                     outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> madeProgress = true
