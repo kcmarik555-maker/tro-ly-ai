@@ -1256,10 +1256,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         post("onFaceSwapVideoStatus", "Đang nhập và kiểm tra video MP4...")
         mediaExecutor.execute {
+            var newlyImportedSource: java.io.File? = null
             try {
-                val sourceImage = faceSwapImporter.importImage(sourceUri)
-                val request = faceSwapVideoImporter.importSession(sourceImage.absolutePath, uri, faceSwapMode)
+                newlyImportedSource = faceSwapImporter.importImage(sourceUri)
+                val request = faceSwapVideoImporter.importSession(newlyImportedSource.absolutePath, uri, faceSwapMode)
+                val previousRequest = faceSwapVideoRequest
                 faceSwapVideoRequest = request
+                previousRequest?.let { previous ->
+                    if (previous.sourceFaceImagePath != request.sourceFaceImagePath) {
+                        java.io.File(previous.sourceFaceImagePath).delete()
+                    }
+                    if (previous.targetVideoPath != request.targetVideoPath) {
+                        java.io.File(previous.targetVideoPath).delete()
+                    }
+                }
                 val info = JSONObject().apply {
                     put("ready", true)
                     put("durationMs", request.durationMs)
@@ -1271,7 +1281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapVideoReady", info.toString())
                 post("onFaceSwapVideoStatus", info.getString("message"))
             } catch (e: Exception) {
-                faceSwapVideoRequest = null
+                newlyImportedSource?.delete()
                 post("onFaceSwapVideoStatus", "Không tạo được phiên video: " + (e.message ?: "lỗi không rõ"))
             }
         }
