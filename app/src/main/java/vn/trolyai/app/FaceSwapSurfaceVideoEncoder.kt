@@ -331,6 +331,9 @@ internal class FaceSwapSurfaceVideoEncoder(
     fun finish(): File {
         check(started && !closed) { "Encoder chưa sẵn sàng." }
         try {
+            if (cancelRequested) {
+                throw IOException("Tác vụ mã hóa đã bị hủy.")
+            }
             codec!!.signalEndOfInputStream()
             var loops = 0
             while (!drain(endOfStream = true)) {
