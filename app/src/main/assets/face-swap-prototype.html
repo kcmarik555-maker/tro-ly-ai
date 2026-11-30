@@ -24,13 +24,13 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p class="sub">Thay khuôn mặt · xử lý cục bộ (prototype giao diện)</p>
 <section class="card">
 <label>1. Ảnh khuôn mặt nguồn</label>
-<label class="pick" for="source">Chọn ảnh khuôn mặt</label>
+<button class="pick" type="button" id="pickSource">Chọn ảnh khuôn mặt</button>
 <input id="source" type="file" accept="image/*">
 <img id="sourcePreview" class="preview" alt="Xem trước ảnh nguồn">
 </section>
 <section class="card">
 <label>2. Ảnh đích</label>
-<label class="pick" for="target">Chọn ảnh muốn thay mặt</label>
+<button class="pick" type="button" id="pickTarget">Chọn ảnh muốn thay mặt</button>
 <input id="target" type="file" accept="image/*">
 <img id="targetPreview" class="preview" alt="Xem trước ảnh đích">
 </section>
@@ -41,14 +41,21 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <button id="start" class="btn" disabled>Bắt đầu thay mặt</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p>
 </section>
-<p class="foot">Prototype giao diện — chưa kết nối mô hình AI. Ảnh chỉ được xem trong trang này; xử lý thực tế và lưu file chưa được triển khai. Hãy dùng hình ảnh có sự cho phép.</p>
+<p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. Hiện tại mới kiểm tra và chuẩn bị phiên; mô hình AI thay mặt và lưu kết quả chưa được tích hợp. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
 <script>
 const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status');
-function preview(input,imgId){const file=input.files?.[0];const img=document.getElementById(imgId);if(!file){img.removeAttribute('src');img.style.display='none';return}const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;img.style.display='block';start.disabled=!(source.files?.length&&target.files?.length);status.textContent=start.disabled?'Chọn đủ 2 ảnh để tiếp tục.':'Đã chọn ảnh. Chức năng AI chưa được tích hợp.'}
+let nativeSessionReady=false;
+function updateReady(){start.disabled=!(nativeSessionReady || (source.files?.length&&target.files?.length));}
+function preview(input,imgId){const file=input.files?.[0];const img=document.getElementById(imgId);if(!file){img.removeAttribute('src');img.style.display='none';return}const url=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(url);img.src=url;img.style.display='block';updateReady();status.textContent='Đã chọn ảnh trong trình duyệt. Trên Android, hãy dùng nút chọn ảnh để nhập vào vùng lưu trữ riêng của ứng dụng.'}
 source.addEventListener('change',()=>preview(source,'sourcePreview'));target.addEventListener('change',()=>preview(target,'targetPreview'));
-document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.'}));
-start.addEventListener('click',()=>status.textContent='Chưa thể xử lý: pipeline AI chưa được kết nối. Prototype này chỉ chọn và xem trước ảnh.');
+document.getElementById('pickSource').addEventListener('click',()=>{if(window.Android?.pickFaceSwapSource){Android.pickFaceSwapSource();}else source.click();});
+document.getElementById('pickTarget').addEventListener('click',()=>{if(window.Android?.pickFaceSwapTarget){Android.pickFaceSwapTarget();}else target.click();});
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
+start.addEventListener('click',()=>status.textContent=nativeSessionReady?'Hai ảnh đã được nhập và kiểm tra. Chưa thể thay mặt vì mô hình AI chưa được tích hợp.':'Chưa có phiên ảnh hợp lệ. Hãy chọn cả ảnh nguồn và ảnh đích.');
+window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
+window.onFaceSwapSessionReady=function(raw){try{const data=JSON.parse(raw);nativeSessionReady=!!data.ready;status.textContent=data.message||'Đã chuẩn bị phiên ảnh.';updateReady();}catch(_){status.textContent='Không đọc được trạng thái phiên ảnh.';}};
+window.onFaceSwapSessionCleared=function(){nativeSessionReady=false;updateReady();status.textContent='Đã xóa phiên ảnh và ảnh tạm.';};
 </script>
 </body>
 </html>
