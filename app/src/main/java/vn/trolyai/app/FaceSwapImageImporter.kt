@@ -81,6 +81,33 @@ internal class FaceSwapImageImporter(context: Context) {
         }
     }
 
+    /**
+     * Import both inputs as one transaction. If the target import fails, remove
+     * the already-imported source so a half-created session is not left behind.
+     */
+    fun importSession(
+        sourceUri: Uri,
+        targetUri: Uri,
+        mode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
+    ): FaceSwapSession.Request {
+        val source = import(sourceUri)
+        try {
+            val target = import(targetUri)
+            val request = FaceSwapSession.Request(
+                sourceImagePath = source.absolutePath,
+                targetImagePath = target.absolutePath,
+                mode = mode
+            )
+            when (val validation = FaceSwapSession.validate(request)) {
+                is FaceSwapSession.Validation.Valid -> return validation.request
+                is FaceSwapSession.Validation.Invalid -> throw IOException(validation.reason)
+            }
+        } catch (failure: Exception) {
+            source.delete()
+            throw failure
+        }
+    }
+
     /** Remove only this feature's imported temporary images. */
     fun clearImportedImages() {
         File(appContext.cacheDir, "face_swap/imports")
