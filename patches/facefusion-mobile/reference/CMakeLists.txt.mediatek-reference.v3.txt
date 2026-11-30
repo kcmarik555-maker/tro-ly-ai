@@ -2,9 +2,6 @@ cmake_minimum_required(VERSION 3.22.1)
 project(ffnative)
 
 option(FF_MEDIATEK_ONLY "Build without Qualcomm QNN runtime" OFF)
-if(FF_MEDIATEK_ONLY AND NOT FF_NCNN)
-    message(FATAL_ERROR "FF_MEDIATEK_ONLY=ON requires FF_NCNN=ON")
-endif()
 
 # The same four objects the headless CLI links (work/native/ffswap_main.cpp), plus the JNI
 # bridge.  Keeping them identical is what makes the CLI a valid harness for the app.
@@ -44,6 +41,9 @@ target_compile_options(ffnative PRIVATE -O3 -fvisibility=hidden -Wall)
 # roots (the source tree's net.h and the build tree's generated platform.h / layer
 # registries, which ncnn's own headers include unqualified).
 option(FF_NCNN "Link the ncnn backend for non-Qualcomm parts" OFF)
+if(FF_MEDIATEK_ONLY AND NOT FF_NCNN)
+    message(FATAL_ERROR "FF_MEDIATEK_ONLY=ON requires FF_NCNN=ON")
+endif()
 set(NCNN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../ncnn" CACHE PATH "staged ncnn tree")
 if(FF_NCNN)
     if(NOT EXISTS "${NCNN_DIR}/lib/libncnn.a")
