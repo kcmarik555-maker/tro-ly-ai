@@ -1518,12 +1518,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } else if (requestCode == 110 && resultCode == RESULT_OK) {
             val uri = data?.data
+            if (uri != null) try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             if (uri != null) acceptFaceSwapVideo(uri)
             else post("onFaceSwapVideoStatus", "Không nhận được video đã chọn.")
         } else if (requestCode == 110 && resultCode == RESULT_CANCELED) {
             post("onFaceSwapVideoStatus", "Đã hủy chọn video.")
         } else if ((requestCode == 108 || requestCode == 109) && resultCode == RESULT_OK) {
             val uri = data?.data
+            if (uri != null) try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             if (uri != null) acceptFaceSwapImage(requestCode, uri)
             else post("onFaceSwapStatus", "Không nhận được ảnh đã chọn.")
         } else if ((requestCode == 108 || requestCode == 109) && resultCode == RESULT_CANCELED) {
