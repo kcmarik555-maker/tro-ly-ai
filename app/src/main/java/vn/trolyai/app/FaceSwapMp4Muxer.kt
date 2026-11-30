@@ -189,11 +189,12 @@ internal class FaceSwapMp4Muxer(
             muxer = null
             started = false
             closed = true
-            finished = true
             if (!outputFile.isFile || outputFile.length() <= 0L || outputFile.length() > maxOutputBytes) {
-                outputFile.delete()
                 throw IOException("Tệp MP4 hoàn tất không hợp lệ hoặc vượt giới hạn.")
             }
+            // Mark success only after validating the finalized file. If
+            // validation fails, the catch path must still delete the artifact.
+            finished = true
             return outputFile
         } catch (failure: Exception) {
             failAndDelete()
