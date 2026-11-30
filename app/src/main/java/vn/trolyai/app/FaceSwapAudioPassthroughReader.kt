@@ -94,10 +94,11 @@ internal class FaceSwapAudioPassthroughReader(
      * next call because its data buffer is reused.
      */
     @Throws(IOException::class)
-    fun readNext(): Sample? {
+    fun readNext(maxPresentationTimeUs: Long = Long.MAX_VALUE): Sample? {
         check(opened && !closed) { "Audio reader chưa được mở." }
+        require(maxPresentationTimeUs >= 0L) { "Mốc thời gian âm thanh không hợp lệ." }
         val ptsUs = extractor.sampleTime
-        if (ptsUs < 0L) return null
+        if (ptsUs < 0L || ptsUs > maxPresentationTimeUs) return null
         if (lastPresentationTimeUs >= 0L && ptsUs <= lastPresentationTimeUs) {
             throw IOException("Timestamp mẫu AAC không tăng đơn điệu.")
         }
@@ -113,6 +114,9 @@ internal class FaceSwapAudioPassthroughReader(
             throw IOException("Kích thước mẫu AAC không hợp lệ hoặc vượt buffer.")
         }
         val flags = extractor.sampleFlags
+        if ((flags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+            throw IOException("Không hỗ trợ mẫu AAC được mã hóa.")
+        }
         buffer.position(0)
         buffer.limit(size)
         val info = MediaCodec.BufferInfo().apply {
