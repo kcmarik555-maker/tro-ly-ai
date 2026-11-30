@@ -124,7 +124,11 @@ internal class FaceSwapVideoPipeline(
             val audioFormat = if (audioTrackIndex != null) {
                 val reader = FaceSwapAudioPassthroughReader(videoPath, audioTrackIndex)
                 audioReader = reader
-                reader.open()
+                val openedFormat = reader.open()
+                if (cancelRequested) {
+                    throw IOException("Tác vụ xử lý video đã bị hủy.")
+                }
+                openedFormat
             } else null
 
             encoder = FaceSwapSurfaceVideoEncoder(
@@ -139,7 +143,13 @@ internal class FaceSwapVideoPipeline(
             activeEncoder = encoder
             if (cancelRequested) encoder.requestCancel()
             val inputSurface = encoder.start()
+            if (cancelRequested) {
+                throw IOException("Tác vụ xử lý video đã bị hủy.")
+            }
             renderer = FaceSwapEglRenderer(inputSurface, targetWidth, targetHeight)
+            if (cancelRequested) {
+                throw IOException("Tác vụ xử lý video đã bị hủy.")
+            }
 
             decoder = FaceSwapVideoDecoder()
             activeDecoder = decoder
