@@ -101,6 +101,7 @@ internal class FaceSwapVideoPipeline(
         var encoder: FaceSwapSurfaceVideoEncoder? = null
         var renderer: FaceSwapEglRenderer? = null
         var audioReader: FaceSwapAudioPassthroughReader? = null
+        var audioSamplesWritten = 0L
         var decodeFirstFramePending = true
         var completed = false
         try {
@@ -165,6 +166,7 @@ internal class FaceSwapVideoPipeline(
                             while (true) {
                                 val sample = activeAudioReader.readNext(frameTimeUs) ?: break
                                 activeEncoder.writeAudioSample(sample.data, sample.info)
+                                audioSamplesWritten++
                                 activeAudioReader.advance()
                             }
                         }
@@ -194,9 +196,21 @@ internal class FaceSwapVideoPipeline(
                 while (true) {
                     val sample = activeAudioReader.readNext(durationUs) ?: break
                     activeEncoder.writeAudioSample(sample.data, sample.info)
+                    audioSamplesWritten++
                     activeAudioReader.advance()
                 }
             }
+
+            if (audioReader != null && audioSamplesWritten == 0L) {
+                throw IOException(
+                    "Track AAC không có mẫu nào trong khoảng thời lượng video; " +
+                        "không thể xuất bản MP4 có âm thanh."
+                )
+            }
+
+            // A source AAC track may legitimately start after video time zero
+            // or end before the video duration. Keep its original timestamps;
+            // do not synthesize silence or stretch the track to fill the video.
 
             // Disconnect EGL first, but retain the Java input Surface until
             // the encoder has received EOS and drained its final output buffers.
