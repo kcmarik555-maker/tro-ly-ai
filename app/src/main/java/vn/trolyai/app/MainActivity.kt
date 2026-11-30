@@ -62,6 +62,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapRequest: FaceSwapSession.Request? = null
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
+    private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
+    @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
@@ -784,6 +786,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
+        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/mp4") }
         @JavascriptInterface fun setFaceSwapMode(mode: String) {
             val parsed = when (mode.lowercase()) {
                 "cpu" -> FaceSwapSession.Mode.CPU
@@ -798,8 +801,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapSourceUri = null
             faceSwapTargetUri = null
             faceSwapRequest = null
+            faceSwapVideoRequest = null
             faceSwapMode = FaceSwapSession.Mode.AUTO
-            mediaExecutor.execute { faceSwapImporter.clearImportedImages() }
+            mediaExecutor.execute {
+                faceSwapImporter.clearImportedImages()
+                faceSwapVideoImporter.clearImportedVideos()
+            }
             post("onFaceSwapSessionCleared", "")
         }
         @JavascriptInterface fun pickCollageImages() { openMediaPicker(107, "image/*") }
@@ -1226,17 +1233,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun openFaceSwapPicker(requestCode: Int) {
+    private fun openFaceSwapPicker(requestCode: Int, mime: String = "image/*") {
         runOnUiThread {
             try {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "image/*"
+                    type = mime
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 startActivityForResult(intent, requestCode)
             } catch (e: Exception) {
                 post("onFaceSwapStatus", "Không mở được trình chọn ảnh: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
+    }
+
+    private fun acceptFaceSwapVideo(uri: android.net.Uri) {
+        val sourceUri = faceSwapSourceUri
+        if (sourceUri == null) {
+            post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước.")
+            return
+        }
+        post("onFaceSwapVideoStatus", "Đang nhập và kiểm tra video MP4...")
+        mediaExecutor.execute {
+            try {
+                val sourceImage = faceSwapImporter.import(sourceUri)
+                val request = faceSwapVideoImporter.importSession(sourceImage.absolutePath, uri, faceSwapMode)
+                faceSwapVideoRequest = request
+                val info = JSONObject().apply {
+                    put("ready", true)
+                    put("durationMs", request.durationMs)
+                    put("width", request.width)
+                    put("height", request.height)
+                    put("mode", request.mode.name.lowercase())
+                    put("message", "Đã nhập video MP4 và kiểm tra thông số. Engine thay mặt theo từng khung hình chưa được tích hợp.")
+                }
+                post("onFaceSwapVideoReady", info.toString())
+                post("onFaceSwapVideoStatus", info.getString("message"))
+            } catch (e: Exception) {
+                faceSwapVideoRequest = null
+                post("onFaceSwapVideoStatus", "Không tạo được phiên video: " + (e.message ?: "lỗi không rõ"))
             }
         }
     }
@@ -1480,6 +1516,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
                 processSelectedMedia(uri, isVideo)
             }
+        } else if (requestCode == 110 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) acceptFaceSwapVideo(uri)
+            else post("onFaceSwapVideoStatus", "Không nhận được video đã chọn.")
+        } else if (requestCode == 110 && resultCode == RESULT_CANCELED) {
+            post("onFaceSwapVideoStatus", "Đã hủy chọn video.")
         } else if ((requestCode == 108 || requestCode == 109) && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) acceptFaceSwapImage(requestCode, uri)
