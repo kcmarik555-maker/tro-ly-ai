@@ -27,6 +27,13 @@ internal class FaceSwapVideoImporter(context: Context) {
         private const val BUFFER_SIZE = 128 * 1024
     }
 
+    private data class ProbedMetadata(
+        val durationMs: Long,
+        val width: Int,
+        val height: Int,
+        val rotationDegrees: Int
+    )
+
     data class Request(
         val sourceFaceImagePath: String,
         val targetVideoPath: String,
@@ -82,14 +89,14 @@ internal class FaceSwapVideoImporter(context: Context) {
                     ?.toIntOrNull() ?: throw IOException("Không đọc được chiều cao video.")
                 val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                     ?.toIntOrNull()?.let { ((it % 360) + 360) % 360 } ?: 0
-                arrayOf(duration, width, height, rotation)
+                ProbedMetadata(duration, width, height, rotation)
             } finally {
                 retriever.release()
             }
-            val duration = metadata[0]
-            val width = metadata[1].toInt()
-            val height = metadata[2].toInt()
-            val rotation = metadata[3].toInt()
+            val duration = metadata.durationMs
+            val width = metadata.width
+            val height = metadata.height
+            val rotation = metadata.rotationDegrees
 
             // Probe actual tracks rather than trusting only the provider MIME label.
             val extractor = MediaExtractor()
