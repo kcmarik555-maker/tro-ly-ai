@@ -108,9 +108,11 @@ internal class FaceSwapVideoPipeline(
             }
 
             // EGL must be torn down on the same GL thread before encoder EOS.
-            renderer.close()
+            val activeRenderer = renderer ?: throw IOException("EGL renderer không còn sẵn sàng.")
+            activeRenderer.close()
             renderer = null
-            val output = encoder.finish()
+            val activeEncoder = encoder ?: throw IOException("Encoder không còn sẵn sàng.")
+            val output = activeEncoder.finish()
             completed = true
             return Result(
                 outputFile = output,
