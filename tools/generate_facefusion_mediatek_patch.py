@@ -93,11 +93,18 @@ def main() -> int:
                   file=sys.stderr)
             return 2
 
-        actual_blob = git_output(upstream, "hash-object", str(source_path))
+        actual_blob = git_output(upstream, "rev-parse", f"HEAD:{target}")
         if actual_blob != expected_blob:
             print(
-                f"error: source differs from pinned blob: {target}\n"
+                f"error: HEAD blob differs from pinned source: {target}\n"
                 f"  expected {expected_blob}\n  actual   {actual_blob}",
+                file=sys.stderr,
+            )
+            return 2
+        dirty = git_output(upstream, "status", "--porcelain", "--", target)
+        if dirty:
+            print(
+                f"error: source has local modifications: {target}\n{dirty}",
                 file=sys.stderr,
             )
             return 2
