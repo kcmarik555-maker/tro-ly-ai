@@ -301,8 +301,8 @@ Static inspection of the dispatcher reference shows QNN-specific calls remain te
 - The reference CMake still has not been applied to the pinned upstream checkout or tested with Android CMake/NDK. The next meaningful integration step remains generating exact apply-ready diffs for the pinned upstream SHA and then running both ncnn-only and ordinary dual-backend builds.
 
 ## Pinned-source patch generator (2026-11-30)
-- Added `tools/generate_facefusion_mediatek_patch.py` to generate a conventional unified diff from the reviewed reference copies for `ffnn.cpp`, `ffjni.cpp`, `CMakeLists.txt`, and `ModelPaths.kt`.
-- The script refuses to run unless the supplied FaceFusion Mobile checkout is exactly pinned at `afe1467e4c50c05c401283caedd3795d9d2d88d1` and each of the four source files matches its recorded Git blob ID. This also rejects locally edited source files.
+- Added `tools/generate_facefusion_mediatek_patch.py` to generate a conventional unified diff from the reviewed reference copies for `ffnn.cpp`, `ffjni.cpp`, `CMakeLists.txt`, `build.gradle.kts`, and `ModelPaths.kt`.
+- The script refuses to run unless the supplied FaceFusion Mobile checkout is exactly pinned at `afe1467e4c50c05c401283caedd3795d9d2d88d1` and each of the five source files matches its recorded Git blob ID. This also rejects locally edited source files.
 - Usage from the `tro-ly-ai` repository root:
 
 ```bash
@@ -311,5 +311,5 @@ python3 tools/generate_facefusion_mediatek_patch.py \
   --output /tmp/facefusion-mediatek.patch
 ```
 
-- The generated patch is an unapplied review artifact. Inspect it, run `git apply --check` in the upstream checkout, then apply only after reviewing every hunk. The generator does not patch Gradle configuration, the model downloader, API service, manifest, or UI, and it does not run CMake/Gradle or compile the app.
+- The Gradle reference sets `-PmediatekOnly=true` as the opt-in, requires staged ncnn, skips QNN staging, passes `FF_MEDIATEK_ONLY=ON` to CMake, and excludes QNN runtime `.so` files from APK packaging. It does not change the model manifest or downloader implementation.\n- The generated patch is an unapplied review artifact. Inspect it, run `git apply --check` in the upstream checkout, then apply only after reviewing every hunk. The generator does not patch Gradle configuration, the model downloader, API service, manifest, or UI, and it does not run CMake/Gradle or compile the app.
 - No patch has been generated or applied in an upstream checkout in this environment. No native build or APK test has been performed.
