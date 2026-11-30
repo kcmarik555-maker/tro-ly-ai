@@ -127,17 +127,28 @@ internal class FaceSwapMp4Muxer(
         isVideo: Boolean
     ) {
         check(!closed && !finished && started) { "Muxer chưa sẵn sàng." }
-        if (track < 0) throw IOException(if (isVideo) "Chưa có track video." else "Không có track âm thanh.")
+        if (track < 0) {
+            failAndDelete()
+            throw IOException(if (isVideo) "Chưa có track video." else "Không có track âm thanh.")
+        }
         if (info.size <= 0) return
         if (info.offset < 0 || info.offset.toLong() + info.size > data.limit().toLong()) {
+            failAndDelete()
             throw IOException("Vùng dữ liệu codec không hợp lệ.")
         }
-        if (info.presentationTimeUs < 0L) throw IOException("Timestamp mẫu codec không hợp lệ.")
+        if (info.presentationTimeUs < 0L) {
+            failAndDelete()
+            throw IOException("Timestamp mẫu codec không hợp lệ.")
+        }
         val previousPts = if (isVideo) lastVideoPtsUs else lastAudioPtsUs
         if (info.presentationTimeUs <= previousPts) {
+            failAndDelete()
             throw IOException("Timestamp mẫu không tăng đơn điệu.")
         }
-        if (outputFile.length() > maxOutputBytes) throw IOException("Video đầu ra vượt giới hạn dung lượng.")
+        if (outputFile.length() > maxOutputBytes) {
+            failAndDelete()
+            throw IOException("Video đầu ra vượt giới hạn dung lượng.")
+        }
         val sampleInfo = MediaCodec.BufferInfo().apply {
             set(info.offset, info.size, info.presentationTimeUs, info.flags)
         }
