@@ -11,7 +11,7 @@ Status: input selection/private-cache validation and prototype decode → EGL re
 - Source face image is imported and validated through `FaceSwapImageImporter`.
 - Video bytes are copied with a bounded streaming buffer into app-private cache.
 - Container metadata is read with `MediaMetadataRetriever` (duration, coded dimensions, rotation).
-- Actual tracks are enumerated with `MediaExtractor`; the importer requires a video track and records video/audio MIME types plus frame rate when available.
+- Actual tracks are enumerated with `MediaExtractor`; the importer requires a video track and records video/audio MIME types plus frame rate when available. For the first audio-passthrough design, it also records the audio track index, sample rate, and channel count when valid, and marks only AAC with valid sample-rate/channel metadata as a passthrough candidate. This is preflight metadata only: no audio samples are copied yet, and the flag does not guarantee that a particular device/container combination will mux successfully.
 - MP4 signature check is a lightweight container pre-check, not a full structural/security validation; `MediaExtractor` probing remains required.
 - Track probing is metadata-only: it does not decode or transform frames.
 - Temporary video is deleted on any copy/probe/validation failure.
