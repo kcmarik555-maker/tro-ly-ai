@@ -313,3 +313,6 @@ python3 tools/generate_facefusion_mediatek_patch.py \
 
 - The Gradle reference sets `-PmediatekOnly=true` as the opt-in, requires staged ncnn, skips QNN staging, passes `FF_MEDIATEK_ONLY=ON` to CMake, and excludes QNN runtime `.so` files from APK packaging. It does not change the model manifest or downloader implementation.\n- The generated patch is an unapplied review artifact. Inspect it, run `git apply --check` in the upstream checkout, then apply only after reviewing every hunk. The generator does not patch Gradle configuration, the model downloader, API service, manifest, or UI, and it does not run CMake/Gradle or compile the app.
 - No patch has been generated or applied in an upstream checkout in this environment. No native build or APK test has been performed.
+
+### Patch generator integrity check refinement
+- The generator now compares the Git object ID recorded in `HEAD:path` with the pinned blob ID, then separately rejects a dirty working-tree path. This avoids false failures caused by Windows CRLF checkout conversion while still refusing locally edited inputs.
