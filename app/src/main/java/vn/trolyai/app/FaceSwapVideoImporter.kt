@@ -273,9 +273,13 @@ internal class FaceSwapVideoImporter(context: Context) {
         }
         val entries = directory.listFiles()
             ?: throw IOException("Không thể liệt kê video trong cache để dọn dẹp.")
+        val unexpected = entries.filterNot { it.isFile }
+        if (unexpected.isNotEmpty()) {
+            throw IOException("Cache video chứa ${unexpected.size} mục không phải tệp; không tự ý xóa thư mục con.")
+        }
         var failedDeletes = 0
         entries.forEach { entry ->
-            if (entry.isFile && !entry.delete() && entry.exists()) {
+            if (!entry.delete() && entry.exists()) {
                 failedDeletes++
             }
         }
