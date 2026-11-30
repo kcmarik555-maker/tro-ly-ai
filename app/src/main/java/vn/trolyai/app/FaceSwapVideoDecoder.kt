@@ -187,7 +187,10 @@ internal class FaceSwapVideoDecoder {
                             )
                             inputEnded = true
                         } else {
-                            val pts = extractor.sampleTime.coerceAtLeast(0L)
+                            val pts = extractor.sampleTime
+                            if (pts < 0L) {
+                                throw IOException("Timestamp mẫu video đầu vào không hợp lệ.")
+                            }
                             decoder.queueInputBuffer(inputIndex, 0, sampleSize, pts, 0)
                             extractor.advance()
                         }
