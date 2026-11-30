@@ -4,7 +4,7 @@ Status: input selection and private-cache validation are implemented. Frame-leve
 
 ## Supported input in the current preparation stage
 
-- Container: ISO-BMFF/MP4; the importer checks the `ftyp` box and then requires Android `MediaExtractor` to parse a video track. Provider MIME labels are not trusted as the sole validator.
+- The picker accepts video providers using generic MIME labels (`video/*`); the importer then checks the ISO-BMFF/MP4 `ftyp` box and requires Android `MediaExtractor` to parse a video track. Non-MP4 selections are rejected. Provider MIME labels are not trusted as the sole validator.
 - Maximum source file: 500 MiB.
 - Maximum duration: 10 minutes.
 - Maximum display dimensions after applying 90°/270° rotation: 3840 × 2160. Rotation metadata is retained in the request.
