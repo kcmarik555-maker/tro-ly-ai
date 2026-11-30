@@ -100,3 +100,24 @@ Confirmed observations:
 - Gradle plugin and dependency repositories are `google()`, `mavenCentral()`, and `gradlePluginPortal()`; app dependencies are versioned in the app module. This is useful provenance information but not a complete dependency lock/verification policy.
 - In the reviewed Gradle module, local prebuilt native libraries can be staged and used. For our release, disable that path and compile native libraries from pinned source in CI; never import opaque prebuilt .so files.
 Scope limitation: this is a targeted source review of the listed files at the pinned commit, not a complete malware audit of every Kotlin/C++ source, dependency, model file, or built APK. No dynamic analysis, network capture, independent malware scan, or device install test has been performed.
+
+
+## Follow-up source audit: video pipeline and media-file handling (2026-11-30)
+Reviewed additional Kotlin sources at upstream SHA `afe1467e4c50c05c401283caedd3795d9d2d88d1`: `VideoSwapper.kt`, `VideoFrames.kt`, and selected media import/lifecycle paths in `MainActivity.kt`.
+
+### Positive controls observed
+- Video decoding is streamed through `MediaExtractor` / `MediaCodec`; it does not intentionally load the entire decoded video into one bitmap array.
+- The encoder checks device-reported AVC size/rate capabilities and clamps output dimensions/bitrate before starting.
+- Audio-copy failure is logged while preserving the already encoded video, rather than discarding all video work.
+- The source uses the Android content picker for normal media import and copies selected items into app cache/private storage for path-based decoders.
+- `VideoFrames.sample` has a bounded frame count (default 64), and its documented contract treats zero decoded samples as unknown rather than safe.
+
+### Release-blocking issues / hardening required
+1. **Codec/resource cleanup is not uniformly protected by a function-wide `finally`.** The video loop allocates extractor, decoder, encoder and muxer resources. The normal completion path releases them, and one early no-frame path has explicit cleanup, but exceptions from frame conversion, native processing, encoder feeding, muxing, or cancellation-related operations can leave some resources unreleased and may leave a partial output file. Refactor ownership into a single `try/finally` cleanup path; make each release idempotent/safe and delete incomplete output on failure.
+2. **Global tracking state can remain set on the no-frame early-error path.** `NativePipe.setTrackPeriod(trackPeriod)` is called before decode. In the explicit `!muxing` branch the code releases media objects and throws before the normal trailing `NativePipe.setTrackPeriod(0)`. This can leak a video-only optimization setting into a later preview/run. Reset it from the same unconditional `finally` block.
+3. **Image-plane lifetime is not exception-safe in sampled-frame decoding.** `VideoFrames.sample` closes the output `Image` after YUV conversion and invokes the callback, but an exception during conversion/callback can bypass `image.close()`. Use `try/finally` around every acquired output image and ensure output buffers are released in a corresponding `finally`.
+4. **Media imports have no explicit byte-size / duration guard in the reviewed copy paths.** Target video, voice audio, driver video and source images are copied from picker streams without an application-level maximum byte count in the inspected functions; source-image preservation also calls `readBytes()`, allocating the entire file in memory. This creates avoidable memory/disk-exhaustion risk when a user selects an unexpectedly huge or malformed file. Add streaming copies with per-media byte caps, free-space checks, cancellation, and clear errors; avoid `readBytes()` for unbounded input.
+5. **Temporary media lifecycle needs a full audit.** Fixed cache names such as `target.mp4` and `voice.audio` are reused. Confirm every failure, replacement, cancellation and app-exit path removes stale files and that concurrent jobs cannot overwrite each other's inputs. Use unique per-job directories/files and explicit cleanup ownership.
+
+### Scope and decision
+These are source-level observations from the listed functions, not proof of an exploitable vulnerability. No malicious media fuzzing, codec stress testing, dynamic analysis, APK scan, or device test was performed. Do not transplant the upstream video pipeline unchanged into a release. Prioritize exception-safe codec/image cleanup, unconditional native-state reset, and bounded streaming imports before any integration.
