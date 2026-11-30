@@ -91,8 +91,9 @@ internal class FaceSwapImageImporter(context: Context) {
         mode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     ): FaceSwapSession.Request {
         val source = importImage(sourceUri)
+        var target: File? = null
         try {
-            val target = importImage(targetUri)
+            target = importImage(targetUri)
             val request = FaceSwapSession.Request(
                 sourceImagePath = source.absolutePath,
                 targetImagePath = target.absolutePath,
@@ -104,6 +105,7 @@ internal class FaceSwapImageImporter(context: Context) {
             }
         } catch (failure: Exception) {
             source.delete()
+            target?.delete()
             throw failure
         }
     }
