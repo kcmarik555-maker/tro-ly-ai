@@ -1083,7 +1083,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val outputDir = getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: File(filesDir, "Movies")
                 if (!outputDir.exists() && !outputDir.mkdirs()) throw IllegalStateException("Không tạo được thư mục xuất video.")
                 val output = File(outputDir, "TroLyAI_" + System.currentTimeMillis() + ".mp4")
-                val transformer = Transformer.Builder(this@MainActivity).addListener(object : Transformer.Listener {
+                val transformer = Transformer.Builder(this@MainActivity)
+                    // Use Media3's trim optimization: when the source MP4/codec permits,
+                    // only the boundary GOP is re-encoded; otherwise Media3 falls back.
+                    .experimentalSetTrimOptimizationEnabled(true)
+                    .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         activeVideoTransformer = null
                         post("onVideoEditStatus", "Đã xuất MP4 thành công: " + output.absolutePath)
