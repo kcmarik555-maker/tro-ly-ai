@@ -1,0 +1,10 @@
+--- a/work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt
++++ b/work/android/app/src/main/java/com/facefusion/mobile/MainActivity.kt
+@@
+-                                onForceBackend =
+-                                    if (NativePipe.hasNcnnBackend()) ::onForceBackend
+-                                    else null,
++                                onForceBackend =
++                                    if (!BuildConfig.MEDIATEK_ONLY &&
++                                        NativePipe.hasNcnnBackend()) ::onForceBackend
++                                    else null,
