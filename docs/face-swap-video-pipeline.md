@@ -18,11 +18,17 @@ Status: input selection and private-cache validation are implemented. Frame-leve
 
 These are intake limits, not a promise that every 4K/10-minute video can be processed on the device. Actual limits must be tightened after memory, thermal, and sustained-performance tests on Dimensity 1200.
 
+## Decoder prototype now present
+
+`FaceSwapVideoDecoder` is a bounded, synchronous prototype that selects the first video track, looks for a platform decoder advertising flexible YUV420 output, and delivers one `Image` at a time to a callback. The callback must consume the image synchronously; the decoder closes it and releases the codec output buffer before continuing. It has cancellation and a hard frame-count ceiling (18,000), and releases codec/extractor resources in `finally`.
+
+This prototype is not wired into the UI or Face Swap model pipeline. Codec support varies by device and file; the flexible-YUV path, rotation handling, timestamps, variable frame rate, and sustained performance still require Android build and device tests. The decoder intentionally fails rather than silently switching to an unverified output format.
+
 ## Required processing design
 
 1. Probe video tracks, rotation, frame rate, duration, dimensions, and audio track before creating output.
-2. Decode with Android `MediaExtractor` + `MediaCodec`; do not decode the entire video into a bitmap array.
-3. Keep a bounded frame queue (initial target: 2–3 frames) and explicit cancellation/back-pressure.
+2. Use `FaceSwapVideoDecoder` as an unintegrated starting point for Android `MediaExtractor` + `MediaCodec`; do not decode the entire video into a bitmap array.
+3. Keep frame processing synchronous initially (one live `Image`); if pipelining is later added, use a bounded frame queue (initial target: 2–3 frames) and explicit cancellation/back-pressure.
 4. Detect a face on key/sample frames, then track the same face between detections. Re-detect after tracking confidence drops, scene cuts, or a configurable interval.
 5. Run alignment, identity embedding, swap model, and blending on the selected frame. Reuse model sessions and preallocated buffers; avoid per-frame model reload.
 6. GPU/Vulkan is opt-in only after runtime capability and correctness checks. Auto mode must fall back to CPU on initialization failure or validation mismatch. CPU mode must never attempt Vulkan.
