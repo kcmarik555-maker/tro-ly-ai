@@ -285,6 +285,12 @@ Caveats:
 ### Native dispatcher isolation follow-up
 Added `patches/face-swap-dimensity1200/reference/ffnn.cpp.mediatek-reference.v2.cpp`, based on the pinned upstream dispatcher. In MediaTek-only mode it defaults to ncnn, maps Auto directly to ncnn, rejects explicit QNN initialization, and compiles out QNN calls in open/release/execute/shape/name/device/variant dispatch. This is the missing link between excluding the QNN translation units in CMake and avoiding unresolved QNN symbols from the shared dispatcher.
 
-A further CMake reference was added at `patches/facefusion-mobile/reference/CMakeLists.txt.mediatek-reference.v3.txt` to avoid declaring `FF_NCNN` twice. The earlier v2 reference is retained as history; v3 is the preferred reference to review.
+CMake reference revisions are retained for review history. The latest is `patches/facefusion-mobile/reference/CMakeLists.txt.mediatek-reference.v4.txt`: it declares `FF_NCNN` before validating the MediaTek-only dependency and corrects the stale source-list comment (the target has six shared translation units, not four). The v3 file remains as the previous revision; v4 is the preferred reference to review.
 
 Static inspection of the dispatcher reference shows QNN-specific calls remain textually present only inside `#ifndef FF_MEDIATEK_ONLY` sections. This is not a preprocessor or compiler test; a real NDK build is still required to prove the guard boundaries and link result.
+
+
+### CMake reference review (2026-11-30)
+- Added `CMakeLists.txt.mediatek-reference.v4.txt`. It places the `FF_MEDIATEK_ONLY`/ `FF_NCNN` dependency check after the `FF_NCNN` option declaration, so the check reads the declared cache option rather than relying on an earlier undefined variable lookup.
+- Corrected the copied upstream comment that described the shared native target as four objects; the actual target list has six shared translation units before backend-specific sources.
+- This is still a reference configuration only. It has not been applied to the pinned upstream checkout, run through CMake configuration, compiled, or linked.
