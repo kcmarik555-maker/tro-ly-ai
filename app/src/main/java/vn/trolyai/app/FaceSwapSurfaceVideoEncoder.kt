@@ -86,9 +86,13 @@ internal class FaceSwapSurfaceVideoEncoder(
                 candidateCodec.start()
                 candidateStarted = true
 
+                // Construct the muxer before publishing candidate resources into
+                // object state. If construction fails, the catch block can release
+                // the local codec/surface without leaving stale fields behind.
+                val candidateMuxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
                 codec = candidateCodec
                 surface = candidateSurface
-                muxer = FaceSwapMp4Muxer(outputDirectory, rotationDegrees)
+                muxer = candidateMuxer
                 started = true
                 return candidateSurface
             } catch (failure: Exception) {
