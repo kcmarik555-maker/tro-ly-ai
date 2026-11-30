@@ -10,7 +10,10 @@ Status: input selection and private-cache validation are implemented. Frame-leve
 - Maximum coded dimensions: 3840 × 2160.
 - Source face image is imported and validated through `FaceSwapImageImporter`.
 - Video bytes are copied with a bounded streaming buffer into app-private cache.
-- Metadata is read with `MediaMetadataRetriever`; temporary file is deleted on any validation failure.
+- Container metadata is read with `MediaMetadataRetriever` (duration, coded dimensions, rotation).
+- Actual tracks are enumerated with `MediaExtractor`; the importer requires a video track and records video/audio MIME types plus frame rate when available.
+- Track probing is metadata-only: it does not decode or transform frames.
+- Temporary video is deleted on any copy/probe/validation failure.
 
 These are intake limits, not a promise that every 4K/10-minute video can be processed on the device. Actual limits must be tightened after memory, thermal, and sustained-performance tests on Dimensity 1200.
 
