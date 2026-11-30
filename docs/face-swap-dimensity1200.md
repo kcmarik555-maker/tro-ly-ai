@@ -89,3 +89,14 @@ Security decision for this derivative:
 - The current upstream manifest also requests CAMERA and RECORD_AUDIO (for optional live capture/lip-sync), foreground-service and notification permissions. For an image/video file-only first release, remove camera/microphone features and permissions entirely; request only the permissions strictly required for model download and user-visible background transfer. Use Android's system photo picker for media selection.
 - The upstream manifest's INTERNET permission is expected for model download. A truly offline build would require shipping legally distributable model files and removing network code/permission; do not claim offline while the downloader remains.
 These are release blockers, not completed mitigations. No APK has yet been produced or security-tested.
+
+## Follow-up source audit: concrete findings (2026-11-30)
+Reviewed the pinned `ModelDownload.kt` and Gradle configuration at upstream SHA `afe1467e4c50c05c401283caedd3795d9d2d88d1`.
+Confirmed observations:
+- The upstream app includes a user-selectable `hf-mirror.com` model source and persists that selection. This must be removed from our release build, not merely hidden in documentation.
+- Model downloads use Hugging Face's mutable `resolve/main/` path. The manifest is parsed from the network response at runtime. Its declared SHA-256 values are therefore not a trust anchor for all downloaded models.
+- The source pins SHA-256 values for a set of NSFW/content-gate models in app code. This is a positive integrity control for those specific files only; it does not authenticate the entire model manifest or all swap models.
+- The downloader uses ordinary `URL` / `HttpURLConnection`; redirect destinations are not explicitly constrained by an application-level HTTPS host allowlist in the reviewed code. The CDN redirect is described in source comments. The derivative must validate final URL scheme and host and fail closed on any unexpected redirect.
+- Gradle plugin and dependency repositories are `google()`, `mavenCentral()`, and `gradlePluginPortal()`; app dependencies are versioned in the app module. This is useful provenance information but not a complete dependency lock/verification policy.
+- In the reviewed Gradle module, local prebuilt native libraries can be staged and used. For our release, disable that path and compile native libraries from pinned source in CI; never import opaque prebuilt .so files.
+Scope limitation: this is a targeted source review of the listed files at the pinned commit, not a complete malware audit of every Kotlin/C++ source, dependency, model file, or built APK. No dynamic analysis, network capture, independent malware scan, or device install test has been performed.
