@@ -108,6 +108,12 @@ internal class FaceSwapEglRenderer(
         if (presentationTimeUs < 0L || rotationDegrees !in setOf(0, 90, 180, 270)) {
             throw IOException("Timestamp hoặc góc xoay khung hình không hợp lệ.")
         }
+        // EGL expects nanoseconds; reject values that would overflow during conversion.
+        val presentationTimeNs = try {
+            Math.multiplyExact(presentationTimeUs, 1_000L)
+        } catch (_: ArithmeticException) {
+            throw IOException("Presentation timestamp vượt giới hạn EGL.")
+        }
         if (image.width !in 1..3840 || image.height !in 1..2160) {
             throw IOException("Kích thước ảnh YUV vượt giới hạn.")
         }
@@ -174,7 +180,7 @@ internal class FaceSwapEglRenderer(
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             checkGl("Vẽ khung hình")
 
-            if (!EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeUs * 1000L)) {
+            if (!EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeNs)) {
                 throw IOException("Không đặt được presentation timestamp cho khung hình EGL.")
             }
             if (!EGL14.eglSwapBuffers(display, eglSurface)) {
