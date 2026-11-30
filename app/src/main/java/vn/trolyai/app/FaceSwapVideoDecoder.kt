@@ -30,7 +30,8 @@ internal class FaceSwapVideoDecoder {
     data class DecodeResult(
         val decodedFrames: Int,
         val lastPresentationTimeUs: Long,
-        val cancelled: Boolean
+        val cancelled: Boolean,
+        val frameLimitReached: Boolean
     )
 
     companion object {
@@ -103,6 +104,10 @@ internal class FaceSwapVideoDecoder {
             } ?: throw IOException("Thiết bị không có bộ giải mã $mime hỗ trợ xuất khung hình YUV.")
 
             decoder = MediaCodec.createByCodecName(codecInfo.name)
+            format.setInteger(
+                MediaFormat.KEY_COLOR_FORMAT,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
+            )
             decoder.configure(format, null, null, 0)
             decoder.start()
 
@@ -182,7 +187,7 @@ internal class FaceSwapVideoDecoder {
             if (frameCount == 0 && !cancelled) {
                 throw IOException("Không giải mã được khung hình video nào.")
             }
-            return DecodeResult(frameCount, lastPtsUs, cancelled || frameCount >= maxFrames)
+            return DecodeResult(frameCount, lastPtsUs, cancelled, frameCount >= maxFrames && !cancelled)
         } catch (failure: IOException) {
             throw failure
         } catch (failure: Exception) {
