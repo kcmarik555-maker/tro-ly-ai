@@ -194,10 +194,18 @@ internal class FaceSwapEglRenderer(
             checkGl("Vẽ khung hình")
 
             if (!EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeNs)) {
-                throw IOException("Không đặt được presentation timestamp cho khung hình EGL.")
+                val error = EGL14.eglGetError()
+                throw IOException(
+                    "Không đặt được presentation timestamp cho khung hình EGL (mã lỗi 0x" +
+                        error.toString(16) + ")."
+                )
             }
             if (!EGL14.eglSwapBuffers(display, eglSurface)) {
-                throw IOException("Không gửi được khung hình tới encoder Surface.")
+                val error = EGL14.eglGetError()
+                throw IOException(
+                    "Không gửi được khung hình tới encoder Surface (mã lỗi 0x" +
+                        error.toString(16) + ")."
+                )
             }
             // Commit the timestamp only after the frame was successfully submitted.
             lastPresentationTimeUs = presentationTimeUs
