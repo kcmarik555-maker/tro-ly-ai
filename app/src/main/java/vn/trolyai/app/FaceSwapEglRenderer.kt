@@ -127,6 +127,12 @@ internal class FaceSwapEglRenderer(
             crop.width() > 3840 || crop.height() > 2160) {
             throw IOException("Vùng crop của khung hình không hợp lệ.")
         }
+        // YUV 4:2:0 chroma samples cover 2x2 luma regions. An odd crop
+        // origin cannot be represented without shifting chroma relative to Y;
+        // reject it rather than silently producing color-edge artifacts.
+        if (crop.left % 2 != 0 || crop.top % 2 != 0) {
+            throw IOException("Vùng crop YUV 4:2:0 phải bắt đầu tại tọa độ chẵn.")
+        }
         val planes = image.planes
         if (planes.size != 3) throw IOException("Ảnh YUV không có đủ ba plane.")
         val chromaLeft = crop.left / 2
