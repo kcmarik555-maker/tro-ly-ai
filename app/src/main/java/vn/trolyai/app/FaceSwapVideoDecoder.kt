@@ -153,6 +153,7 @@ internal class FaceSwapVideoDecoder {
             // fresh track format, and release every failed instance before retrying.
             var lastCodecFailure: Exception? = null
             for (codecInfo in codecCandidates) {
+                if (cancelled) break
                 var candidate: MediaCodec? = null
                 var candidateStarted = false
                 try {
@@ -163,8 +164,23 @@ internal class FaceSwapVideoDecoder {
                     )
                     candidate = MediaCodec.createByCodecName(codecInfo.name)
                     candidate.configure(candidateFormat, null, null, 0)
+                    if (cancelled) {
+                        candidate.release()
+                        candidate = null
+                        break
+                    }
                     candidate.start()
                     candidateStarted = true
+                    if (cancelled) {
+                        try {
+                            candidate.stop()
+                        } catch (_: Exception) {
+                            // A started codec may reject stop() during cancellation.
+                        }
+                        candidate.release()
+                        candidate = null
+                        break
+                    }
                     decoder = candidate
                     break
                 } catch (failure: Exception) {
@@ -179,7 +195,11 @@ internal class FaceSwapVideoDecoder {
                     } catch (_: Exception) {
                         // Continue to the next advertised compatible decoder.
                     }
+                    if (cancelled) break
                 }
+            }
+            if (cancelled) {
+                return DecodeResult(0, 0L, cancelled = true, frameLimitReached = false)
             }
             if (decoder == null) {
                 throw IOException(
