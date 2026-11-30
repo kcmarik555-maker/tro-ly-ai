@@ -71,6 +71,7 @@ internal class FaceSwapEglRenderer(
     private var eglSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var maxTextureSize = 0
+    private val samplerLocations = IntArray(3) { -1 }
     private var textures = IntArray(3)
     private val textureWidths = IntArray(3)
     private val textureHeights = IntArray(3)
@@ -279,6 +280,14 @@ internal class FaceSwapEglRenderer(
         maxTextureSize = maxTexture[0]
         if (maxTextureSize <= 0) throw IOException("Không đọc được giới hạn kích thước texture GLES.")
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        val samplerNames = arrayOf("uY", "uU", "uV")
+        for (unit in samplerNames.indices) {
+            samplerLocations[unit] = GLES20.glGetUniformLocation(program, samplerNames[unit])
+            if (samplerLocations[unit] < 0) {
+                throw IOException("Shader GLES thiếu uniform ${samplerNames[unit]}.")
+            }
+        }
+        checkGl("Kiểm tra sampler shader")
         textures = IntArray(3)
         GLES20.glGenTextures(3, textures, 0)
         checkGl("Cấp phát texture YUV")
@@ -332,7 +341,7 @@ internal class FaceSwapEglRenderer(
             }
             throw IOException("Không tải được dữ liệu plane YUV ($reason): 0x" + uploadError.toString(16))
         }
-        val location = GLES20.glGetUniformLocation(program, uniform)
+        val location = samplerLocations[unit]
         if (location < 0) {
             throw IOException("Shader GLES thiếu uniform $uniform.")
         }
