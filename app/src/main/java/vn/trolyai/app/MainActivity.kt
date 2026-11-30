@@ -786,7 +786,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
-        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/mp4") }
+        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
         @JavascriptInterface fun setFaceSwapMode(mode: String) {
             val parsed = when (mode.lowercase()) {
                 "cpu" -> FaceSwapSession.Mode.CPU
