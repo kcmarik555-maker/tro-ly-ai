@@ -39,6 +39,11 @@ FILES = (
         "d5040276914116d3daf976ac684326978d066a1d",
     ),
     (
+        "work/android/app/build.gradle.kts",
+        "patches/facefusion-mobile/reference/build.gradle.kts.mediatek-reference.v2.txt",
+        "53fd9690917fdc3d7dc6c9f43d8f77cdfc11aa74",
+    ),
+    (
         "work/android/app/src/main/java/com/facefusion/mobile/ModelPaths.kt",
         "patches/facefusion-mobile/reference/ModelPaths.kt.mediatek-reference.txt",
         "247572f667ccc5f067338030a020f05d91046654",
