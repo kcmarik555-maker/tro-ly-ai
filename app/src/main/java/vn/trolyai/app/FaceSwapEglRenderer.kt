@@ -31,6 +31,8 @@ internal class FaceSwapEglRenderer(
 
     companion object {
         private const val EGL_RECORDABLE_ANDROID = 0x3142
+        // A full 3840x2160 YUV420 frame needs about 12.45 MiB across Y/U/V.
+        private const val MAX_STAGING_BYTES = 13L * 1024L * 1024L
         private const val VERTEX_SHADER = """
             attribute vec4 aPosition;
             attribute vec2 aTexCoord;
@@ -69,6 +71,8 @@ internal class FaceSwapEglRenderer(
     private var eglSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var textures = IntArray(3)
+    private val textureWidths = IntArray(3)
+    private val textureHeights = IntArray(3)
     private var eglClosed = false
     private var closed = false
     private var ownerThread = Thread.currentThread()
@@ -114,13 +118,18 @@ internal class FaceSwapEglRenderer(
         }
         val planes = image.planes
         if (planes.size != 3) throw IOException("Ảnh YUV không có đủ ba plane.")
-        val y = extractPlane(0, planes[0], crop.left, crop.top, crop.width(), crop.height())
         val chromaLeft = crop.left / 2
         val chromaTop = crop.top / 2
         val chromaRight = (crop.right + 1) / 2
         val chromaBottom = (crop.bottom + 1) / 2
         val chromaWidth = chromaRight - chromaLeft
         val chromaHeight = chromaBottom - chromaTop
+        val stagingBytes = crop.width().toLong() * crop.height().toLong() +
+            2L * chromaWidth.toLong() * chromaHeight.toLong()
+        if (stagingBytes <= 0L || stagingBytes > MAX_STAGING_BYTES) {
+            throw IOException("Bộ đệm YUV vượt giới hạn bộ nhớ cho phép.")
+        }
+        val y = extractPlane(0, planes[0], crop.left, crop.top, crop.width(), crop.height())
         val u = extractPlane(1, planes[1], chromaLeft, chromaTop, chromaWidth, chromaHeight)
         val v = extractPlane(2, planes[2], chromaLeft, chromaTop, chromaWidth, chromaHeight)
 
@@ -248,8 +257,18 @@ internal class FaceSwapEglRenderer(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[unit])
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-        GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, width, height, 0,
+        if (textureWidths[unit] != width || textureHeights[unit] != height) {
+            // Allocate GPU storage only when the plane dimensions change. Re-uploading
+            // with glTexImage2D on every frame can repeatedly allocate large 4K textures.
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, width, height, 0,
+                GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, null
+            )
+            textureWidths[unit] = width
+            textureHeights[unit] = height
+        }
+        GLES20.glTexSubImage2D(
+            GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
             GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, data
         )
         val location = GLES20.glGetUniformLocation(program, uniform)
