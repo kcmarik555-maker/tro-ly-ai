@@ -751,11 +751,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ?: throw Exception("Chưa chọn tệp mmproj. Mở Cài đặt và thêm mmproj tương thích với mô hình vision.")
                             if (!File(mmproj).isFile) throw Exception("Không tìm thấy tệp mmproj đã chọn. Hãy chọn lại.")
                             NativeAi.loadVisionModel(mmproj)
-                            val imageBytes = Array(minOf(media.length(), 12)) { i ->
-                                val encoded = media.getJSONObject(i).getString("data")
-                                android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                            // The native mtmd bridge deliberately limits each inference call
+                            // to four images. Process up to twelve sampled frames in ordered
+                            // batches, then synthesize a single timeline-aware answer.
+                            val frameNotes = ArrayList<String>()
+                            val totalFrames = minOf(media.length(), 12)
+                            var batchStart = 0
+                            while (batchStart < totalFrames) {
+                                if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
+                                val batchEnd = minOf(batchStart + 4, totalFrames)
+                                val imageBytes = Array(batchEnd - batchStart) { offset ->
+                                    val item = media.getJSONObject(batchStart + offset)
+                                    android.util.Base64.decode(item.getString("data"), android.util.Base64.DEFAULT)
+                                }
+                                val labels = (batchStart until batchEnd).joinToString(", ") { index ->
+                                    media.getJSONObject(index).optString("label", "Khung hình ${index + 1}")
+                                }
+                                post("onNativeRuntimeStatus", "Đang phân tích ảnh/khung hình ${batchStart + 1}–${batchEnd}/${totalFrames} bằng vision offline...")
+                                val batchPrompt = prompt.toString() +
+                                    "\\n\\nPhân tích nhóm khung hình theo thứ tự thời gian: ${labels}. " +
+                                    "Ghi nhận vật thể, chữ đọc được, hành động và thay đổi quan sát được. " +
+                                    "Không suy đoán diễn biến nằm ngoài các khung hình được cung cấp."
+                                val note = NativeAi.generateWithImages(batchPrompt, imageBytes, 160, 0.2f)
+                                frameNotes.add("Nhóm ${batchStart + 1}–${batchEnd} (${labels}):\\n${note}")
+                                batchStart = batchEnd
                             }
-                            NativeAi.generateWithImages(prompt.toString(), imageBytes, 128, 0.7f)
+                            if (frameNotes.size == 1) frameNotes.first()
+                            else {
+                                post("onNativeRuntimeStatus", "Đang tổng hợp các nhóm khung hình thành câu trả lời...")
+                                NativeAi.generate(
+                                    "Dựa trên các ghi chú phân tích ảnh/khung hình sau, hãy trả lời yêu cầu của người dùng bằng tiếng Việt. " +
+                                        "Sắp xếp theo thứ tự thời gian, nêu mốc giây nếu có, phân biệt điều quan sát trực tiếp với suy luận, " +
+                                        "và nói rõ giới hạn vì đây là các khung hình lấy mẫu chứ không phải toàn bộ video.\\n\\n" +
+                                        frameNotes.joinToString("\\n\\n"),
+                                    320,
+                                    0.25f
+                                )
+                            }
                         } else NativeAi.generate(prompt.toString(), 96, 0.7f)
                         if (activeChatCancelled) throw InterruptedException("Đã dừng theo yêu cầu.")
                         post("onAnswer", answer)
