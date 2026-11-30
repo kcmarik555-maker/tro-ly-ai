@@ -80,7 +80,8 @@ internal class FaceSwapEglRenderer(
     private val planeBuffers = Array(3) { ByteBuffer.allocateDirect(0) }
 
     init {
-        require(outputWidth > 0 && outputHeight > 0)
+        require(outputWidth in 16..3840 && outputHeight in 16..2160)
+        require(outputWidth % 2 == 0 && outputHeight % 2 == 0)
         try {
             initializeEgl()
             initializeGl()
@@ -102,9 +103,13 @@ internal class FaceSwapEglRenderer(
         if (presentationTimeUs < 0L || rotationDegrees !in setOf(0, 90, 180, 270)) {
             throw IOException("Timestamp hoặc góc xoay khung hình không hợp lệ.")
         }
+        if (image.width !in 1..3840 || image.height !in 1..2160) {
+            throw IOException("Kích thước ảnh YUV vượt giới hạn.")
+        }
         val crop = Rect(image.cropRect)
         if (crop.isEmpty || crop.left < 0 || crop.top < 0 ||
-            crop.right > image.width || crop.bottom > image.height) {
+            crop.right > image.width || crop.bottom > image.height ||
+            crop.width() > 3840 || crop.height() > 2160) {
             throw IOException("Vùng crop của khung hình không hợp lệ.")
         }
         val planes = image.planes
