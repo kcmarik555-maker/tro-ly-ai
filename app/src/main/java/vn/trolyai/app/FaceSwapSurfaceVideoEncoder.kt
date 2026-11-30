@@ -33,7 +33,7 @@ internal class FaceSwapSurfaceVideoEncoder(
     companion object {
         private const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
         private const val DRAIN_TIMEOUT_US = 10_000L
-        private const val MAX_DRAIN_ITERATIONS = 20_000
+        private const val MAX_DRAIN_ITERATIONS = 3_000
 
         /**
          * Conservative starting bitrate heuristic for AVC mobile exports.
