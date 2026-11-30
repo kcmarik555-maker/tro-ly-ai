@@ -59,6 +59,11 @@ internal class FaceSwapSurfaceVideoEncoder(
             val profile = if (format.containsKey(MediaFormat.KEY_AAC_PROFILE)) {
                 format.getInteger(MediaFormat.KEY_AAC_PROFILE)
             } else -1
+            val codecSpecificData = try {
+                format.getByteBuffer("csd-0")
+            } catch (_: Exception) {
+                null
+            }
             val supportedProfiles = setOf(
                 MediaCodecInfo.CodecProfileLevel.AACObjectLC,
                 MediaCodecInfo.CodecProfileLevel.AACObjectHE,
@@ -72,6 +77,9 @@ internal class FaceSwapSurfaceVideoEncoder(
             }
             require(profile in supportedProfiles) {
                 "Profile AAC không được hỗ trợ hoặc chưa xác định."
+            }
+            require(codecSpecificData != null && codecSpecificData.remaining() > 0) {
+                "Track AAC thiếu dữ liệu cấu hình codec (csd-0)."
             }
         }
     }
