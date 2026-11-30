@@ -50,15 +50,25 @@ internal class FaceSwapVideoPipeline(
      */
     @Synchronized
     @Throws(IOException::class)
-    fun process(videoPath: String, sourceRotationDegrees: Int = 0): Result {
+    fun process(
+        videoPath: String,
+        sourceRotationDegrees: Int = 0,
+        audioTrackIndex: Int? = null,
+        audioDurationUs: Long? = null
+    ): Result {
         check(!closed && !running) { "Pipeline đã đóng hoặc đang chạy." }
         if (cancelRequested) throw IOException("Tác vụ đã bị hủy trước khi bắt đầu.")
         require(sourceRotationDegrees in setOf(0, 90, 180, 270))
+        require((audioTrackIndex == null) == (audioDurationUs == null)) {
+            "Cần cung cấp đồng thời track âm thanh và thời lượng video."
+        }
+        require(audioDurationUs == null || audioDurationUs > 0L)
         running = true
 
         var decoder: FaceSwapVideoDecoder? = null
         var encoder: FaceSwapSurfaceVideoEncoder? = null
         var renderer: FaceSwapEglRenderer? = null
+        var audioReader: FaceSwapAudioPassthroughReader? = null
         var completed = false
         try {
             val sourceFile = File(videoPath)
@@ -70,13 +80,20 @@ internal class FaceSwapVideoPipeline(
             val targetWidth = if (rotated) outputHeight else outputWidth
             val targetHeight = if (rotated) outputWidth else outputHeight
 
+            val audioFormat = if (audioTrackIndex != null) {
+                val reader = FaceSwapAudioPassthroughReader(videoPath, audioTrackIndex)
+                audioReader = reader
+                reader.open()
+            } else null
+
             encoder = FaceSwapSurfaceVideoEncoder(
                 outputDirectory = outputDirectory,
                 width = targetWidth,
                 height = targetHeight,
                 frameRate = frameRate,
                 bitrate = bitrate,
-                rotationDegrees = 0
+                rotationDegrees = 0,
+                audioTrackFormat = audioFormat
             )
             val inputSurface = encoder.start()
             renderer = FaceSwapEglRenderer(inputSurface, targetWidth, targetHeight)
@@ -94,7 +111,18 @@ internal class FaceSwapVideoPipeline(
                         if (cancelRequested) return false
                         renderer?.render(image, info.presentationTimeUs, info.rotationDegrees)
                             ?: throw IOException("EGL renderer không còn sẵn sàng.")
-                        encoder?.drain(endOfStream = false)
+                        val activeEncoder = encoder
+                            ?: throw IOException("Encoder không còn sẵn sàng.")
+                        activeEncoder.drain(endOfStream = false)
+                        val activeAudioReader = audioReader
+                        if (activeAudioReader != null) {
+                            val frameTimeUs = info.presentationTimeUs
+                            while (true) {
+                                val sample = activeAudioReader.readNext(frameTimeUs) ?: break
+                                activeEncoder.writeAudioSample(sample.data, sample.info)
+                                activeAudioReader.advance()
+                            }
+                        }
                         return !cancelRequested
                     }
                 }
@@ -108,6 +136,21 @@ internal class FaceSwapVideoPipeline(
             }
             if (decodeResult.frameLimitReached) {
                 throw IOException("Video vượt giới hạn số khung hình; đã hủy để tránh xuất tệp bị cắt cụt.")
+            }
+
+            // Flush any remaining audio samples through the imported video's
+            // declared duration. Audio timestamps are still validated by the
+            // reader and muxer on a per-track basis.
+            val activeAudioReader = audioReader
+            if (activeAudioReader != null) {
+                val activeEncoder = encoder ?: throw IOException("Encoder không còn sẵn sàng.")
+                val durationUs = audioDurationUs
+                    ?: throw IOException("Thiếu thời lượng video cho track âm thanh.")
+                while (true) {
+                    val sample = activeAudioReader.readNext(durationUs) ?: break
+                    activeEncoder.writeAudioSample(sample.data, sample.info)
+                    activeAudioReader.advance()
+                }
             }
 
             // Disconnect EGL first, but retain the Java input Surface until
@@ -131,6 +174,8 @@ internal class FaceSwapVideoPipeline(
             throw IOException("Pipeline video thất bại: ${failure.message ?: "lỗi xử lý"}", failure)
         } finally {
             activeDecoder = null
+            try { audioReader?.close() } catch (_: Exception) { }
+            audioReader = null
             try { renderer?.close() } catch (_: Exception) { }
             if (!completed) {
                 try { encoder?.close() } catch (_: Exception) { }
