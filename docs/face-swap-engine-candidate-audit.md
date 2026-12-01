@@ -139,3 +139,19 @@ Updated decision: remove CrossFace as a standalone candidate. It may only be con
 
 Source code inspected:
 - https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+
+## Follow-up: isolate the first ncnn feasibility test (2026-12-01)
+
+The latest public FaceFusion Mobile model card confirms the ncnn model set is intended for non-Qualcomm devices and uses Vulkan with CPU fallback, but also explicitly says ncnn has only been executed on a Snapdragon with its NPU disabled. It is therefore a valid experiment candidate, not evidence of compatibility with Mali-G77. The reported 325 ms/frame result is from Snapdragon 8 Elite and is not a Dimensity performance estimate.
+
+A practical proof-of-concept should not import the entire FaceFusion Mobile app. It should be an isolated Android test module or standalone test APK with these gates:
+
+1. Download only the minimum model files needed for detection, landmarks, recognition and one swapper; validate every byte count and SHA-256 against a pinned manifest.
+2. Start with ncnn CPU-only execution on one 512px still image. Record model load time, peak process memory, per-stage latency, detected face count, and output image.
+3. Run the same frame on Vulkan only after CPU succeeds. Compare face detections and swap output against CPU; if detector results disagree or Vulkan produces invalid tensors, automatically retain CPU.
+4. Test portrait/landscape EXIF, small/large faces, multiple faces, and no-face input. Do not connect the experimental path to the production UI until all pass.
+5. Only after still-image acceptance, add video decode → sampled frames → swap → encode, with bounded frame queues and audio passthrough.
+
+Important legal gate: the currently documented default bundle includes GPL-3.0 YOLOFace, Non-Commercial ArcFace/INSwapper, and ResearchRAIL HyperSwap, plus separate OpenRAIL-AS app restrictions. Do not bundle these assets into a distributable APK or treat the source app as freely reusable. A personal-use-only local experiment still needs to respect each upstream licence and use restrictions.
+
+Source reviewed: https://huggingface.co/sutv/facefusion-mobile-models
