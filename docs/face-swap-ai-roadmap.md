@@ -62,3 +62,26 @@ The image pipeline should expose a reusable FaceSwapEngine that accepts a source
 ## Responsible-use and privacy safeguards
 
 Use only faces with consent. Keep media and embeddings on-device; avoid uploading them. Add a visible synthetic-media disclosure/export option and check applicable model licenses before distributing model weights or the app.
+
+
+## Android Vulkan APK build verification (2026-12-01)
+
+GitHub Actions run [46639782284](https://github.com/kcmarik555-maker/tro-ly-ai/actions/runs/46639782284) completed successfully for source commit `541ab71b6df59f9c1096136b8b63c42546378088`.
+
+Verified in the job log:
+
+- `BUILD SUCCESSFUL` for `:app:assembleDebug`.
+- APK archive contains `lib/arm64-v8a/libggml-vulkan.so` (45,889,104 bytes), `libggml-cpu.so`, and `libtrolyai_native.so`.
+- Artifact `tro-ly-ai-debug-apk` uploaded successfully (artifact ID `15484438086`, 56,976,055-byte ZIP, 14-day retention).
+- [Download artifact from Actions](https://github.com/kcmarik555-maker/tro-ly-ai/actions/runs/46639782284/artifacts/15484438086).
+
+This proves build and APK packaging only. No Android device execution, Vulkan device enumeration, GPU inference, thermal stability, or Redmi K40 Gaming validation has been performed. The Mali Vulkan backend is for llama.cpp language-model inference; it is not the face-swap inference backend.
+
+### Device smoke-test checklist
+
+1. Install the APK on the Redmi K40 Gaming (Android 12) and launch the app; confirm no startup/native-library loading crash.
+2. Run the existing llama.cpp model with CPU backend first and record model, context size, RAM use, and response speed.
+3. Select Vulkan backend if the app exposes it; capture logcat showing Vulkan instance/device selection and that at least one model layer is offloaded to GPU. Merely seeing the Vulkan library in the APK is not sufficient.
+4. Run the same short prompt on CPU and Vulkan; compare output validity, time-to-first-token, tokens/s, peak memory, and temperature over a sustained run.
+5. Repeat after screen-off/background and after a cold restart; fall back to CPU if Vulkan crashes, hangs, or produces invalid output.
+6. For Face Swap separately, current state remains geometric OpenCV prototype. Neural identity-transfer weights and model-specific inference adapter are not yet integrated.
