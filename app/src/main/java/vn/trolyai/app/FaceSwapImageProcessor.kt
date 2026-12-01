@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import android.util.Base64
-import com.google.mediapipe.framework.image.BitmapImageBuilder
 import org.opencv.android.OpenCVLoader
 import org.opencv.core.Core
 import org.opencv.core.CvException
@@ -145,7 +144,9 @@ internal class FaceSwapImageProcessor {
             val hullArray = hullIndices.toArray().map { ovalPoints[it] }.toTypedArray()
             require(hullArray.size >= 3) { "Không tạo được mặt nạ khuôn mặt." }
             Imgproc.fillConvexPoly(mask, MatOfPoint(*hullArray), Scalar(255.0))
-            val center = Point(targetBitmap.width / 2.0, targetBitmap.height / 2.0)
+            val hullMat = MatOfPoint(*hullArray)
+            val hullBounds = Imgproc.boundingRect(hullMat)
+            val center = Point(hullBounds.x + hullBounds.width / 2.0, hullBounds.y + hullBounds.height / 2.0)
             try {
                 Photo.seamlessClone(warped, dstRgb, mask, center, output, Photo.NORMAL_CLONE)
             } catch (_: CvException) {
@@ -182,6 +183,7 @@ internal class FaceSwapImageProcessor {
                 resultBitmap.recycle()
                 oval.release()
                 hullIndices.release()
+                hullMat.release()
             }
         } finally {
             srcRgba.release(); dstRgba.release(); srcRgb.release(); dstRgb.release()
