@@ -186,3 +186,26 @@ References checked:
 - Third-party ONNX export notes (technical reference only): https://github.com/VisoMasterFusion/VisoMaster-Fusion
 
 Decision: add AlphaFace to the **technical shortlist**, not the approved model list. Before implementation, obtain written weight-use permission or a clear model-specific licence, identify the matching ArcFace encoder and projection matrix terms, pin hashes, then run ONNX graph/operator inspection and a CPU Android smoke test. Do not download or bundle the demo checkpoint as an assumed MIT asset.
+
+## Follow-up: GHOST / ai-forever model-chain audit (2026-12-01)
+
+GHOST is a genuine image/video face-swap architecture and its upstream repository carries an Apache-2.0 source licence. FaceFusion also publishes three 256x256 ONNX GHOST swapper variants (ghost_1_256, ghost_2_256, ghost_3_256) and marks the swapper asset vendor as ai-forever / Apache-2.0. This makes GHOST a stronger technical candidate than the previously reviewed InsightFace-only pipelines.
+
+However, the complete inference chain is not yet licence-clean:
+
+- The upstream download_models.sh does not download only GHOST generator weights. It also fetches ArcFace backbone.pth, InsightFace glintr100.onnx, and scrfd_10g_bnkps.onnx, in addition to the GHOST generator/discriminator checkpoints and an eye-landmark model. The Apache-2.0 repository licence alone does not prove those third-party detector/recognition weights are Apache-2.0.
+- FaceFusion's GHOST ONNX entries require a separate crossface_ghost.onnx embedding-converter model. FaceFusion's licence table labels CrossFace as OpenRAIL-M, while the GHOST swapper is Apache-2.0. The converter's restrictions must be reviewed independently.
+- The FaceFusion GHOST configuration expects an ArcFace-112-v1 source embedding, a 256x256 target crop, and RGB normalization with mean/std 0.5. This is a paired model contract, not a direct image-to-image ONNX call. The exact compatible ArcFace encoder and converter input/output tensor contracts still need to be pinned and tested.
+- FaceFusion's metadata establishes the ONNX asset and nominal model input size, but does not establish Android ONNX Runtime compatibility, NNAPI/Vulkan acceleration, or performance on Mali-G77. No Dimensity 1200 test has been found.
+
+References:
+- GHOST upstream repository and Apache-2.0 licence: https://github.com/ai-forever/ghost
+- GHOST model download script showing separate ArcFace / InsightFace dependencies: https://github.com/ai-forever/ghost/blob/main/download_models.sh
+- FaceFusion GHOST model registry and paired converter: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- FaceFusion asset licence table (GHOST Apache-2.0; CrossFace OpenRAIL-M; ArcFace Non-Commercial): https://docs.facefusion.io/introduction/licenses
+
+Decision:
+1. Promote GHOST to the best current technical candidate for an isolated ONNX feasibility test, not to an approved distributable model bundle.
+2. Do not assume the ArcFace detector/recognition assets or CrossFace converter inherit GHOST's Apache-2.0 licence.
+3. First obtain a compatible, legally usable face detector and identity encoder, or written permission for the exact assets; then pin all ONNX hashes and inspect both swapper and converter graph inputs/outputs/operators.
+4. Run a CPU-only Android test on one still image before considering GPU/Vulkan. The current app remains geometric OpenCV only; this audit does not add neural face swapping.
