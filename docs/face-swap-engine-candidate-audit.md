@@ -248,3 +248,28 @@ Decision update:
 2. Keep the original ArcFace checkpoint in the blocked/uncleared category until the maintainer explicitly identifies its licence and upstream provenance.
 3. Do not substitute FaceFusion's Non-Commercial ArcFace model for it without validating the CrossFace conversion pair and accepting that model's restrictions.
 4. In parallel, search for a genuinely permissive, compatible identity encoder or a model that accepts source and target images directly, so the project is not stalled on this one checkpoint.
+
+
+## Follow-up: direct image-conditioned swapper alternatives (2026-12-01)
+
+A targeted scan for models that take source identity and target image/crop directly, avoiding the GHOST-specific ArcFace/CrossFace pairing, did not identify a currently suitable Android/Mali model with clearly permissive weights:
+
+- **FaceDancer** is a genuine pose-/occlusion-aware identity-transfer model, but its model card explicitly applies CC BY-NC-SA 4.0 and says both the weights and generated outputs cannot be used commercially. Its published implementation is TensorFlow/HDF5-oriented and not an Android ONNX drop-in. It is not a clean replacement.
+- **DreamID-V** has an Apache-2.0 repository, but its diffusion-transformer design is a video-oriented research pipeline, not a lightweight mobile still-image model. Repository source licensing does not establish checkpoint redistribution rights or Android/Mali feasibility.
+- **MediaBox** is a useful ONNX integration reference, but its documented neural swap still downloads InsightFace ArcFace and INSwapper weights marked Non-Commercial. Its MIT application licence does not change those model terms.
+- **FaceOff** and **Ravana** are desktop CUDA/ONNX applications whose documented default face-swap pipelines depend on InsightFace non-commercial models. They do not solve either the model-rights blocker or Android/Mali deployment.
+- **Reswapper** is an Inswapper-style reproduction with AGPL-3.0 source and ArcFace-derived latent inputs; it is not evidence of a permissively licensed mobile-ready pretrained identity encoder/swapper pair.
+
+References reviewed:
+- FaceDancer model card and weight terms: https://huggingface.co/felixrosberg/FaceDancer
+- DreamID-V repository: https://github.com/bytedance/DreamID-V
+- MediaBox model and licence notes: https://github.com/akram0zaki/mediabox
+- FaceOff model requirements and licence notes: https://github.com/thebiglaskowski/faceoff
+- Ravana model licence notes: https://github.com/mrigankad/Ravana
+- Reswapper technical profile: https://openvist.com/site/reswapper/
+
+Decision:
+1. Do not promote FaceDancer or DreamID-V as Android implementation candidates for this branch.
+2. Keep GHOST as the best current technical candidate, but keep its ArcFace identity encoder and FaceFusion CrossFace route blocked until exact asset permissions and compatibility are established.
+3. Stop spending cycles on wrappers around InsightFace Non-Commercial weights; a permissive wrapper does not make the weights permissive.
+4. The next meaningful route is either a written licence for a complete, pinned model chain or an independently trained/commissioned identity encoder + swapper whose training data, weights, export and redistribution rights are documented. A newly trained model is a separate substantial effort, not a quick Android patch.
