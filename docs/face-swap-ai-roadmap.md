@@ -8,6 +8,19 @@
 - Public Android model bundles found during research are mixed-license: common ArcFace/INSwapper weights are marked non-commercial, and some alternative swappers are research-only. A public repository or MIT-licensed wrapper code does not make its pretrained weights permissively licensed.
 - Next gate: choose a model with documented rights for the intended distribution, or obtain written permission / train and validate an original model. Only then implement model-specific preprocessing, alignment, inference, inverse warp, masks, and compositing.
 
+
+## Model-adapter implementation gate (added 2026-12-01)
+
+Before writing model-specific Kotlin/JNI code, the chosen model must have a version-pinned adapter contract. For every ONNX input/output record the exact node name, element type, rank, shape, layout, channel order, normalization range, resize method, landmark alignment convention, and semantic role (source identity vs target crop). Compare this contract against runtime metadata before inference; never infer it from a different model family.
+
+The model package manifest must independently record upstream revision, file sizes, SHA-256 values, opset/export version, all companion files (including identity projection assets), and the license/terms for each weight file. A permissive source-code license does not grant rights to model weights. Unknown, research-only, or non-commercial-only weight terms block bundling and redistribution.
+
+The adapter must separate source identity preparation, target crop preparation, inference, inverse warp, mask/compositing, and deterministic resource cleanup. It must report explicit errors for missing/invalid files, tensor-contract mismatch, no/ambiguous face, invalid outputs, and OOM; never silently fall back to geometric output while labelling it AI.
+
+Acceptance tests before UI integration: wrong hash and missing companion file; wrong tensor name/type/rank/shape; fixed preprocessing fixtures; source-identity change test with target held constant; no-face/multiple-face/corrupt-image cases; repeated-run memory stability; offline inference; and real-device latency/thermal testing. Start CPU-only, benchmark 1/2/4 threads, and enable NNAPI/Vulkan only after operator coverage and numerical correctness are demonstrated on Mali-G77.
+
+The above is a specification gate, not an implementation claim. No model has yet passed the rights review and no neural face-swap adapter exists.
+
 ## Why the current processor is being replaced
 
 The current FaceLandmarker + triangle warp + OpenCV seamless-clone path is a geometry/compositing prototype. It does not synthesize identity, and quality is expected to be poor for mismatched pose, expression, lighting, and face shape. Keep it only as a diagnostic/fallback path; do not present it as the primary face-swap engine.
