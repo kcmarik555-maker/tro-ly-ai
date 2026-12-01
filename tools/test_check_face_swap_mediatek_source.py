@@ -39,8 +39,11 @@ class SourceGuardTests(unittest.TestCase):
                 ))
             ),
             "app/src/main/cpp/ffnn_ncnn.cpp": (
-                "#ifdef FFNN_HAVE_NCNN\nbool ncnnInit();\nvoid* ncnnOpen();\n"
-                "bool ncnnExecute();\nDeviceInfo ncnnDeviceInfo();\n"
+                '#include "net.h"\\n#ifdef FFNN_HAVE_NCNN\\n'
+                "bool ncnnInit();\\nvoid* ncnnOpen();\\n"
+                "bool ncnnExecute();\\nDeviceInfo ncnnDeviceInfo();\\n"
+                "net.load_param(path); net.load_model(path);\\n"
+                "net.create_extractor(); ex.input(name, mat); ex.extract(name, out);\\n"
             ),
             "app/src/main/cpp/ffnn.h": "enum class Backend {};\nenum class Placement {};\n",
             "stage_ncnn.sh": "libncnn.a\nSTAGED.txt\n",
@@ -144,6 +147,20 @@ class SourceGuardTests(unittest.TestCase):
             result, output = self.run_guard(android)
         self.assertEqual(result, 1)
         self.assertIn("archive staging and provenance recording", output)
+
+    def test_rejects_backend_without_real_ncnn_inference_calls(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            backend = android / "app/src/main/cpp/ffnn_ncnn.cpp"
+            backend.write_text(
+                '#include "net.h"\\n#ifdef FFNN_HAVE_NCNN\\n'
+                "bool ncnnInit();\\nvoid* ncnnOpen(); bool ncnnExecute();\\n"
+                "DeviceInfo ncnnDeviceInfo();\\n",
+                encoding="utf-8",
+            )
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("missing required MediaTek build marker load_param", output)
 
     def test_rejects_missing_ncnn_open_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
