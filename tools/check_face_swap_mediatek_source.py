@@ -27,7 +27,9 @@ REQUIRED_MARKERS = {
     "cmake": ("FF_MEDIATEK_ONLY", "FF_NCNN"),
     "dispatcher": ("FF_MEDIATEK_ONLY",),
     "jni": ("FF_MEDIATEK_ONLY",),
-    "backend": ("FFNN_HAVE_NCNN", "ncnnInit", "ncnnOpen"),
+    "backend": ("FFNN_HAVE_NCNN", "ncnnInit", "ncnnOpen", "ncnnExecute",
+                '#include "net.h"', "load_param", "load_model",
+                "create_extractor", ".input(", ".extract("),
     "seam": ("enum class Backend", "enum class Placement"),
     "stager": ("libncnn.a", "STAGED.txt"),
 }
