@@ -33,6 +33,28 @@ Therefore:
 - Prefer an opt-in model download from the original source with hashes and clear license notices, if that is permitted by each model's terms.
 - Preserve attribution and content-safety restrictions; require consent for real-person media.
 
+## Follow-up scan: alternative public projects (2026-12-01)
+
+A further scan did not identify a ready-to-integrate pretrained face-identity swapper with clearly permissive weights:
+
+- MediaBox is MIT at the application-code level, but its own model table marks InsightFace MobileFaceNet and the optional Inswapper/ArcFace weights as non-commercial research. It is useful as an implementation reference, not a clean model source.
+- VFace (WACV 2026) is diffusion-based and has a published checkpoint, but its README requires Linux + NVIDIA CUDA and the checkpoint is CC BY-NC 4.0. It is not a fit for Android/Mali or unrestricted redistribution.
+- Public FaceFusion Mobile model bundles still mix GPL-3.0, Non-Commercial and ResearchRAIL assets. The existence of converted ONNX/ncnn files does not change their upstream terms.
+- MIT-licensed wrapper repositories such as Barrett FaceSwap and Ravana explicitly state that their bundled/default model choices are not commercially licensed. Their source code is not evidence that the weights are free to redistribute.
+
+References:
+- https://github.com/akram0zaki/mediabox
+- https://github.com/Sanoojan/VFace
+- https://huggingface.co/sutv/facefusion-mobile-models
+- https://github.com/Barrett-QClabs/barrett-faceswap
+- https://github.com/mrigankad/Ravana
+
+Engineering decision:
+1. Do not import these projects or download their weights into the APK as a shortcut.
+2. Keep the current geometric OpenCV implementation clearly labelled as a basic preview, not AI identity replacement.
+3. Continue with a model-pluggable ONNX runtime only after a written license grant or a genuinely permissive, technically compatible pretrained swapper is identified.
+4. For the target Mali device, require a CPU reference run before any Vulkan optimization; desktop CUDA benchmarks are not evidence of Android performance.
+
 ## Decision
 
 Proceed with a small feasibility spike on the non-Qualcomm ncnn/Vulkan path only after the license review. First acceptance target: one 512px still-image swap on the actual Redmi K40 Gaming, with correct face detection, no crash, and a saved output. Video is a later milestone. No claim of Face Swap support until this passes.
