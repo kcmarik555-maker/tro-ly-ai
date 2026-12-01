@@ -36,16 +36,15 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <img id="targetPreview" class="preview" alt="Xem trước ảnh đích"><p id="targetMeta" class="filemeta">Chưa có ảnh đích.</p>
 </section>
 <section class="card">
-<label>3. Video cần thay mặt (MP4)</label>
+<label>3. Video MP4 (hiện chỉ nhập và xem trước)</label>
 <button class="pick" type="button" id="pickVideo">Chọn video MP4</button>
 <input id="videoFile" type="file" accept="video/mp4">
-<img id="videoPreview" class="videopreview" alt="Khung hình xem trước video"><button id="playVideo" class="play" type="button">▶ Xem video</button><p id="videoFileMeta" class="filemeta">Chưa có video.</p><p id="videoInfo" class="status">Giới hạn hiện tại: 500 MB, tối đa 10 phút, độ phân giải tối đa 4K.</p>
+<img id="videoPreview" class="videopreview" alt="Khung hình xem trước video"><button id="playVideo" class="play" type="button">▶ Xem video</button><p id="videoFileMeta" class="filemeta">Chưa có video.</p><p id="videoInfo" class="status">Chỉ nhập và xem trước video; xử lý thay mặt video chưa được triển khai.</p>
 <p id="videoStatus" class="status" aria-live="polite">Chưa chọn video.</p>
 </section>
 <section class="card">
-<label>4. Chế độ xử lý</label>
-<div class="mode"><button type="button" class="active" data-mode="auto">Auto</button><button type="button" data-mode="cpu">CPU</button><button type="button" data-mode="gpu">GPU</button></div>
-<p id="modeNote" class="status">Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.</p>
+<label>4. Trạng thái bộ xử lý</label>
+<p class="status">Hiện tại: FaceLandmarker chạy CPU và ghép hình học bằng OpenCV CPU. GPU/Vulkan trong ứng dụng hiện phục vụ llama.cpp, không tăng tốc Face Swap. Bộ máy AI hoán đổi danh tính chưa sẵn sàng.</p>
 <button id="downloadModel" class="pick" type="button">Tải mô hình nhận diện khuôn mặt (3,8 MB)</button>
 <p id="modelStatus" class="status" aria-live="polite">Cần tải mô hình một lần trước khi phân tích ảnh.</p>
 <button id="start" class="btn" disabled>Phân tích hai khuôn mặt</button>
@@ -81,7 +80,7 @@ window.onFaceSwapVideoStatus=function(message){videoStatus.textContent=String(me
 document.getElementById('playVideo').addEventListener('click',()=>{if(window.Android?.previewFaceSwapVideo)Android.previewFaceSwapVideo();else videoStatus.textContent='Chức năng phát video có trong ứng dụng Android.';});
 window.onFaceSwapVideoPicked=function(raw){try{const d=JSON.parse(raw);if(d.previewData){const img=document.getElementById('videoPreview');img.src=d.previewData;img.style.display='block';document.getElementById('playVideo').style.display='block';}if(d.fileName)document.getElementById('videoFileMeta').textContent=d.fileName+' · Đã chọn';if(d.message)videoStatus.textContent=d.message;}catch(_){videoStatus.textContent='Không hiển thị được video xem trước.';}};
 window.onFaceSwapVideoReady=function(raw){try{const d=JSON.parse(raw);if(d.previewData){const img=document.getElementById('videoPreview');img.src=d.previewData;img.style.display='block';document.getElementById('playVideo').style.display='block';}if(d.fileName)document.getElementById('videoFileMeta').textContent=d.fileName+' · Đã nhập thành công';const audio=d.audioMime?'Có âm thanh ('+d.audioMime+')':'Không có track âm thanh';const fps=d.frameRate?d.frameRate+' fps':'FPS chưa xác định';videoStatus.textContent=d.message+' Video: '+d.width+'×'+d.height+', xoay '+d.rotationDegrees+'°, '+Math.round(d.durationMs/1000)+' giây, '+fps+'. '+audio+'.';}catch(_){videoStatus.textContent='Không đọc được trạng thái video.';}};
-window.onFaceSwapVideoCleared=function(){videoStatus.textContent='Đã xóa phiên video và tệp tạm.';videoFile.value='';document.getElementById('videoInfo').textContent='Giới hạn hiện tại: 500 MB, tối đa 10 phút, độ phân giải tối đa 4K.';document.getElementById('videoPreview').removeAttribute('src');document.getElementById('videoPreview').style.display='none';document.getElementById('playVideo').style.display='none';document.getElementById('videoFileMeta').textContent='Chưa có video.';};
+window.onFaceSwapVideoCleared=function(){videoStatus.textContent='Đã xóa phiên video và tệp tạm.';videoFile.value='';document.getElementById('videoInfo').textContent='Chỉ nhập và xem trước video; xử lý thay mặt video chưa được triển khai.';document.getElementById('videoPreview').removeAttribute('src');document.getElementById('videoPreview').style.display='none';document.getElementById('playVideo').style.display='none';document.getElementById('videoFileMeta').textContent='Chưa có video.';};
 
 </script>
 </body>
