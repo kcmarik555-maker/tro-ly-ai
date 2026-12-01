@@ -63,7 +63,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
-    @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
+    @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null\n    @Volatile private var faceSwapVideoUri: android.net.Uri? = null
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
@@ -789,7 +789,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
-        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
+        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }\n        @JavascriptInterface fun previewFaceSwapVideo() {\n            val uri = faceSwapVideoUri\n            if (uri == null) { post("onFaceSwapVideoStatus", "Chưa có video để xem."); return }\n            runOnUiThread {\n                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }\n                catch (e: Exception) { post("onFaceSwapVideoStatus", "Không mở được trình phát video: " + (e.message ?: "lỗi không rõ")) }\n            }\n        }
         @JavascriptInterface fun setFaceSwapMode(mode: String) {
             val parsed = when (mode.lowercase()) {
                 "cpu" -> FaceSwapSession.Mode.CPU
@@ -1253,6 +1253,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         (e.message ?: "lỗi không rõ"))
             }
         }
+    }
+
+    /** Small JPEG data URI for WebView previews; never sends original media bytes across the JS bridge. */
+    private fun faceSwapPreviewDataUri(file: File, video: Boolean = false): String {
+        val bitmap = if (video) {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                retriever.getFrameAtTime(500_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } finally {
+                retriever.release()
+            }
+        } else {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 640 || bounds.outHeight / sample > 640) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(
+                file.absolutePath,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+            )
+        } ?: throw java.io.IOException("Không tạo được ảnh xem trước.")
+        try {
+            val scaled = if (bitmap.width > 640 || bitmap.height > 640) {
+                val ratio = minOf(640f / bitmap.width, 640f / bitmap.height)
+                android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                    (bitmap.height * ratio).toInt().coerceAtLeast(1), true)
+            } else bitmap
+            try {
+                val bytes = java.io.ByteArrayOutputStream()
+                if (!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 76, bytes)) {
+                    throw java.io.IOException("Không mã hóa được ảnh xem trước.")
+                }
+                "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+            } finally {
+                if (scaled !== bitmap) scaled.recycle()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun displayName(uri: android.net.Uri, fallback: String): String {
+        return try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null }
+                ?: fallback
+        } catch (_: Exception) { fallback }
     }
 
     private fun acceptFaceSwapVideo(uri: android.net.Uri) {
