@@ -36,3 +36,32 @@ Therefore:
 ## Decision
 
 Proceed with a small feasibility spike on the non-Qualcomm ncnn/Vulkan path only after the license review. First acceptance target: one 512px still-image swap on the actual Redmi K40 Gaming, with correct face detection, no crash, and a saved output. Video is a later milestone. No claim of Face Swap support until this passes.
+
+## Additional verification: actual ncnn hardware coverage and model terms
+
+Follow-up review of the upstream model repository `AbrahamPJ/facefusion-mobile-models` found an important limitation: its own model card says the ncnn set has only been run on a Snapdragon phone with the NPU disabled. That is not equivalent to a non-Qualcomm Mali device. Therefore neither the upstream README nor the model card establishes working ncnn/Vulkan behavior on Dimensity 1200 / Mali-G77.
+
+The upstream model card lists the following terms for the converted assets:
+- YOLOFace: GPL-3.0
+- ArcFace: Non-Commercial
+- HyperSwap 1a: ResearchRAIL
+- GPEN enhancer: Non-Commercial
+- Wav2Lip: Non-Commercial
+- 2DFAN4: MIT
+- NSFW checker: Apache-2.0
+- LivePortrait components: MIT
+
+These are model/asset terms, not a blanket licence for the Android app source. The FaceFusion software is separately distributed under OpenRAIL-AS with use restrictions. The FaceFusion Mobile repository at the pinned revision has no repository-level LICENSE file, so its app-specific source redistribution terms remain unresolved. A model's permissive licence does not override another model's restrictions.
+
+Consequences for this project:
+1. Do not bundle or redistribute the upstream model set in this app.
+2. Do not assume the full ncnn pipeline can be used in a redistributed APK simply because ncnn itself is open source.
+3. Before importing upstream source, obtain a clear licence grant or written permission for the app-specific source and review the FaceFusion OpenRAIL-AS obligations.
+4. Treat the ncnn/Vulkan route as unverified on Mali-G77. The first device experiment must include a real-photo CPU baseline and a GPU-vs-CPU output comparison on the Redmi K40 Gaming.
+5. A legally clean alternative requires selecting independently licensed models suitable for commercial or personal redistribution, checking each weight and conversion, and building a compatible pipeline around those assets. This is a separate engineering path, not a quick substitution.
+
+References reviewed:
+- https://huggingface.co/AbrahamPJ/facefusion-mobile-models
+- https://github.com/AbrahamPaulJ/facefusion-mobile
+- https://github.com/facefusion/facefusion/blob/master/LICENSE.md
+
