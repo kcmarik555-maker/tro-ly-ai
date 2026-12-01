@@ -169,3 +169,20 @@ References:
 - https://github.com/AmigoAIAdmin/amigo_sdk_reference
 
 Decision: keep the current ONNX CPU feasibility path as the open integration route, but do not substitute non-commercial InsightFace weights or an unreleased proprietary Android SDK. The immediate blocker remains a model with verified rights plus a reproducible Android inference test.
+
+## Follow-up: AlphaFace candidate — code and weights are separate (2026-12-01)
+
+AlphaFace is a more interesting technical candidate than the earlier InsightFace default path, but it is not yet a cleared drop-in model:
+
+- The official `andrewyu90/Alphaface_Official` repository has an MIT LICENSE for its source code. Its README separately instructs users to download `alphaface_demo.pt` and an ArcFace model from Google Drive; the README does not state a license for either weight file. The code license must not be assumed to cover those checkpoints.
+- The official repository has an open issue (#3, opened 2026-10-24) explicitly asking the authors to clarify whether the demo checkpoint, `emp.npy`, and a converted ONNX file are permitted even for personal non-commercial research. At the time of this audit, the issue has no maintainer answer. This is evidence that weight terms remain unresolved, not a grant of permission.
+- FaceFusion's current face-swapper registry contains an `alphaface_256.onnx` entry at 256x256 and shows it consumes a source identity embedding. That confirms a real ONNX inference path exists in FaceFusion, but it does not establish that its weights are distributable or that the graph runs on ONNX Runtime Android / Mali.
+- A third-party VisoMaster-Fusion implementation documents a fused ONNX file around 529 MiB and a separate embedding projection asset. This is useful for estimating storage and identifying the extra adapter required, but it is not an official Android export or proof of mobile operator compatibility.
+
+References checked:
+- Official source and MIT code licence: https://github.com/andrewyu90/Alphaface_Official
+- Unresolved weight-permission question: https://github.com/andrewyu90/Alphaface_Official/issues/3
+- FaceFusion model registry and 256x256 contract: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- Third-party ONNX export notes (technical reference only): https://github.com/VisoMasterFusion/VisoMaster-Fusion
+
+Decision: add AlphaFace to the **technical shortlist**, not the approved model list. Before implementation, obtain written weight-use permission or a clear model-specific licence, identify the matching ArcFace encoder and projection matrix terms, pin hashes, then run ONNX graph/operator inspection and a CPU Android smoke test. Do not download or bundle the demo checkpoint as an assumed MIT asset.
