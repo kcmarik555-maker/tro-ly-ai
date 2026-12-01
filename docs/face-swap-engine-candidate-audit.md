@@ -456,3 +456,18 @@ Reviewed upstream files:
 - https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/CMakeLists.txt
 
 This review is a source and licensing feasibility check. No neural engine has been integrated and no new APK has been built from this review.
+
+
+## Alternative Android implementations checked (2026-12-01)
+
+A further scan found Android projects that use ONNX Runtime with SCRFD/ArcFace/INSwapper, but they do not remove the model licensing blocker:
+- `Parasaran-Python/android-face-fusion` declares its application source MIT, while explicitly stating its downloaded SCRFD, ArcFace and INSwapper models are InsightFace non-commercial research weights. Source-code MIT does not grant commercial or unrestricted rights to those weights.
+- `modtry11/Offline-face-swap` describes a full still/video pipeline and ONNX Runtime Mobile, but its public README does not provide enough model-weight provenance/licence detail to approve redistributing or recommending its bundled model set. It also notes its buffalo_l output parsing is model-variant-specific and still needs real production model files.
+- `JonS95/faceswap` is an Android MIT project, but its own README says its current path is geometric alignment/blending and that a learned swap model remains on the roadmap. It is not a neural identity-transfer solution today.
+
+Decision: do not treat any of these as a clean, licence-cleared model bundle. The next candidate must provide explicit weight licences or require users to supply legally obtained weights themselves, and must have a reproducible CPU inference path before Mali Vulkan work begins.
+
+References:
+- https://github.com/Parasaran-Python/android-face-fusion
+- https://github.com/modtry11/Offline-face-swap
+- https://github.com/JonS95/faceswap
