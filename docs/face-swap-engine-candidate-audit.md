@@ -403,3 +403,16 @@ Also corrected the CMake comment: `GGML_VULKAN=ON` means Vulkan is compiled in n
 
 Reference:
 - https://github.com/ggml-org/llama.cpp/issues/30920
+
+
+### Direct target-class evidence: Mali-G77 MC9 / Dimensity 1200-AI
+
+A maintainer comment on ggml-org/llama.cpp issue #30920 (2026-10-27) reports successful end-to-end Vulkan inference on **Mali-G77 MC9, MediaTek MT6893 / Dimensity 1200-AI, Android 13** after applying the same five compatibility fixes used by this repository: extension guards/enabling, dispatcher reinitialization, disabling ARM internally synchronized queues, and falling back from `getQueue2()` to `getQueue()` when the returned queue is null. The report includes successful Qwen2 1B Q4_K_M benchmarks with Vulkan and CPU.
+
+This is substantially stronger evidence for the target GPU family than the earlier Mali-G710/G720 reports. The target Redmi K40 Gaming uses Dimensity 1200 / Mali-G77, while the reported phone is Dimensity 1200-AI / Mali-G77 MC9; this is close architectural evidence, **not proof for the exact handset, firmware, Android build, or current pinned llama.cpp revision**.
+
+Consequently, retain the current compatibility patch and proceed to a physical-device test rather than abandoning Vulkan. Required validation on the actual phone remains: app startup, model load, a short prompt, repeated inference, background/foreground behavior, and CPU comparison. Also test with Vulkan genuinely disabled for a clean CPU-only fallback; do not assume setting GPU layers to zero is sufficient in every Vulkan-enabled build.
+
+Reference:
+- https://github.com/ggml-org/llama.cpp/issues/30920 (PeterGara comment dated 2026-10-27)
+- https://github.com/PeterGara/llama-android-vulkan-build
