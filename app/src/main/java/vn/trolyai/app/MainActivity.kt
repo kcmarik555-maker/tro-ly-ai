@@ -1327,6 +1327,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun faceSwapVideoPreviewDataUri(uri: android.net.Uri): String {
+        val retriever = android.media.MediaMetadataRetriever()
+        val bitmap = try {
+            retriever.setDataSource(this, uri)
+            retriever.getFrameAtTime(500_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        } finally {
+            retriever.release()
+        } ?: throw java.io.IOException("Không tạo được khung hình xem trước video.")
+        try {
+            val ratio = minOf(1f, 640f / bitmap.width, 640f / bitmap.height)
+            val scaled = if (ratio < 1f) android.graphics.Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                (bitmap.height * ratio).toInt().coerceAtLeast(1), true
+            ) else bitmap
+            try {
+                val bytes = java.io.ByteArrayOutputStream()
+                if (!scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 76, bytes)) {
+                    throw java.io.IOException("Không mã hóa được khung hình video.")
+                }
+                return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+            } finally { if (scaled !== bitmap) scaled.recycle() }
+        } finally { bitmap.recycle() }
+    }
+
     private fun displayName(uri: android.net.Uri, fallback: String): String {
         return try {
             contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -1336,9 +1360,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun acceptFaceSwapVideo(uri: android.net.Uri) {
+        faceSwapVideoUri = uri
         val sourceUri = faceSwapSourceUri
+        post("onFaceSwapVideoStatus", "Đã chọn video; đang tạo ảnh xem trước...")
+        mediaExecutor.execute {
+            try {
+                val preview = JSONObject().apply {
+                    put("previewData", faceSwapVideoPreviewDataUri(uri))
+                    put("fileName", displayName(uri, "Video đã chọn"))
+                    put("message", "Đã chọn tệp video; đang chờ kiểm tra định dạng.")
+                }
+                post("onFaceSwapVideoPicked", preview.toString())
+            } catch (e: Exception) {
+                post("onFaceSwapVideoStatus", "Đã chọn video nhưng không tạo được ảnh xem trước: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
         if (sourceUri == null) {
-            post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước.")
+            post("onFaceSwapVideoStatus", "Video đã được chọn. Hãy chọn ảnh khuôn mặt nguồn để kiểm tra phiên video.")
             return
         }
         post("onFaceSwapVideoStatus", "Đang nhập và kiểm tra video MP4...")
