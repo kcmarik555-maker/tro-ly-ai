@@ -4,14 +4,14 @@
 #
 # Usage:
 #   NCNN_ROOT=/path/to/ncnn NCNN_BUILD=/path/to/ncnn/build-android-vulkan \
-#     DEST="$PWD/app/src/main/cpp/ncnn" bash tools/stage_ncnn_android.sh
+#     DEST="$PWD/ncnn" bash tools/stage_ncnn_android.sh
 #
 # The destination is generated output and should remain gitignored.
 set -euo pipefail
 
 NCNN_ROOT="${NCNN_ROOT:-$HOME/ncnn}"
 NCNN_BUILD="${NCNN_BUILD:-$NCNN_ROOT/build-android-vulkan}"
-DEST="${DEST:-$(cd "$(dirname "$0")/.." && pwd)/app/src/main/cpp/ncnn}"
+DEST="${DEST:-$(cd "$(dirname "$0")/.." && pwd)/ncnn}"
 
 required=(
   "$NCNN_BUILD/src/libncnn.a"
