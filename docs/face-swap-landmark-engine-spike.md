@@ -103,3 +103,7 @@ This is an initial algorithmic implementation, not yet a quality-validated face-
 - Android Gradle build result for this implementation: pending verification.
 - Runtime output on Redmi K40 Gaming / Dimensity 1200 / Mali-G77: pending device test.
 - Still-image export from app-private storage to the public gallery is not implemented yet.
+
+### Gallery export follow-up
+
+The Android bridge now exposes an explicit "Lưu ảnh vào Thư viện" action for the latest generated still image. On Android 10+, it publishes the JPEG through MediaStore under `Pictures/TroLyAI` using the pending-item flow; if publication fails, the incomplete MediaStore item is deleted. The app-private original remains available independently. Android 9 and older are not supported by this gallery-export action yet.
