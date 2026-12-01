@@ -140,12 +140,19 @@ internal class FaceSwapImageProcessor {
             }
             val oval = MatOfPoint(*ovalPoints.toTypedArray())
             val hullIndices = MatOfInt()
-            Imgproc.convexHull(oval, hullIndices)
-            val hullArray = hullIndices.toArray().map { ovalPoints[it] }.toTypedArray()
-            require(hullArray.size >= 3) { "Không tạo được mặt nạ khuôn mặt." }
-            Imgproc.fillConvexPoly(mask, MatOfPoint(*hullArray), Scalar(255.0))
-            val hullMat = MatOfPoint(*hullArray)
-            val hullBounds = Imgproc.boundingRect(hullMat)
+            val hullMat = MatOfPoint()
+            val hullBounds: Rect
+            try {
+                Imgproc.convexHull(oval, hullIndices)
+                val hullArray = hullIndices.toArray().map { ovalPoints[it] }.toTypedArray()
+                require(hullArray.size >= 3) { "Không tạo được mặt nạ khuôn mặt." }
+                hullMat.fromArray(*hullArray)
+                Imgproc.fillConvexPoly(mask, hullMat, Scalar(255.0))
+                hullBounds = Imgproc.boundingRect(hullMat)
+            } finally {
+                oval.release()
+                hullIndices.release()
+            }
             val center = Point(hullBounds.x + hullBounds.width / 2.0, hullBounds.y + hullBounds.height / 2.0)
             try {
                 Photo.seamlessClone(warped, dstRgb, mask, center, output, Photo.NORMAL_CLONE)
@@ -181,8 +188,6 @@ internal class FaceSwapImageProcessor {
             } finally {
                 outRgba.release()
                 resultBitmap.recycle()
-                oval.release()
-                hullIndices.release()
                 hullMat.release()
             }
         } finally {
