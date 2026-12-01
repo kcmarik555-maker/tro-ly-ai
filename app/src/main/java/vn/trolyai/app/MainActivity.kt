@@ -14,6 +14,10 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.provider.Settings
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
+import java.io.FileInputStream
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -63,6 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
+    @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -805,6 +810,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        @JavascriptInterface fun saveFaceSwapToGallery() {
+            val path = latestFaceSwapOutputPath
+            if (path.isNullOrBlank()) {
+                post("onFaceSwapGallerySaved", "Chưa có ảnh kết quả để lưu.")
+                return
+            }
+            mediaExecutor.execute {
+                var inserted: android.net.Uri? = null
+                try {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        throw IllegalStateException("Lưu vào thư viện cần Android 10 trở lên; ảnh vẫn nằm trong thư mục riêng của ứng dụng.")
+                    }
+                    val file = java.io.File(path)
+                    require(file.isFile && file.canRead()) { "Không tìm thấy ảnh kết quả trong bộ nhớ ứng dụng." }
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/TroLyAI")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    inserted = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Không tạo được mục ảnh trong thư viện.")
+                    contentResolver.openOutputStream(inserted!!, "w").use { output ->
+                        requireNotNull(output) { "Không mở được nơi lưu ảnh." }
+                        FileInputStream(file).use { input -> input.copyTo(output) }
+                        output.flush()
+                    }
+                    val publish = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    contentResolver.update(inserted!!, publish, null, null)
+                    post("onFaceSwapGallerySaved", "Đã lưu ảnh vào Thư viện > Pictures/TroLyAI.")
+                } catch (e: Exception) {
+                    inserted?.let { runCatching { contentResolver.delete(it, null, null) } }
+                    post("onFaceSwapGallerySaved", "Không lưu được ảnh: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
         @JavascriptInterface fun analyzeFaceSwapImages() {
             val request = faceSwapRequest
             if (request == null) {
@@ -835,6 +876,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             target,
                             java.io.File(filesDir, "face_swap/results")
                         )
+                        latestFaceSwapOutputPath = result.outputFile.absolutePath
                         val payload = JSONObject().apply {
                             put("previewData", result.previewDataUrl)
                             put("triangleCount", result.triangleCount)
