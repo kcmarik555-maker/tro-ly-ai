@@ -1,6 +1,6 @@
 # Face Swap Android UI flow (first release)
 
-Status: UX specification only. No Android screens have been implemented or built yet.
+Status: WebView prototype now shows imported photo/video thumbnails and file status. Native thumbnail bridge has been committed; Android build and on-device verification are still pending. This is not yet a completed Face Swap engine.
 
 Target: Redmi K40 Gaming (Android 12), local photo/video processing using ncnn CPU/Vulkan where validated.
 
@@ -23,12 +23,12 @@ Target: Redmi K40 Gaming (Android 12), local photo/video processing using ncnn C
 ## Video workflow
 1. Select video using Android picker.
 2. Select source face image.
-3. Show video metadata: duration, resolution, estimated output size if estimate is reliable.
-4. Allow output resolution/FPS options only when supported; default to source settings.
-5. Target-face selector and short preview clip before full render, if supported.
-6. Show frame progress, elapsed time, cancel action. Cancellation must stop codec and native pipeline safely.
-7. Save output to user-selected destination or MediaStore; keep source untouched.
-8. Recoverable errors: unsupported codec, no face, multiple faces, low storage, model missing/corrupt, GPU failure, export failure.
+4. Show video metadata: duration, resolution, estimated output size if estimate is reliable.
+5. Allow output resolution/FPS options only when supported; default to source settings.
+6. Target-face selector and short preview clip before full render, if supported.
+7. Show frame progress, elapsed time, cancel action. Cancellation must stop codec and native pipeline safely.
+8. Save output to user-selected destination or MediaStore; keep source untouched.
+9. Recoverable errors: unsupported codec, no face, multiple faces, low storage, model missing/corrupt, GPU failure, export failure.
 
 ## Performance modes
 - Auto: GPU/Vulkan if device/backend checks and a short self-test succeed; otherwise CPU fallback.
@@ -50,7 +50,7 @@ Target: Redmi K40 Gaming (Android 12), local photo/video processing using ncnn C
 
 ## Acceptance checklist
 - [ ] Picker and permissions work on Android 12.
-- [ ] Source and target previews render with orientation respected.
+- [ ] Source and target previews render immediately after each selection, with orientation respected and filenames visible.\n- [ ] Video selection shows a frame thumbnail, filename, metadata, and a working play-preview action.\n- [ ] Clearing a session removes all stale thumbnails and filenames.
 - [ ] Face selection maps to correct detected target.
 - [ ] Photo pipeline produces valid image and preserves source.
 - [ ] Video codec failures are handled and resources are released.
