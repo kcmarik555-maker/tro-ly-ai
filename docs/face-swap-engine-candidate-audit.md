@@ -155,3 +155,17 @@ A practical proof-of-concept should not import the entire FaceFusion Mobile app.
 Important legal gate: the currently documented default bundle includes GPL-3.0 YOLOFace, Non-Commercial ArcFace/INSwapper, and ResearchRAIL HyperSwap, plus separate OpenRAIL-AS app restrictions. Do not bundle these assets into a distributable APK or treat the source app as freely reusable. A personal-use-only local experiment still needs to respect each upstream licence and use restrictions.
 
 Source reviewed: https://huggingface.co/sutv/facefusion-mobile-models
+
+## Follow-up: commercial SDK alternative (2026-12-01)
+
+A vendor option was checked to distinguish the open-weight route from a commercially licensed route:
+
+- Amigo AI advertises a commercially licensed, on-device SDK and per-session pricing. Its public SDK reference says Android API 26+ is planned with TensorFlow Lite/GPU at 256x256, but explicitly labels Android support as "coming soon"; the currently documented released integration is iOS/CoreML. The vendor landing page likewise describes Android as "Soon".
+- Therefore Amigo is not an immediately integrable Android solution for this branch and cannot be treated as tested on Dimensity 1200. It may be revisited only after the vendor releases an Android binary/API, confirms supported MediaTek/Mali devices, and provides contractual terms for distribution and offline operation.
+- This is the first public lead in this scan that explicitly claims commercial SDK licensing, but it is proprietary and not a drop-in free model. Do not add its API key, SDK stubs, or network-dependent initialization to the app before Android availability and terms are verified.
+
+References:
+- https://sdk.amigoai.io/
+- https://github.com/AmigoAIAdmin/amigo_sdk_reference
+
+Decision: keep the current ONNX CPU feasibility path as the open integration route, but do not substitute non-commercial InsightFace weights or an unreleased proprietary Android SDK. The immediate blocker remains a model with verified rights plus a reproducible Android inference test.
