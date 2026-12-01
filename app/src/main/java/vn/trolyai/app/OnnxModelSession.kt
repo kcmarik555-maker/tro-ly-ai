@@ -41,6 +41,17 @@ internal class OnnxModelSession(
         return session.outputNames.toSet()
     }
 
+    fun describeIO(): String {
+        check(!closed.get()) { "ONNX session đã đóng." }
+        val inputs = session.inputInfo.entries.joinToString("; ") { (name, info) ->
+            "$name: $info"
+        }
+        val outputs = session.outputInfo.entries.joinToString("; ") { (name, info) ->
+            "$name: $info"
+        }
+        return "Inputs [$inputs] | Outputs [$outputs]"
+    }
+
     fun run(inputs: Map<String, ai.onnxruntime.OnnxTensor>): OrtSession.Result {
         check(!closed.get()) { "ONNX session đã đóng." }
         require(inputs.isNotEmpty()) { "Không có tensor đầu vào." }
