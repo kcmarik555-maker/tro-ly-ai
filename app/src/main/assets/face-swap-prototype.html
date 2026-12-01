@@ -48,7 +48,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <button id="downloadModel" class="pick" type="button">Tải mô hình nhận diện khuôn mặt (3,8 MB)</button>
 <p id="modelStatus" class="status" aria-live="polite">Cần tải mô hình một lần trước khi phân tích ảnh.</p>
 <button id="start" class="btn" disabled>Phân tích hai khuôn mặt</button>
-<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p>
+<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p></div>
 </section>
 <p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. Ứng dụng tải mô hình nhận diện có kiểm tra SHA-256 và phân tích mốc khuôn mặt ngoại tuyến. Tính năng biến dạng, ghép và xuất ảnh hoán đổi chưa hoàn tất. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
@@ -69,6 +69,7 @@ document.getElementById('downloadModel').addEventListener('click',()=>{if(window
 start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)Android.analyzeFaceSwapImages();else status.textContent='Hãy mở trong ứng dụng Android và chọn đủ hai ảnh.';});
 window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
+window.onFaceSwapComplete=function(raw){try{const d=JSON.parse(raw);const panel=document.getElementById('resultPanel');const img=document.getElementById('resultPreview');img.src=d.previewData;img.style.display='block';panel.style.display='block';document.getElementById('resultMeta').textContent='Đã ghép '+d.triangleCount+' tam giác · Ảnh đầy đủ đã lưu trong vùng riêng của ứng dụng.';}catch(_){status.textContent='Đã xử lý nhưng không hiển thị được ảnh kết quả.';}};
 window.onFaceSwapImagePicked=function(raw){try{const d=JSON.parse(raw);nativeSessionReady=false;updateReady();const img=document.getElementById(d.slot==='source'?'sourcePreview':'targetPreview');const meta=document.getElementById(d.slot==='source'?'sourceMeta':'targetMeta');img.src=d.previewData;img.style.display='block';meta.textContent=d.name+' · '+d.message;}catch(_){status.textContent='Không hiển thị được ảnh xem trước.';}};
 
 window.onFaceSwapSessionReady=function(raw){try{const data=JSON.parse(raw);nativeSessionReady=!!data.ready;if(data.sourcePreviewData){const img=document.getElementById('sourcePreview');img.src=data.sourcePreviewData;img.style.display='block';}if(data.targetPreviewData){const img=document.getElementById('targetPreview');img.src=data.targetPreviewData;img.style.display='block';}if(data.sourceName)document.getElementById('sourceMeta').textContent=data.sourceName+' · Đã nhập thành công';if(data.targetName)document.getElementById('targetMeta').textContent=data.targetName+' · Đã nhập thành công';status.textContent=data.message||'Đã chuẩn bị phiên ảnh.';updateReady();}catch(_){status.textContent='Không đọc được trạng thái phiên ảnh.';}};
