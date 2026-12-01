@@ -2,8 +2,14 @@ name: Android debug APK
 on:
   push:
     branches: [main, "fix/**", "experiment/**", "feature/face-swap-dimensity1200"]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
   pull_request:
     branches: [main, "feature/face-swap-dimensity1200"]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
   workflow_dispatch:
 permissions:
   contents: read
