@@ -10,10 +10,14 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
 import kotlin.math.max
 
 /** CPU image-mode landmark extraction only; this class does not perform face replacement. */
 internal class FaceLandmarkAnalyzer(context: Context, modelFile: File) : AutoCloseable {
+    private val modelBuffer: MappedByteBuffer
     private val landmarker: FaceLandmarker
 
     data class FaceGeometry(val imageWidth: Int, val imageHeight: Int, val landmarks: List<Point>)
@@ -23,7 +27,10 @@ internal class FaceLandmarkAnalyzer(context: Context, modelFile: File) : AutoClo
         require(modelFile.isFile && modelFile.length() > 0L) {
             "Chưa có mô hình Face Landmarker đã tải và xác minh."
         }
-        val base = BaseOptions.builder().setModelAssetPath(modelFile.absolutePath).build()
+        modelBuffer = RandomAccessFile(modelFile, "r").use { file ->
+            file.channel.map(FileChannel.MapMode.READ_ONLY, 0L, file.length())
+        }
+        val base = BaseOptions.builder().setModelAssetBuffer(modelBuffer).build()
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
             .setBaseOptions(base)
             .setRunningMode(RunningMode.IMAGE)
