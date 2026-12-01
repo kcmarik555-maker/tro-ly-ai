@@ -26,9 +26,10 @@ set(GGML_CPU_ARM_ARCH "armv8-a" CACHE STRING "Portable Android arm64 baseline" F
 # Arm KleidiAI kernels are runtime-selected from detected CPU features.
 set(GGML_CPU_KLEIDIAI ON CACHE BOOL "Enable Arm KleidiAI CPU kernels" FORCE)
 
-# Experimental Mali-G77 Vulkan path. The Android workflow installs host glslc,
-# Vulkan-Headers and SPIRV-Headers; the Vulkan loader itself comes from the NDK.
-# Stable baseline: keep Vulkan disabled until on-device Mali runtime tests pass.
+# Experimental Mali-G77 Vulkan path is currently compiled into the APK.
+# CI verifies compilation and packaging only; it does not execute inference on a
+# physical Mali-G77 device. Keep CPU available as the correctness fallback until
+# on-device model-load, inference, output-quality, and stability tests pass.
 # A packaged Vulkan library is not proof that the vendor driver can execute inference.
 set(GGML_VULKAN ON CACHE BOOL "Enable Android Vulkan backend for Mali-G77" FORCE)
 set(GGML_BACKEND_DL ON CACHE BOOL "Load ggml Vulkan backend dynamically" FORCE)
