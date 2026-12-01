@@ -105,3 +105,23 @@ References reviewed:
 - https://github.com/AbrahamPaulJ/facefusion-mobile
 - https://github.com/facefusion/facefusion/blob/master/LICENSE.md
 
+
+## Follow-up: FaceFusion Mobile model bundle deep check (2026-12-01)
+
+A newer public model-card revision for `sutv/facefusion-mobile-models` gives a more concrete non-Qualcomm path than the earlier audit had established:
+
+- The bundle provides an `ncnn/` set (~604.1 MB) intended for non-Qualcomm phones, with Vulkan GPU execution and CPU fallback. It contains YOLOFace detection, FAN2D landmarks, ArcFace 512D recognition, HyperSwap 256x256, and optional enhancement/lip-sync/LivePortrait models.
+- However, the same model card explicitly says the ncnn set has only been run on a Snapdragon phone with its NPU disabled. It has not been demonstrated on a phone that actually lacks a Qualcomm NPU. Thus its “for every other phone” packaging claim is not a Mali-G77 compatibility test.
+- The reported ncnn speed (325 ms per 720p frame) was also measured on a Snapdragon 8 Elite with NPU disabled. It must not be projected onto Dimensity 1200.
+- The model card gives per-asset terms: YOLOFace GPL-3.0, ArcFace Non-Commercial, INSwapper Non-Commercial, HyperSwap ResearchRAIL, GPEN Non-Commercial, Wav2Lip Non-Commercial, 2DFAN4 MIT, NSFW checker Apache-2.0, and LivePortrait components MIT. These are mixed model terms; they do not create a blanket permission to redistribute the full bundle.
+- FaceFusion's upstream application source separately carries OpenRAIL-AS restrictions. The bundle's existence therefore does not solve source or weight licensing.
+
+This improves the technical candidate ranking but does not clear the implementation for this repository. The practical next experiment, if model-use terms are acceptable, is an isolated ncnn/Vulkan proof of concept on the actual target device, with CPU fallback and a correctness comparison. Do not replace the current processor or claim Mali support before that test succeeds.
+
+Sources:
+- https://huggingface.co/sutv/facefusion-mobile-models
+- https://github.com/facefusion/facefusion/blob/master/LICENSE.md
+
+## CI verification
+
+The Android debug APK workflow for commit `317b6b31af48cf294101538f9d7e0a96d7728b78` completed successfully (run 46634665228). The build, Android project validation, Mali Vulkan packaging check, and APK upload steps all succeeded. This verifies the current app builds and packages its existing Mali Vulkan backend; it does not verify any Face Swap neural model or ncnn pipeline.
