@@ -1,6 +1,6 @@
 # Face Swap Android UI flow (first release)
 
-Status: WebView prototype now shows imported photo/video thumbnails and file status. Native thumbnail bridge has been committed; Android build and on-device verification are still pending. This is not yet a completed Face Swap engine.
+Status: WebView prototype shows imported photo/video thumbnails and file status. Android debug build succeeded on 2026-12-01 (commit 8d3f4e1); Mali Vulkan library packaging passed. Device verification on Redmi K40 Gaming is still pending. This is not yet a completed Face Swap engine.
 
 Target: Redmi K40 Gaming (Android 12), local photo/video processing using ncnn CPU/Vulkan where validated.
 
