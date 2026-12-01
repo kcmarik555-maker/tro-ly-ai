@@ -35,8 +35,8 @@ internal class FaceLandmarkAnalyzer(context: Context, modelFile: File) : AutoClo
             .setBaseOptions(base)
             .setRunningMode(RunningMode.IMAGE)
             .setNumFaces(5)
-            .setMinFaceDetectionConfidence(0.5f)
-            .setMinFacePresenceConfidence(0.5f)
+            .setMinFaceDetectionConfidence(0.35f)
+            .setMinFacePresenceConfidence(0.35f)
             .build()
         landmarker = FaceLandmarker.createFromOptions(context, options)
     }
@@ -48,7 +48,7 @@ internal class FaceLandmarkAnalyzer(context: Context, modelFile: File) : AutoClo
             val faces = landmarker.detect(BitmapImageBuilder(bitmap).build()).faceLandmarks()
             require(faces.size == 1) {
                 when (faces.size) {
-                    0 -> "Không tìm thấy khuôn mặt trong ảnh."
+                    0 -> "Không tìm thấy khuôn mặt trong ảnh. Hãy dùng ảnh rõ mặt, đủ sáng, không bị che; nếu mặt nhỏ trong ảnh, hãy cắt ảnh gần khuôn mặt rồi thử lại."
                     else -> "Ảnh có ${faces.size} khuôn mặt; phiên bản đầu chỉ hỗ trợ đúng một khuôn mặt."
                 }
             }
