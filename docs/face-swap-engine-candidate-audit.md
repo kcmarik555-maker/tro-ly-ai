@@ -416,3 +416,16 @@ Consequently, retain the current compatibility patch and proceed to a physical-d
 Reference:
 - https://github.com/ggml-org/llama.cpp/issues/30920 (PeterGara comment dated 2026-10-27)
 - https://github.com/PeterGara/llama-android-vulkan-build
+
+
+## Mali-G77 ggml patch applicability check (2026-12-01)
+
+The five textual patch anchors in `app/src/main/cpp/patch-mali-vulkan.cmake` were checked against the exact llama.cpp source pinned by the Android build (`918fe468dbaae80bcdaf975c1b368023f2578ead`, file `ggml/src/ggml-vulkan/ggml-vulkan.cpp`). All five anchors are present exactly once in that pinned file:
+
+1. Vulkan 1.2 memory-model feature assignment.
+2. `VK_KHR_16bit_storage` extension push.
+3. Logical-device creation.
+4. Internally synchronized queue feature assignment.
+5. `getQueue2(queue_info2)` queue retrieval.
+
+This confirms that the CMake patch's search/replace anchors match the pinned upstream revision; it does **not** prove that the patched backend runs correctly on the Redmi K40 Gaming. GitHub Actions run [46639782284](https://github.com/kcmarik555-maker/tro-ly-ai/actions/runs/46639782284) is still compiling the Android native engine at the time of this check; APK packaging and physical-device inference remain unverified.
