@@ -18,12 +18,18 @@ REQUIRED_FILES = {
     "cmake": "app/src/main/cpp/CMakeLists.txt",
     "dispatcher": "app/src/main/cpp/ffnn.cpp",
     "jni": "app/src/main/cpp/ffjni.cpp",
+    "backend": "app/src/main/cpp/ffnn_ncnn.cpp",
+    "seam": "app/src/main/cpp/ffnn.h",
+    "stager": "stage_ncnn.sh",
 }
 
 REQUIRED_MARKERS = {
     "cmake": ("FF_MEDIATEK_ONLY", "FF_NCNN"),
     "dispatcher": ("FF_MEDIATEK_ONLY",),
     "jni": ("FF_MEDIATEK_ONLY",),
+    "backend": ("FFNN_HAVE_NCNN", "ncnnInit", "ncnnOpen"),
+    "seam": ("enum class Backend", "enum class Placement"),
+    "stager": ("libncnn.a", "STAGED.txt"),
 }
 
 # These are forbidden as unconditional build inputs in a MediaTek-only build.
@@ -79,6 +85,20 @@ def main() -> int:
         if "Backend::Auto" in dispatcher and "FF_MEDIATEK_ONLY" not in dispatcher:
             failures.append("ffnn.cpp: no MediaTek-specific deterministic backend path found")
 
+    backend = contents.get("backend", "")
+    if backend:
+        for symbol in ("ncnnInit", "ncnnOpen", "ncnnExecute", "ncnnDeviceInfo"):
+            if symbol not in backend:
+                failures.append(f"ffnn_ncnn.cpp: expected backend symbol {symbol} not found")
+
+    seam = contents.get("seam", "")
+    if seam and ("enum class Backend" not in seam or "enum class Placement" not in seam):
+        failures.append("ffnn.h: expected backend/placement seam declarations not found")
+
+    stager = contents.get("stager", "")
+    if stager and ("libncnn.a" not in stager or "STAGED.txt" not in stager):
+        failures.append("stage_ncnn.sh: expected archive staging and provenance recording not found")
+
     jni = contents.get("jni", "")
     if jni:
         if QNN_HEADER.search(jni) and "FF_MEDIATEK_ONLY" not in jni:
@@ -94,7 +114,7 @@ def main() -> int:
         print("\nThese are static heuristics; review the CMake preprocessor paths and link map manually.")
         return 1
 
-    print("PASS: required MediaTek markers and expected source surfaces were found.")
+    print("PASS: MediaTek markers, ncnn backend/seam, and staging helper surfaces were found.")
     print("WARNING: this heuristic is not a C++ parser, compile test, link test, or security audit.")
     return 0
 
