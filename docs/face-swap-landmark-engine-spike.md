@@ -79,8 +79,27 @@ The Android branch now contains the first executable landmark-analysis stage:
 - Added an app-private Face Landmarker model downloader. It checks the expected byte length and pinned SHA-256 before atomically promoting the file; a mismatch is rejected.
 - Added CPU image-mode landmark analysis with EXIF orientation handling, bounded decode dimensions, and rejection of zero or multiple faces.
 - Added Android bridge/UI actions to download the model and analyze both imported still images.
-- This stage reports landmark detection only. It does not warp, blend, or save a swapped image. Video frame replacement is not implemented. GPU mode is not used by this analyzer.
+- A subsequent implementation now adds a CPU Delaunay triangle warp, a face-oval mask, OpenCV seamlessClone with a masked-copy fallback, an app-private JPEG result, and a bounded preview callback to the UI. Video frame replacement is still not implemented. GPU mode is not used by this still-image path.
 
 The model file is downloaded by the user into app-private storage and is not bundled in the APK. The recorded checksum originates from the public model mirror cited above; the downloader fails closed if the live file differs. Verify this digest against Google's canonical model artifact again before a production release.
 
 Build and device status must be recorded separately: source changes alone do not prove Gradle compilation or operation on a Dimensity 1200/Mali-G77 device.
+
+## Still-image geometric composite implementation
+
+The branch now contains `FaceSwapImageProcessor.kt` and connects it to the Android bridge:
+- Builds a Delaunay subdivision from selected Face Landmarker points on the target face.
+- Maps each target triangle back to the corresponding source landmark indices and warps source image triangles into target geometry.
+- Builds a convex face-oval mask from the Face Landmarker oval points.
+- Uses OpenCV `Photo.seamlessClone` to blend the warped face, with a masked-copy fallback if Poisson blending throws.
+- Saves the full JPEG under the app-private `filesDir/face_swap/results` directory and returns a 512px-or-smaller preview to the WebView.
+
+This is an initial algorithmic implementation, not yet a quality-validated face-swap feature. The output can be distorted for large pose/expression differences, partial occlusion, poor landmark fits, or mismatched lighting. The UI should be treated as experimental until compilation and device tests pass.
+
+## Validation status
+
+- Source code and bridge are committed on `feature/face-swap-dimensity1200`.
+- OpenCV Java APIs used here are documented for the pinned 4.10.0 line, including `Subdiv2D.getTriangleList`, `MatOfFloat6`, and `Photo.seamlessClone`.
+- Android Gradle build result for this implementation: pending verification.
+- Runtime output on Redmi K40 Gaming / Dimensity 1200 / Mali-G77: pending device test.
+- Still-image export from app-private storage to the public gallery is not implemented yet.
