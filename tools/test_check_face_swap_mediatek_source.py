@@ -114,6 +114,50 @@ class SourceGuardTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("expected JNI method probeTierChain not found", output)
 
+    def test_rejects_missing_ncnn_execute_symbol(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            backend = android / "app/src/main/cpp/ffnn_ncnn.cpp"
+            backend.write_text(
+                "#ifdef FFNN_HAVE_NCNN\\nbool ncnnInit();\\nvoid* ncnnOpen();\\n"
+                "DeviceInfo ncnnDeviceInfo();\\n",
+                encoding="utf-8",
+            )
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("expected backend symbol ncnnExecute", output)
+
+    def test_rejects_incomplete_backend_seam(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            seam = android / "app/src/main/cpp/ffnn.h"
+            seam.write_text("enum class Backend {};\\n", encoding="utf-8")
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("expected backend/placement seam declarations", output)
+
+    def test_rejects_incomplete_staging_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            stager = android / "stage_ncnn.sh"
+            stager.write_text("libncnn.a\\n", encoding="utf-8")
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("archive staging and provenance recording", output)
+
+    def test_rejects_missing_ncnn_open_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            backend = android / "app/src/main/cpp/ffnn_ncnn.cpp"
+            backend.write_text(
+                "#ifdef FFNN_HAVE_NCNN\\nbool ncnnInit();\\n"
+                "bool ncnnExecute();\\nDeviceInfo ncnnDeviceInfo();\\n",
+                encoding="utf-8",
+            )
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("missing required MediaTek build marker ncnnOpen", output)
+
 
 if __name__ == "__main__":
     unittest.main()
