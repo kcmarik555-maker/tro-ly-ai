@@ -232,7 +232,8 @@ internal class FaceSwapImageProcessor {
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Tệp ảnh không hợp lệ." }
         val longest = max(bounds.outWidth, bounds.outHeight)
-        val sample = max(1, (longest + 1023) / 1024)
+        var sample = 1
+        while (longest / sample > 1024) sample *= 2
         val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
