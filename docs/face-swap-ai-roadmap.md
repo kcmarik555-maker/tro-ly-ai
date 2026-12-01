@@ -98,3 +98,14 @@ This proves build and APK packaging only. No Android device execution, Vulkan de
 4. Run the same short prompt on CPU and Vulkan; compare output validity, time-to-first-token, tokens/s, peak memory, and temperature over a sustained run.
 5. Repeat after screen-off/background and after a cold restart; fall back to CPU if Vulkan crashes, hangs, or produces invalid output.
 6. For Face Swap separately, current state remains geometric OpenCV prototype. Neural identity-transfer weights and model-specific inference adapter are not yet integrated.
+
+
+## External implementation audit: FaceFusion-mobile-Clean (2026-12-02)
+
+Reviewed public repository `vertalius/FaceFusion-mobile-Clean` as a potential implementation reference. It appears to contain a complete Android app/native pipeline rather than a small drop-in library: Kotlin app, JNI/C++ processing, media decode/encode, model download/configuration, and multiple inference paths. Its README claims offline photo/video swapping and non-Qualcomm Vulkan/CPU fallback, but those claims are upstream and are **not** verified on Redmi K40 Gaming / Mali-G77.
+
+- Reference repository: https://github.com/vertalius/FaceFusion-mobile-Clean
+- Treat as architectural reference, not a dependency or ready-to-copy implementation.
+- Before adapting code, inspect the exact source license, model provenance and each model license, upstream commit, build reproducibility, runtime dispatch, and device-specific FP16/Vulkan behavior.
+- Next technical evaluation should compare the model downloader/manifest, JNI boundary, target/source preprocessing and HyperSwap model contract, and video frame/audio pipeline against our current app. Do not import weights or code until license and provenance checks pass.
+- No code, model weights, or runtime were integrated or tested by this audit.
