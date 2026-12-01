@@ -340,3 +340,18 @@ Do not transplant a partial native file or copy opaque prebuilt `.so`/static arc
 5. compile tests before wiring the existing photo/video UI.
 
 This check is source-level only. No Face Swap inference code was added, no model weights were downloaded, and no device performance or compatibility claim is made.
+
+## Mali Vulkan self-test: limitation and acceptance criteria
+
+The pinned upstream `ffnn_ncnn.cpp` GPU trust probe currently builds a deterministic synthetic tensor using smooth sine/cosine values, then compares the YOLOFace output from Vulkan and CPU using an SNR threshold. This is useful as a runtime smoke test for that exact synthetic input, but it is **not** a face-recognition accuracy test: it does not exercise real face textures, lighting, pose, occlusion, multiple faces, or the full face-swap pipeline. A passing probe must not be presented as proof that Mali-G77 Vulkan is production-safe.
+
+Required device acceptance before enabling Vulkan by default:
+
+1. Run a fixed, consented test set of real face photos on CPU and Vulkan, covering frontal/profile faces, different lighting, skin tones, image quality, and more than one face.
+2. Compare detector boxes, landmarks, face count, confidence and downstream swap output; use documented tolerances rather than relying only on raw tensor SNR.
+3. Repeat across cold start, warm start, low-memory mode and sustained runs after thermal load. Record GPU driver/build fingerprint and app/model hashes.
+4. Verify the same photos complete end-to-end and export valid images. Any crash, NaN/Inf, missing face, false positive, or material output mismatch must disable Vulkan and retain CPU fallback.
+5. Keep Vulkan opt-in/experimental until the real-image suite passes on the actual Redmi K40 Gaming. The synthetic upstream probe remains an initial smoke test only.
+
+No test-set images or device measurements are currently available in CI; these checks require the actual target phone and consented sample media.
+
