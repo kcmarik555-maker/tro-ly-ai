@@ -1,5 +1,13 @@
 # Face Swap AI redesign
 
+## Implementation status (2026-12-01)
+
+- ONNX Runtime Android dependency is present; `OnnxModelSession` can open a local ONNX file, validate exact input names, execute tensors, and report input/output metadata.
+- The Android debug APK build and Mali Vulkan packaging validation passed in CI for commit `60a9c283f0b514cb32469409354e8702f6b79701`.
+- No face-swap weights are bundled, no model-specific tensor adapter is implemented, and the neural engine is not connected to the image or video UI. This is runtime infrastructure only.
+- Public Android model bundles found during research are mixed-license: common ArcFace/INSwapper weights are marked non-commercial, and some alternative swappers are research-only. A public repository or MIT-licensed wrapper code does not make its pretrained weights permissively licensed.
+- Next gate: choose a model with documented rights for the intended distribution, or obtain written permission / train and validate an original model. Only then implement model-specific preprocessing, alignment, inference, inverse warp, masks, and compositing.
+
 ## Why the current processor is being replaced
 
 The current FaceLandmarker + triangle warp + OpenCV seamless-clone path is a geometry/compositing prototype. It does not synthesize identity, and quality is expected to be poor for mismatched pose, expression, lighting, and face shape. Keep it only as a diagnostic/fallback path; do not present it as the primary face-swap engine.
