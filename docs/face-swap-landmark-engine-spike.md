@@ -59,3 +59,16 @@ This is a classical landmark-warping swap, not a neural identity-transfer model.
 - OpenCV license: https://opencv.org/license/
 - OpenCV Android Maven distribution: https://opencv.org/opencv4android-usage-models/
 - Model mirror and recorded SHA-256: https://huggingface.co/ipsilondev/mediapipe-face-landmarker
+
+## Follow-up model and hardware review
+
+A follow-up review of the FaceFusion Mobile model card confirms that its ncnn model set has only been exercised on a Snapdragon phone with the Qualcomm NPU disabled. That does not establish compatibility with a true non-Qualcomm device or Mali-G77 Vulkan. Its weights also have mixed terms (including Non-Commercial and ResearchRAIL), while the FaceFusion software has separate OpenRAIL-AS restrictions. Do not use this as a drop-in distributable model pack.
+
+The public SimSwap repository is not a clean permissive alternative: its own README specifies CC-BY-NC 4.0 and academic/non-commercial use. A source-code licence alone would not grant rights to every pretrained weight or training asset.
+
+Therefore the first implementation milestone remains the landmark-based CPU prototype. This avoids relying on the unverified ncnn model pack and produces a real, saved still-image result using a transparent classical geometry pipeline. It must be labelled as a geometric face composite, not a neural identity-transfer result. Neural model selection can resume only after a suitable weight licence and Android runtime are independently verified.
+
+Additional references:
+- FaceFusion Mobile model card: https://huggingface.co/AbrahamPJ/facefusion-mobile-models
+- SimSwap licence and project: https://github.com/neuralchen/SimSwap
+
