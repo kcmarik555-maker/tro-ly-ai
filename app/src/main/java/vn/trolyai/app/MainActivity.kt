@@ -1307,7 +1307,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
             )
         } ?: throw java.io.IOException("Không tạo được ảnh xem trước.")
-        try {
+        return try {
             val scaled = if (bitmap.width > 640 || bitmap.height > 640) {
                 val ratio = minOf(640f / bitmap.width, 640f / bitmap.height)
                 android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1),
