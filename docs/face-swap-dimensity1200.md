@@ -316,3 +316,27 @@ python3 tools/generate_facefusion_mediatek_patch.py \
 
 ### Patch generator integrity check refinement
 - The generator now compares the Git object ID recorded in `HEAD:path` with the pinned blob ID, then separately rejects a dirty working-tree path. This avoids false failures caused by Windows CRLF checkout conversion while still refusing locally edited inputs.
+
+
+## Native integration feasibility check (2026-12-01)
+
+Inspected the pinned upstream Android native sources and this branch's actual CMake configuration.
+
+### What is reusable, and what is not
+
+- Upstream `ffnn_ncnn.cpp` is a real ncnn backend, not a stub. It maps YOLOFace, 2DFAN, ArcFace, HyperSwap, GPEN and NSFW model tensor names/shapes, supports NEON CPU and optional Vulkan, and contains a CPU-vs-GPU detector agreement check.
+- Upstream's `CMakeLists.txt` builds `ffnative` from `ffjni.cpp`, `ffpipe.cpp`, `ffcv.cpp`, `ffqnn.cpp`, `ffaudio.cpp` and `ffportrait.cpp`. It enables ncnn only when `FF_NCNN=ON` and a locally staged `work/android/ncnn/lib/libncnn.a` exists. The staged ncnn tree is not committed to the upstream repository.
+- The upstream JNI symbols use package/class names `com.facefusion.mobile.NativePipe`; this app's package is `vn.trolyai.app` and its native library is `trolyai_native`. Copying only `ffnn_ncnn.cpp` cannot work: it depends on upstream pipeline headers, model interfaces, JNI bridge and the exact model file naming/format.
+- The upstream CMake target also compiles the QNN bridge and includes QNN headers even though the runtime is dynamically loaded. A Dimensity-only build needs an explicit QNN-free build variant or a reviewed matching header package.
+- This app's existing CMake target is dedicated to llama.cpp/ggml. Replacing it with upstream CMake would break the assistant's native inference unless both libraries and all dependencies are integrated as separate, correctly linked targets.
+
+### Decision for the next implementation stage
+
+Do not transplant a partial native file or copy opaque prebuilt `.so`/static archives. The safe route is a separately pinned Face Swap module/build target with:
+1. a reproducible ncnn source build for Android arm64-v8a (CPU NEON first; Vulkan optional);
+2. a QNN-free native target and JNI package adapted to this app;
+3. the complete upstream pipeline sources and their dependency/license inventory;
+4. a pinned, authenticated model manifest and individually reviewed model licences;
+5. compile tests before wiring the existing photo/video UI.
+
+This check is source-level only. No Face Swap inference code was added, no model weights were downloaded, and no device performance or compatibility claim is made.
