@@ -45,10 +45,15 @@ internal class FaceLandmarkAnalyzer(context: Context, modelFile: File) : AutoClo
         require(imageFile.isFile && imageFile.canRead()) { "Không đọc được ảnh đầu vào." }
         val bitmap = decodeOriented(imageFile)
         try {
-            val faces = landmarker.detect(BitmapImageBuilder(bitmap).build()).faceLandmarks()
+            val mpImage = BitmapImageBuilder(bitmap).build()
+            val faces = try {
+                landmarker.detect(mpImage).faceLandmarks()
+            } finally {
+                mpImage.close()
+            }
             require(faces.size == 1) {
                 when (faces.size) {
-                    0 -> "Không tìm thấy khuôn mặt trong ảnh. Hãy dùng ảnh rõ mặt, đủ sáng, không bị che; nếu mặt nhỏ trong ảnh, hãy cắt ảnh gần khuôn mặt rồi thử lại."
+                    0 -> "Không tìm thấy khuôn mặt trong ảnh ${bitmap.width}×${bitmap.height}px sau khi xoay EXIF. Thử ảnh chân dung rõ, đủ sáng, mặt chiếm ít nhất 20% chiều cao ảnh; hoặc cắt ảnh gần khuôn mặt."
                     else -> "Ảnh có ${faces.size} khuôn mặt; phiên bản đầu chỉ hỗ trợ đúng một khuôn mặt."
                 }
             }
