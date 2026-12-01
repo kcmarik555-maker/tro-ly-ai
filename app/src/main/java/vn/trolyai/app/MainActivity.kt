@@ -218,7 +218,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "phiên bản mới","lịch thi đấu","đang diễn ra","kết quả hôm nay","bao nhiêu tiền","giá bán","mức giá",
             "đánh giá mới","so sánh giá","tra cứu","tìm kiếm","tìm giúp","hãy tìm","tìm trên mạng","tìm trên internet",
             "tìm web","trên internet","trên mạng","latest","today","current","this week","this month","news","weather",
-            "exchange rate","stock price","search the web","search online"
+            "exchange rate","stock price","search the web","search online",
+            "kiểm tra thông tin","xác minh","có thật không","nguồn tin","nguồn chính thức","cho tôi link","đường dẫn","bài báo","báo cáo mới",
+            "cập nhật mới nhất","phiên bản hiện tại","số liệu mới","thông tin mới","tình hình mới","đã xảy ra","ai đang","đang có","ra mắt","phát hành",
+            "mới phát hành","mới ra mắt","lịch sử gần đây","kết quả mới","trong năm 2026","trong năm 2025"
         )
         return triggers.any { q.contains(it) }
     }
