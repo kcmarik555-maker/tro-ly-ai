@@ -304,3 +304,10 @@ Decision update:
 2. Do not copy its code or redistribute its model bundle until source and every model licence are cleared.
 3. The lowest-risk next validation is to install/test the upstream app separately on the target phone (if its current release is available and its terms are acceptable), recording whether ncnn CPU loads the model set and completes one still-image swap. Then test Vulkan and compare against CPU. This tests target hardware without destabilising this repository.
 4. If the target test succeeds, decide whether to request a licence/permission for integration, build a clean-room adapter around independently licensed components, or keep the upstream app separate. Do not claim the existing tro-ly-ai app has acquired this capability from this audit.
+
+
+### Upstream test APK availability
+
+At audit time, the upstream GitHub latest release is `v0.9.41`, published 2026-10-21. Its release asset is `facefusion-mobile-0.9.41-release.apk` (71,498,136 bytes; SHA256 `86f7bac62e7ab095658d4f6289b400d7de195f48390c8d9bbebfb2f66f1cc0ae`). This provides a concrete separately installable test artifact. It is a separate app/package and does not replace or update tro-ly-ai. Installing it is optional and should be done only after reviewing FaceFusion OpenRAIL-AS and the model-specific restrictions; first-run model download is roughly 604 MB for the ncnn set.
+
+Release page: https://github.com/AbrahamPaulJ/facefusion-mobile/releases/tag/v0.9.41
