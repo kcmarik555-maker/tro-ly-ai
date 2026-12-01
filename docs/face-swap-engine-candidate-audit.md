@@ -364,3 +364,28 @@ Sources:
 - https://github.com/AbrahamPaulJ/facefusion-mobile/releases/tag/v0.9.41
 - https://huggingface.co/sutv/facefusion-mobile-models
 - https://github.com/AbrahamPaulJ/facefusion-mobile/issues
+
+
+### Mali Vulkan precision-risk review: real ncnn reports (2026-12-01)
+
+A further check of Tencent/ncnn issue reports found concrete examples of silent wrong inference on Mali Vulkan. These do not prove the Dimensity 1200 / Mali-G77 will fail, because the reported devices use other Mali generations and driver versions, but they make a simple “Vulkan device found + no crash” test inadequate.
+
+- ncnn issue #6818 reports inaccurate YOLOv8 boxes on MediaTek MT6899 / Mali-G720 MC8 (Android 16): Vulkan initialized and inference completed without crashing, but detections were shifted/missed; CPU gave correct results. The report was still open when reviewed.
+- ncnn issue #7054 reports wrong NanoDet detections on Mali-G715 with newer driver 54.1/54.3 using default fp16. On the reported Pixel 8, fp32 corrected the results; fp16 storage with fp32 arithmetic also corrected one driver version. Another Adreno case remained intermittent even with fp32. The report was open and did not establish a universal workaround.
+- ncnn's own Vulkan FAQ warns that some drivers can produce wrong results and that GPU inference on ARM phones can be slower than CPU.
+
+Important interaction with FaceFusion Mobile: its pinned ncnn backend explicitly enables `use_fp16_packed`, `use_fp16_storage`, and `use_fp16_arithmetic` for every model. Its Auto GPU self-test compares YOLOFace CPU/GPU output on one synthetic smooth frame; a pass does not rule out real-photo precision errors in detector outputs or errors in FAN2D, ArcFace and HyperSwap.
+
+Revised Mali test matrix before considering GPU acceleration:
+1. CPU-only end-to-end output is the correctness reference.
+2. Vulkan with upstream defaults (fp16 packed/storage/arithmetic): compare real-photo detector boxes, landmarks, embedding similarity and final swap output against CPU.
+3. If wrong, rebuild/test a diagnostic fp32 Vulkan variant with all three fp16 options disabled; separately test fp16 storage with fp32 arithmetic only if the build exposes that configuration.
+4. Do not treat a detector synthetic-frame pass as sufficient; test several real images and repeat runs.
+5. Keep CPU as the accepted fallback unless the full face-swap result is correct. GPU speed is a separate acceptance criterion from correctness.
+
+This is a test-plan update, not a claim that a new build or target-device test has been completed.
+
+References:
+- https://github.com/Tencent/ncnn/issues/6818
+- https://github.com/Tencent/ncnn/issues/7054
+- https://ncnn.readthedocs.io/en/latest/how-to-use-and-FAQ/FAQ-ncnn-vulkan.html
