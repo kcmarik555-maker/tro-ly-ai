@@ -55,6 +55,24 @@ Engineering decision:
 3. Continue with a model-pluggable ONNX runtime only after a written license grant or a genuinely permissive, technically compatible pretrained swapper is identified.
 4. For the target Mali device, require a CPU reference run before any Vulkan optimization; desktop CUDA benchmarks are not evidence of Android performance.
 
+## Follow-up: ONNX Android port and CrossFace candidate (2026-12-01)
+
+Two additional leads were checked:
+
+1. `Parasaran-Python/android-face-fusion` is a useful ONNX Runtime Android reference. Its README documents a complete SCRFD → 5-point alignment → ArcFace → EMAP → INSwapper pipeline, including tensor normalization and inverse blending. However, it explicitly says its SCRFD/ArcFace/INSwapper weights are InsightFace non-commercial research assets. The MIT source licence does not grant rights to those weights. Do not copy its model download URLs or ship its weights as a permissive solution.
+2. FaceFusion's current asset licence table lists `CrossFace` with OpenRAIL-M, unlike INSwapper (Non-Commercial) and HyperSwap (ResearchRAIL). This makes CrossFace a candidate worth investigating, not a cleared asset: OpenRAIL-M has use restrictions, and the reviewed mobile model catalog does not establish an Android/Mali-compatible CrossFace conversion, immutable artifact, or verified input/output contract.
+
+Next technical investigation before coding:
+- Confirm CrossFace's exact upstream model card, license text, model file, input/output graph, and inference dependencies.
+- Check whether an official ONNX export exists and whether its architecture/operators are supported by ONNX Runtime Android.
+- Benchmark memory and CPU latency on the Dimensity 1200 using a small still-image proof of concept.
+- Do not replace the existing processor or expose an "AI swap" button until a verified model and successful device test exist.
+
+Sources reviewed:
+- https://github.com/Parasaran-Python/android-face-fusion
+- https://docs.facefusion.io/introduction/licenses
+- https://huggingface.co/AbrahamPJ/facefusion-mobile-models
+
 ## Decision
 
 Proceed with a small feasibility spike on the non-Qualcomm ncnn/Vulkan path only after the license review. First acceptance target: one 512px still-image swap on the actual Redmi K40 Gaming, with correct face detection, no crash, and a saved output. Video is a later milestone. No claim of Face Swap support until this passes.
