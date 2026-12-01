@@ -1255,6 +1255,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun faceSwapPreviewDataUri(uri: android.net.Uri): String {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw java.io.IOException("Không mở được ảnh để xem trước.")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw java.io.IOException("Ảnh không hợp lệ.")
+        var sample = 1
+        while (bounds.outWidth / sample > 640 || bounds.outHeight / sample > 640) sample *= 2
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            })
+        } ?: throw java.io.IOException("Không giải mã được ảnh xem trước.")
+        try {
+            val bytes = java.io.ByteArrayOutputStream()
+            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 76, bytes)) {
+                throw java.io.IOException("Không mã hóa được ảnh xem trước.")
+            }
+            return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        } finally { bitmap.recycle() }
+    }
+
     /** Small JPEG data URI for WebView previews; never sends original media bytes across the JS bridge. */
     private fun faceSwapPreviewDataUri(file: File, video: Boolean = false): String {
         val bitmap = if (video) {
@@ -1353,6 +1375,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         post("onFaceSwapStatus", if (requestCode == 108)
             "Đã chọn ảnh khuôn mặt nguồn. Hãy chọn ảnh đích."
         else "Đã chọn ảnh đích. Đang kiểm tra hai ảnh...")
+        mediaExecutor.execute {
+            try {
+                val preview = JSONObject().apply {
+                    put("slot", if (requestCode == 108) "source" else "target")
+                    put("name", displayName(uri, if (requestCode == 108) "Ảnh nguồn" else "Ảnh đích"))
+                    put("previewData", faceSwapPreviewDataUri(uri))
+                    put("message", "Đã chọn tệp; đang chờ nhập và kiểm tra phiên.")
+                }
+                post("onFaceSwapImagePicked", preview.toString())
+            } catch (e: Exception) {
+                post("onFaceSwapStatus", "Không tạo được ảnh xem trước: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
         if (source == null || target == null) return
         mediaExecutor.execute {
             try {
