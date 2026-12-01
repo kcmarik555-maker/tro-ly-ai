@@ -62,6 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapRequest: FaceSwapSession.Request? = null
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
+    private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -789,6 +790,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
+        @JavascriptInterface fun downloadFaceSwapLandmarkerModel() {
+            post("onFaceSwapModelStatus", "Đang tải mô hình nhận diện khuôn mặt (khoảng 3,8 MB)...")
+            mediaExecutor.execute {
+                try {
+                    faceLandmarkerModelStore.download { received, total ->
+                        if (received == total || received % (256L * 1024L) < 32L * 1024L) {
+                            post("onFaceSwapModelStatus", "Đang tải mô hình: ${(received * 100 / total).toInt()}%")
+                        }
+                    }
+                    post("onFaceSwapModelStatus", "Đã tải và xác minh SHA-256 mô hình. Có thể phân tích hai ảnh.")
+                } catch (e: Exception) {
+                    post("onFaceSwapModelStatus", "Không tải được mô hình: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
+        @JavascriptInterface fun analyzeFaceSwapImages() {
+            val request = faceSwapRequest
+            if (request == null) {
+                post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích trước.")
+                return
+            }
+            when (val validation = FaceSwapSession.validate(request)) {
+                is FaceSwapSession.Validation.Invalid -> {
+                    post("onFaceSwapStatus", validation.reason)
+                    return
+                }
+                is FaceSwapSession.Validation.Valid -> Unit
+            }
+            post("onFaceSwapStatus", "Đang kiểm tra mô hình và tìm mốc khuôn mặt trên CPU...")
+            mediaExecutor.execute {
+                try {
+                    require(faceLandmarkerModelStore.isReady()) {
+                        "Chưa có mô hình nhận diện. Hãy tải mô hình trước."
+                    }
+                    FaceLandmarkAnalyzer(this@MainActivity, faceLandmarkerModelStore.modelFile).use { analyzer ->
+                        val source = analyzer.analyze(java.io.File(request.sourceImagePath))
+                        val target = analyzer.analyze(java.io.File(request.targetImagePath))
+                        post("onFaceSwapStatus",
+                            "Đã nhận diện đúng một khuôn mặt ở mỗi ảnh (${source.landmarks.size} mốc/ảnh). " +
+                            "Bước biến dạng, ghép và lưu ảnh kết quả vẫn đang được triển khai; chưa có ảnh hoán đổi.")
+                    }
+                } catch (e: Exception) {
+                    post("onFaceSwapStatus", "Phân tích khuôn mặt thất bại: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
         @JavascriptInterface fun previewFaceSwapVideo() {
@@ -808,7 +855,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapMode = parsed
             faceSwapRequest = faceSwapRequest?.copy(mode = parsed)
             faceSwapVideoRequest = faceSwapVideoRequest?.copy(mode = parsed)
-            post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}. Bộ máy AI chưa được tích hợp.")
+            post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}. Bộ phân tích mốc hiện chạy CPU; GPU chưa được bật.")
         }
         @JavascriptInterface fun clearFaceSwapSession() {
             faceSwapSourceUri = null
