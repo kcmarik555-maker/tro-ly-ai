@@ -63,7 +63,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
-    @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null\n    @Volatile private var faceSwapVideoUri: android.net.Uri? = null
+    @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
+    @Volatile private var faceSwapVideoUri: android.net.Uri? = null
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
@@ -789,7 +790,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
-        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }\n        @JavascriptInterface fun previewFaceSwapVideo() {\n            val uri = faceSwapVideoUri\n            if (uri == null) { post("onFaceSwapVideoStatus", "Chưa có video để xem."); return }\n            runOnUiThread {\n                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }\n                catch (e: Exception) { post("onFaceSwapVideoStatus", "Không mở được trình phát video: " + (e.message ?: "lỗi không rõ")) }\n            }\n        }
+        @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
+        @JavascriptInterface fun previewFaceSwapVideo() {
+            val uri = faceSwapVideoUri
+            if (uri == null) { post("onFaceSwapVideoStatus", "Chưa có video để xem."); return }
+            runOnUiThread {
+                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                catch (e: Exception) { post("onFaceSwapVideoStatus", "Không mở được trình phát video: " + (e.message ?: "lỗi không rõ")) }
+            }
+        }
         @JavascriptInterface fun setFaceSwapMode(mode: String) {
             val parsed = when (mode.lowercase()) {
                 "cpu" -> FaceSwapSession.Mode.CPU
