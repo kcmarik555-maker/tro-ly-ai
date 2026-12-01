@@ -827,9 +827,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     FaceLandmarkAnalyzer(this@MainActivity, faceLandmarkerModelStore.modelFile).use { analyzer ->
                         val source = analyzer.analyze(java.io.File(request.sourceImagePath))
                         val target = analyzer.analyze(java.io.File(request.targetImagePath))
+                        post("onFaceSwapStatus", "Đã nhận diện hai khuôn mặt. Đang biến dạng tam giác và ghép ảnh bằng OpenCV CPU...")
+                        val result = FaceSwapImageProcessor().process(
+                            java.io.File(request.sourceImagePath),
+                            java.io.File(request.targetImagePath),
+                            source,
+                            target,
+                            java.io.File(filesDir, "face_swap/results")
+                        )
+                        val payload = JSONObject().apply {
+                            put("previewData", result.previewDataUrl)
+                            put("triangleCount", result.triangleCount)
+                            put("savedPath", result.outputFile.absolutePath)
+                        }
+                        post("onFaceSwapComplete", payload.toString())
                         post("onFaceSwapStatus",
-                            "Đã nhận diện đúng một khuôn mặt ở mỗi ảnh (${source.landmarks.size} mốc/ảnh). " +
-                            "Bước biến dạng, ghép và lưu ảnh kết quả vẫn đang được triển khai; chưa có ảnh hoán đổi.")
+                            "Đã tạo ảnh ghép hình học (${result.triangleCount} tam giác). Ảnh đầy đủ được lưu trong thư mục riêng của ứng dụng.")
                     }
                 } catch (e: Exception) {
                     post("onFaceSwapStatus", "Phân tích khuôn mặt thất bại: " + (e.message ?: "lỗi không rõ"))
@@ -1498,7 +1511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     put("sourcePreviewData", faceSwapPreviewDataUri(java.io.File(request.sourceImagePath)))
                     put("targetPreviewData", faceSwapPreviewDataUri(java.io.File(request.targetImagePath)))
                     put("mode", request.mode.name.lowercase())
-                    put("message", "Đã nhập và kiểm tra hai ảnh vào bộ nhớ riêng của ứng dụng. Bộ máy AI chưa được tích hợp.")
+                    put("message", "Đã nhập và kiểm tra hai ảnh vào bộ nhớ riêng của ứng dụng. Tải mô hình nhận diện để bắt đầu.")
                 }
                 post("onFaceSwapSessionReady", info.toString())
                 post("onFaceSwapStatus", info.getString("message"))
