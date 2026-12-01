@@ -209,3 +209,19 @@ Decision:
 2. Do not assume the ArcFace detector/recognition assets or CrossFace converter inherit GHOST's Apache-2.0 licence.
 3. First obtain a compatible, legally usable face detector and identity encoder, or written permission for the exact assets; then pin all ONNX hashes and inspect both swapper and converter graph inputs/outputs/operators.
 4. Run a CPU-only Android test on one still image before considering GPU/Vulkan. The current app remains geometric OpenCV only; this audit does not add neural face swapping.
+## Follow-up: GHOST's actual identity-embedding dependency (2026-12-01)
+
+A closer read of the upstream inference code and FaceFusion's current recognizer resolves an important compatibility issue:
+
+- The original ai-forever GHOST inference constructs an iresnet100 ArcFace network, loads arcface_model/backbone.pth, and feeds its 512-dimensional identity embedding into the GHOST generator. The upstream download script separately fetches this checkpoint; the repository Apache-2.0 licence does not by itself establish the checkpoint's licence.
+- FaceFusion's ONNX GHOST registration instead declares the arcface_112_v1 template and attaches crossface_ghost.onnx as an embedding converter. FaceFusion's active ArcFace recognizer is a different asset, arcface_w600k_r50.onnx, explicitly tagged Non-Commercial in its model registry. The converter is therefore not an optional optimization; it is part of the model compatibility chain.
+- The published GHOST swapper ONNX being Apache-2.0 does not make either the source ArcFace checkpoint, FaceFusion's ArcFace recognizer, or the CrossFace converter Apache-2.0. A 512-D tensor shape alone is insufficient evidence that two identity encoders are semantically interchangeable.
+
+Implementation consequence: do not connect the app's existing face landmarks to GHOST by simply manufacturing a 512-element tensor or reusing an arbitrary embedding. The next viable route is either (a) obtain the exact original GHOST-compatible ArcFace checkpoint with explicit redistribution/use rights and export it reproducibly, or (b) obtain a written licence for the exact FaceFusion ArcFace + CrossFace pair. Then validate numerical embedding compatibility and the two ONNX graphs before coding the inference adapter.
+
+Sources inspected:
+- https://github.com/ai-forever/ghost/blob/main/inference.py
+- https://github.com/ai-forever/ghost/blob/main/download_models.sh
+- https://github.com/facefusion/facefusion/blob/master/facefusion/face_recognizer.py
+- https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- https://docs.facefusion.io/introduction/licenses
