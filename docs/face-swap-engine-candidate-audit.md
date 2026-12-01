@@ -225,3 +225,26 @@ Sources inspected:
 - https://github.com/facefusion/facefusion/blob/master/facefusion/face_recognizer.py
 - https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
 - https://docs.facefusion.io/introduction/licenses
+
+## Follow-up: GHOST ArcFace checkpoint permission remains unanswered (2026-12-01)
+
+The exact official GHOST release asset was identified rather than inferred from the repository README:
+
+- Release tag: `arcface`
+- Asset: `backbone.pth`, GitHub asset ID `51746784`, 261,223,796 bytes (about 249 MiB).
+- Release description: "InsightFace arcface model"; the release does not attach a separate licence or identify the precise upstream checkpoint/version.
+- GHOST maintainer Alexander Groshev answered issue #88 on 2024-01-15 that "the model license is Apache 2.0" and commercial use is permitted. However, the question was about "your model" and does not explicitly name the separately hosted ArcFace asset.
+- A later comment on the same issue (2024-10-24) specifically questioned commercial use of ArcFace. A new comment on 2026-10-24 asks the maintainers to clarify permission for this exact `backbone.pth` asset, its upstream provenance, and whether even personal non-commercial use is allowed. No maintainer answer is present in the issue comments reviewed on 2026-12-01.
+
+Therefore the prior general Apache-2.0 statement is not sufficient evidence to clear this separately hosted InsightFace checkpoint. Do not bundle or redistribute `backbone.pth`, and do not tell users that its personal-use or commercial-use rights are confirmed. This is a rights/provenance blocker, not an ONNX engineering blocker.
+
+Useful primary records:
+- Exact release and asset metadata: https://github.com/ai-forever/ghost/releases/tag/arcface
+- Maintainer's general GHOST-model statement and subsequent ArcFace questions: https://github.com/ai-forever/ghost/issues/88
+- Exact upstream download reference: https://github.com/ai-forever/ghost/blob/main/download_models.sh
+
+Decision update:
+1. Keep the GHOST generator ONNX as the leading technical candidate.
+2. Keep the original ArcFace checkpoint in the blocked/uncleared category until the maintainer explicitly identifies its licence and upstream provenance.
+3. Do not substitute FaceFusion's Non-Commercial ArcFace model for it without validating the CrossFace conversion pair and accepting that model's restrictions.
+4. In parallel, search for a genuinely permissive, compatible identity encoder or a model that accepts source and target images directly, so the project is not stalled on this one checkpoint.
