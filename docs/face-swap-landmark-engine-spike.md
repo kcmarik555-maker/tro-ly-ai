@@ -72,3 +72,15 @@ Additional references:
 - FaceFusion Mobile model card: https://huggingface.co/AbrahamPJ/facefusion-mobile-models
 - SimSwap licence and project: https://github.com/neuralchen/SimSwap
 
+## Implemented Android milestone (2026-12-01)
+
+The Android branch now contains the first executable landmark-analysis stage:
+- Pinned MediaPipe Tasks Vision 0.10.21 and OpenCV Android AAR 4.10.0 dependencies.
+- Added an app-private Face Landmarker model downloader. It checks the expected byte length and pinned SHA-256 before atomically promoting the file; a mismatch is rejected.
+- Added CPU image-mode landmark analysis with EXIF orientation handling, bounded decode dimensions, and rejection of zero or multiple faces.
+- Added Android bridge/UI actions to download the model and analyze both imported still images.
+- This stage reports landmark detection only. It does not warp, blend, or save a swapped image. Video frame replacement is not implemented. GPU mode is not used by this analyzer.
+
+The model file is downloaded by the user into app-private storage and is not bundled in the APK. The recorded checksum originates from the public model mirror cited above; the downloader fails closed if the live file differs. Verify this digest against Google's canonical model artifact again before a production release.
+
+Build and device status must be recorded separately: source changes alone do not prove Gradle compilation or operation on a Dimensity 1200/Mali-G77 device.
