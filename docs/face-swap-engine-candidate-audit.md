@@ -125,3 +125,17 @@ Sources:
 ## CI verification
 
 The Android debug APK workflow for commit `317b6b31af48cf294101538f9d7e0a96d7728b78` completed successfully (run 46634665228). The build, Android project validation, Mali Vulkan packaging check, and APK upload steps all succeeded. This verifies the current app builds and packages its existing Mali Vulkan backend; it does not verify any Face Swap neural model or ncnn pipeline.
+
+## Correction: CrossFace is not a standalone face swapper (2026-12-01)
+
+Inspection of FaceFusion's actual face-swapper model registry and inference code resolves the earlier CrossFace ambiguity:
+
+- `crossface_simswap.onnx` is registered as an `embedding_converter` paired with the separate `simswap_256` (or unofficial 512) face-swapper model. It is not itself the image-to-image face-swapper.
+- FaceFusion also pairs `crossface_hififace.onnx` as an embedding converter with the separate HiFiFace swapper.
+- The SimSwap model metadata is Non-Commercial; the unofficial HiFiFace entry has an Unknown licence. Therefore the CrossFace converter's OpenRAIL-M label alone does not provide a complete, cleared swap pipeline.
+- The implementation explicitly runs the converter on a source face embedding, then passes the resulting embedding plus target crop into the selected swapper. A converter-only integration cannot produce a swapped face.
+
+Updated decision: remove CrossFace as a standalone candidate. It may only be considered as one component of a complete SimSwap/HiFiFace pipeline after the paired swapper's licence, architecture, and Android/Mali execution have independently passed review.
+
+Source code inspected:
+- https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
