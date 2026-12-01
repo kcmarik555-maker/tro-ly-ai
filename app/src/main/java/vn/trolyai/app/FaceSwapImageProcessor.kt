@@ -194,8 +194,17 @@ internal class FaceSwapImageProcessor {
 
     private fun warpTriangle(source: Mat, destination: Mat, sourceTriangle: Array<Point>,
                              destinationTriangle: Array<Point>) {
-        val sourceRect = Imgproc.boundingRect(MatOfPoint(*sourceTriangle))
-        val destinationRect = Imgproc.boundingRect(MatOfPoint(*destinationTriangle))
+        val sourceTriangleMat = MatOfPoint(*sourceTriangle)
+        val destinationTriangleMat = MatOfPoint(*destinationTriangle)
+        val sourceRect: Rect
+        val destinationRect: Rect
+        try {
+            sourceRect = Imgproc.boundingRect(sourceTriangleMat)
+            destinationRect = Imgproc.boundingRect(destinationTriangleMat)
+        } finally {
+            sourceTriangleMat.release()
+            destinationTriangleMat.release()
+        }
         if (sourceRect.width < 2 || sourceRect.height < 2 ||
             destinationRect.width < 2 || destinationRect.height < 2) return
         val sourceLocal = sourceTriangle.map {
@@ -204,26 +213,30 @@ internal class FaceSwapImageProcessor {
         val destinationLocal = destinationTriangle.map {
             Point(it.x - destinationRect.x, it.y - destinationRect.y)
         }.toTypedArray()
-        val transform = Imgproc.getAffineTransform(
-            MatOfPoint2f(*sourceLocal), MatOfPoint2f(*destinationLocal)
-        )
+        val sourceLocalMat = MatOfPoint2f(*sourceLocal)
+        val destinationLocalMat = MatOfPoint2f(*destinationLocal)
+        val transform = try {
+            Imgproc.getAffineTransform(sourceLocalMat, destinationLocalMat)
+        } finally {
+            sourceLocalMat.release()
+            destinationLocalMat.release()
+        }
         val sourceRoi = source.submat(sourceRect)
         val destinationRoi = destination.submat(destinationRect)
         val warpedRoi = Mat()
         val triangleMask = Mat.zeros(destinationRect.height, destinationRect.width, CvType.CV_8UC1)
+        val destinationMaskPolygon = MatOfPoint(*destinationLocal)
         try {
             Imgproc.warpAffine(
                 sourceRoi, warpedRoi, transform,
                 Size(destinationRect.width.toDouble(), destinationRect.height.toDouble()),
                 Imgproc.INTER_LINEAR, Core.BORDER_REFLECT_101
             )
-            Imgproc.fillConvexPoly(
-                triangleMask, MatOfPoint(*destinationLocal), Scalar(255.0)
-            )
+            Imgproc.fillConvexPoly(triangleMask, destinationMaskPolygon, Scalar(255.0))
             warpedRoi.copyTo(destinationRoi, triangleMask)
         } finally {
             transform.release(); sourceRoi.release(); destinationRoi.release()
-            warpedRoi.release(); triangleMask.release()
+            warpedRoi.release(); triangleMask.release(); destinationMaskPolygon.release()
         }
     }
 
