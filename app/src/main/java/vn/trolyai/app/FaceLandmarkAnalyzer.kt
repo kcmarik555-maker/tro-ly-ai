@@ -65,7 +65,8 @@ internal class FaceLandmarkAnalyzer(context: Context, modelFile: File) : AutoClo
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Tệp không phải ảnh raster hợp lệ." }
         val longestEdge = max(bounds.outWidth, bounds.outHeight)
-        val sample = max(1, (longestEdge + 1023) / 1024)
+        var sample = 1
+        while (longestEdge / sample > 1024) sample *= 2
         val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
