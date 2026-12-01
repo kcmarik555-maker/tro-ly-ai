@@ -350,3 +350,17 @@ The CMake file builds the ncnn backend only when `FF_NCNN` is enabled and a stag
 Reviewed pinned files:
 - https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/ffnn_ncnn.cpp
 - https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/CMakeLists.txt
+
+
+### Follow-up: latest upstream release and public device reports (2026-12-01)
+
+The GitHub Releases API still identifies `v0.9.41` (2026-10-21) as the latest published FaceFusion Mobile release. Its APK asset is 71,498,136 bytes and GitHub reports SHA256 `86f7bac62e7ab095658d4f6289b400d7de195f48390c8d9bbebfb2f66f1cc0ae`. The release adds Snapdragon-only LivePortrait editor/animator features; it explicitly says those models are not offered on phones without a Qualcomm NPU. This does not improve the non-Qualcomm face-swap evidence.
+
+A targeted scan of the upstream repository's public issues for `MediaTek`, `Mali`, and `non-Qualcomm Vulkan` found no matching issue reports. Absence of issue reports is not evidence of compatibility or incompatibility; it means there is still no public, reproducible Dimensity/Mali end-to-end test to rely on.
+
+The upstream model card continues to say the ncnn set has only been run on a Snapdragon with the NPU disabled. Therefore the next useful evidence must come from the actual Redmi K40 Gaming: a successful CPU-only still-image swap, then a separate Vulkan comparison. Until then, avoid building the 604 MB model bundle into this app or promising an APK that works on Mali.
+
+Sources:
+- https://github.com/AbrahamPaulJ/facefusion-mobile/releases/tag/v0.9.41
+- https://huggingface.co/sutv/facefusion-mobile-models
+- https://github.com/AbrahamPaulJ/facefusion-mobile/issues
