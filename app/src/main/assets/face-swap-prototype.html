@@ -45,10 +45,12 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <label>4. Chế độ xử lý</label>
 <div class="mode"><button type="button" class="active" data-mode="auto">Auto</button><button type="button" data-mode="cpu">CPU</button><button type="button" data-mode="gpu">GPU</button></div>
 <p id="modeNote" class="status">Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.</p>
-<button id="start" class="btn" disabled>Bắt đầu thay mặt</button>
+<button id="downloadModel" class="pick" type="button">Tải mô hình nhận diện khuôn mặt (3,8 MB)</button>
+<p id="modelStatus" class="status" aria-live="polite">Cần tải mô hình một lần trước khi phân tích ảnh.</p>
+<button id="start" class="btn" disabled>Phân tích hai khuôn mặt</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p>
 </section>
-<p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. Hiện tại mới kiểm tra và chuẩn bị phiên; mô hình AI thay mặt và lưu kết quả chưa được tích hợp. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
+<p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. Ứng dụng tải mô hình nhận diện có kiểm tra SHA-256 và phân tích mốc khuôn mặt ngoại tuyến. Tính năng biến dạng, ghép và xuất ảnh hoán đổi chưa hoàn tất. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
 <script>
 const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status'),videoFile=document.getElementById('videoFile'),videoStatus=document.getElementById('videoStatus');
@@ -63,7 +65,9 @@ document.getElementById('pickVideo').addEventListener('click',()=>{if(window.And
 videoFile.addEventListener('change',()=>{const f=videoFile.files?.[0];if(f)videoStatus.textContent='Đã chọn '+f.name+' ('+(f.size/1024/1024).toFixed(1)+' MB). Cần ứng dụng Android để kiểm tra và nhập video.';});
 
 document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
-start.addEventListener('click',()=>status.textContent=nativeSessionReady?'Hai ảnh đã được nhập và kiểm tra. Chưa thể thay mặt vì mô hình AI chưa được tích hợp.':'Chưa có phiên ảnh hợp lệ. Hãy chọn cả ảnh nguồn và ảnh đích.');
+document.getElementById('downloadModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapLandmarkerModel)Android.downloadFaceSwapLandmarkerModel();else document.getElementById('modelStatus').textContent='Chức năng tải mô hình cần ứng dụng Android.';});
+start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)Android.analyzeFaceSwapImages();else status.textContent='Hãy mở trong ứng dụng Android và chọn đủ hai ảnh.';});
+window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
 window.onFaceSwapImagePicked=function(raw){try{const d=JSON.parse(raw);nativeSessionReady=false;updateReady();const img=document.getElementById(d.slot==='source'?'sourcePreview':'targetPreview');const meta=document.getElementById(d.slot==='source'?'sourceMeta':'targetMeta');img.src=d.previewData;img.style.display='block';meta.textContent=d.name+' · '+d.message;}catch(_){status.textContent='Không hiển thị được ảnh xem trước.';}};
 
