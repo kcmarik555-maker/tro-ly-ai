@@ -38,6 +38,12 @@ class SourceGuardTests(unittest.TestCase):
                     "probeTier", "probeTierChain", "probeFp16", "probeDeviceInfo"
                 ))
             ),
+            "app/src/main/cpp/ffnn_ncnn.cpp": (
+                "#ifdef FFNN_HAVE_NCNN\nbool ncnnInit();\nvoid* ncnnOpen();\n"
+                "bool ncnnExecute();\nDeviceInfo ncnnDeviceInfo();\n"
+            ),
+            "app/src/main/cpp/ffnn.h": "enum class Backend {};\nenum class Placement {};\n",
+            "stage_ncnn.sh": "libncnn.a\nSTAGED.txt\n",
         }
         for rel, body in files.items():
             path = android / rel
@@ -58,6 +64,22 @@ class SourceGuardTests(unittest.TestCase):
         self.assertEqual(result, 0, output)
         self.assertIn("PASS:", output)
         self.assertIn("WARNING:", output)
+
+    def test_rejects_missing_ncnn_backend(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            (android / "app/src/main/cpp/ffnn_ncnn.cpp").unlink()
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("ffnn_ncnn.cpp", output)
+
+    def test_rejects_missing_staging_helper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android = self.make_tree(Path(tmp))
+            (android / "stage_ncnn.sh").unlink()
+            result, output = self.run_guard(android)
+        self.assertEqual(result, 1)
+        self.assertIn("stage_ncnn.sh", output)
 
     def test_rejects_missing_required_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
