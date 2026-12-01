@@ -389,3 +389,17 @@ References:
 - https://github.com/Tencent/ncnn/issues/6818
 - https://github.com/Tencent/ncnn/issues/7054
 - https://ncnn.readthedocs.io/en/latest/how-to-use-and-FAQ/FAQ-ncnn-vulkan.html
+
+
+### Important correction: llama.cpp Vulkan is the app's current GPU backend
+
+The app's current native build compiles **ggml/llama.cpp Vulkan** (`GGML_VULKAN=ON`), not ncnn. The ncnn Mali precision reports above are useful evidence that Vulkan success does not guarantee numerical correctness, but they are not direct evidence about ggml or this app's face-swap engine. FaceFusion Mobile's ncnn backend is a separate candidate and has not been integrated into this repository.
+
+A more directly relevant ggml report was found: llama.cpp issue #30920 describes a MediaTek Dimensity 9000 / Mali-G710 / Android 16 device where the GPU enumerates, but model loading and then queue submission crash. The issue author says the buffer-device-address and dispatcher fixes address the first crash, while a separate QueueSubmit crash remains. This is not the target Dimensity 1200 / Mali-G77, but it is the same ggml Vulkan backend family and demonstrates that GPU enumeration/build success is not runtime validation.
+
+The repository's `patch-mali-vulkan.cmake` applies compatibility edits for extension enablement, dispatcher initialization, internally synchronized queues, and queue getter fallback. These edits must not be described as a proven fix for the later QueueSubmit failure; the target device still needs an actual model load and repeated inference test. The Android workflow's current Vulkan check only verifies that shared libraries are present in the APK.
+
+Also corrected the CMake comment: `GGML_VULKAN=ON` means Vulkan is compiled in now; it is experimental, not disabled. CPU remains the required fallback until physical-device tests pass.
+
+Reference:
+- https://github.com/ggml-org/llama.cpp/issues/30920
