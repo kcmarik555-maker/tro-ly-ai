@@ -311,3 +311,17 @@ Decision update:
 At audit time, the upstream GitHub latest release is `v0.9.41`, published 2026-10-21. Its release asset is `facefusion-mobile-0.9.41-release.apk` (71,498,136 bytes; SHA256 `86f7bac62e7ab095658d4f6289b400d7de195f48390c8d9bbebfb2f66f1cc0ae`). This provides a concrete separately installable test artifact. It is a separate app/package and does not replace or update tro-ly-ai. Installing it is optional and should be done only after reviewing FaceFusion OpenRAIL-AS and the model-specific restrictions; first-run model download is roughly 604 MB for the ncnn set.
 
 Release page: https://github.com/AbrahamPaulJ/facefusion-mobile/releases/tag/v0.9.41
+
+
+### Critical qualification: ncnn has not yet been validated on a real non-Qualcomm phone
+
+The upstream model card explicitly narrows the evidence: its `ncnn/` set has only been run on a Snapdragon with the Qualcomm NPU disabled. That is not equivalent to a MediaTek phone with a Mali GPU. The upstream release README's performance figures are also from Snapdragon 8 Elite, and the upstream release v0.9.41 says its newer LivePortrait editor/animator models need Snapdragon and have no non-Qualcomm variant. Do not describe FaceFusion Mobile as confirmed Dimensity/Mali-compatible; describe it as an implemented generic ncnn/Vulkan path with unverified Mali model compatibility.
+
+This changes the test gate. Before any integration work, test the actual upstream release on the target phone:
+1. Install separately; confirm it launches and identifies the device as the ncnn/non-Qualcomm path.
+2. Download the ncnn set (~604.1 MB) on Wi-Fi and confirm every model passes the app's SHA256 validation.
+3. Force CPU first; load models and complete a still-image face swap. Record app version, Android build, free RAM, load time, processing time, and output.
+4. Only if CPU works, test Vulkan/Automatic. Compare detection, output identity, artifacts, crashes and latency against CPU. If the GPU agreement check fails, retain CPU fallback.
+5. Save the app's bug report and logs. A GPU speed claim requires a real Mali run; do not extrapolate Snapdragon timing.
+
+The source project has a model low-memory mode (reported as reducing about 2.0 GB to about 1.1 GB on its test setup), but this is not a guarantee for the target device. Keep image-only acceptance separate from video acceptance; video adds sustained memory/thermal load and must be tested independently.
