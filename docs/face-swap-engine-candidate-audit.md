@@ -484,3 +484,15 @@ Consequences:
 - This repository inventory check does not change application source code and does not constitute a build or runtime test.
 
 The current JNI reference's MediaTek `probeDeviceInfo()` path was also rechecked: it now tests `DeviceInfo.ok` and returns `ok=0` on failure. The earlier concern about a hard-coded success flag is therefore resolved in the current reference file and should not be treated as an outstanding defect.
+
+
+## ncnn artifact staging helper added (2026-12-01)
+
+Added `tools/stage_ncnn_android.sh` (commits `81c9668` and path correction `b4bb2e5`). It copies an already-built ncnn Android static archive, optional Vulkan/glslang archives, source headers and generated headers into the repository-root `ncnn/` directory expected by the reviewed Gradle/CMake configuration. It validates key inputs and writes `ncnn/STAGED.txt` with build provenance/configuration.
+
+Important limits:
+- This helper does not compile ncnn and does not create the missing `ffnn_ncnn.cpp` backend implementation.
+- The staging script has not been executed in this environment; no ncnn build artifacts have been produced or checked.
+- Before using the staged directory, verify its cache records `ANDROID_ABI=arm64-v8a` and the intended Vulkan/CPU options. Do not commit the generated static archives to Git.
+
+Next blocker remains the actual ncnn backend source and a reproducible ARM64 ncnn build, followed by native compile/link validation.
