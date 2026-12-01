@@ -429,3 +429,30 @@ The five textual patch anchors in `app/src/main/cpp/patch-mali-vulkan.cmake` wer
 5. `getQueue2(queue_info2)` queue retrieval.
 
 This confirms that the CMake patch's search/replace anchors match the pinned upstream revision; it does **not** prove that the patched backend runs correctly on the Redmi K40 Gaming. GitHub Actions run [46639782284](https://github.com/kcmarik555-maker/tro-ly-ai/actions/runs/46639782284) is still compiling the Android native engine at the time of this check; APK packaging and physical-device inference remain unverified.
+
+
+
+## FaceFusion Mobile integration feasibility review (2026-12-01)
+
+A source-level review of upstream `AbrahamPaulJ/facefusion-mobile` confirms that it is a real neural face-swap implementation, not just a UI demo. Its non-Qualcomm route uses ncnn (NEON CPU and optional Vulkan) and has explicit model IO contracts for YOLOFace, 2DFAN4, ArcFace and HyperSwap. In particular, HyperSwap takes a 512-element source identity embedding first and a 256x256 target image second; reversing these inputs produces numerically valid but meaningless output. The upstream code also performs a CPU-vs-GPU detector agreement check before trusting ncnn Vulkan.
+
+However, it is **not a safe drop-in dependency** for tro-ly-ai:
+
+1. Its native pipeline and JNI surface are a large implementation, not a single ONNX model adapter. Reusing it requires porting the pipeline, preprocessing/postprocessing, model manager, JNI calls, image/video flow and ncnn build/staging as a coherent unit.
+2. The upstream Android build notes require NDK 27.2.12479018, CMake 3.22.1 and a staged ncnn static build for the non-Qualcomm path. The current tro-ly-ai build does not stage or link this ncnn library; its existing Vulkan library is ggml/llama.cpp only.
+3. The upstream project states that its FaceFusion base is OpenRAIL-AS, YOLOFace is GPL-3.0, ArcFace is Non-Commercial, and HyperSwap 1a is ResearchRAIL. These restrictions require a deliberate compatibility and distribution review before copying code or bundling weights into tro-ly-ai. Do not download, redistribute or package the weights as if they were permissively licensed.
+4. The upstream project itself reports that the ncnn non-Qualcomm path was tested on a Snapdragon with the Qualcomm NPU disabled; it does not establish successful end-to-end results on Mali-G77 / Dimensity 1200. Its synthetic detector GPU-vs-CPU check is useful but insufficient to certify all model stages on this Mali driver.
+
+Implementation decision:
+- Do not copy the upstream application wholesale or bundle its current model set into tro-ly-ai.
+- Keep the current geometric OpenCV path clearly labelled as a fallback/prototype; do not call it AI identity transfer.
+- Continue evaluating a model + weights combination with redistribution terms compatible with the intended app distribution. A model is not accepted until its detector, landmarks, identity encoder, swapper, blending, and model-weight licences are all accounted for.
+- Once a candidate is legally usable, first integrate a still-image CPU reference path and validate it on real photos. Only then add ncnn Vulkan as an optional acceleration path, with fp32-vs-fp16 real-image comparisons and CPU fallback. Video must reuse the validated per-frame swapper rather than merely decode and re-encode frames.
+
+Reviewed upstream files:
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/README.md
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/BUILDING.md
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/ffnn_ncnn.cpp
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/CMakeLists.txt
+
+This review is a source and licensing feasibility check. No neural engine has been integrated and no new APK has been built from this review.
