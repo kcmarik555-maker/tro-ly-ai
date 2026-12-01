@@ -496,3 +496,18 @@ Important limits:
 - Before using the staged directory, verify its cache records `ANDROID_ABI=arm64-v8a` and the intended Vulkan/CPU options. Do not commit the generated static archives to Git.
 
 Next blocker remains the actual ncnn backend source and a reproducible ARM64 ncnn build, followed by native compile/link validation.
+
+
+## ncnn backend port boundary and stricter source guard (2026-12-01)
+
+The pinned upstream ffnn_ncnn.cpp was inspected directly. It is coupled to FaceFusion Mobile's ffnn.h seam and its logical model-name mapping (yoloface, fan2d, arcface, hyperswap, etc.), pnnx blob naming/order, and a directory of converted .ncnn.param/.ncnn.bin model pairs. It is not a drop-in backend for this app's existing OnnxModelSession or FaceSwapImageProcessor.
+
+The upstream backend also enables ncnn fp16 packed/storage/arithmetic options in its common model loader. This must not be assumed numerically safe on Mali-G77; a CPU-first port and per-model output checks are required before enabling Vulkan.
+
+The repository's tools/check_face_swap_mediatek_source.py was tightened to require the backend implementation (ffnn_ncnn.cpp), seam header (ffnn.h), and staging helper in addition to CMake/dispatcher/JNI. Regression tests now include missing-backend and missing-stager cases. This is a fail-closed structural check, not a compiler or linker.
+
+Port decision:
+- Do not copy only ffnn_ncnn.cpp into the current app.
+- Either port the complete FaceFusion Mobile pipeline/seam/model manager as a separately licensed subsystem, or implement a model-specific ONNX pipeline directly against the app's current ONNX Runtime layer.
+- Before shipping, resolve the individual model-weight licenses; the upstream README states that models are not bundled because their licenses are not owned by that project.
+- No backend source was integrated and no APK was built in this step.
