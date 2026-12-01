@@ -471,3 +471,16 @@ References:
 - https://github.com/Parasaran-Python/android-face-fusion
 - https://github.com/modtry11/Offline-face-swap
 - https://github.com/JonS95/faceswap
+
+
+## MediaTek integration inventory check (2026-12-01)
+
+A fresh recursive tree inspection of `kcmarik555-maker/tro-ly-ai` on `feature/face-swap-dimensity1200` confirms that the repository does **not** currently contain the actual ncnn backend implementation or its staging/build helper. In particular, the tree has no `ffnn_ncnn.cpp`, no ncnn headers/static archives, and no `stage_ncnn.sh`. The only ncnn-related native integration artifact currently present is the incomplete dispatcher draft under `patches/facefusion-mobile/0002-mediatek-ncnn-dispatcher-draft.patch`; the reviewed reference CMake file explicitly expects `ffnn_ncnn.cpp` and a staged `work/android/ncnn/lib/libncnn.a`.
+
+Consequences:
+- The reference dispatcher/JNI edits alone cannot produce a working MediaTek ncnn backend.
+- Enabling `FF_MEDIATEK_ONLY` without the ncnn implementation and staged static dependencies must fail configuration or link, rather than being described as a working CPU fallback.
+- The immediate engineering prerequisite is to port the pinned upstream `ffnn_ncnn.cpp` and the reproducible ncnn Android build/staging script, then compile a CPU-only ARM64 build first. Vulkan should remain opt-in until real-photo CPU/GPU output and stability are checked on the target Mali device.
+- This repository inventory check does not change application source code and does not constitute a build or runtime test.
+
+The current JNI reference's MediaTek `probeDeviceInfo()` path was also rechecked: it now tests `DeviceInfo.ok` and returns `ok=0` on failure. The earlier concern about a hard-coded success flag is therefore resolved in the current reference file and should not be treated as an outstanding defect.
