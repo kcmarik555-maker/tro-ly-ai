@@ -273,3 +273,34 @@ Decision:
 2. Keep GHOST as the best current technical candidate, but keep its ArcFace identity encoder and FaceFusion CrossFace route blocked until exact asset permissions and compatibility are established.
 3. Stop spending cycles on wrappers around InsightFace Non-Commercial weights; a permissive wrapper does not make the weights permissive.
 4. The next meaningful route is either a written licence for a complete, pinned model chain or an independently trained/commissioned identity encoder + swapper whose training data, weights, export and redistribution rights are documented. A newly trained model is a separate substantial effort, not a quick Android patch.
+
+
+## Follow-up: inspect FaceFusion Mobile's actual non-Qualcomm implementation (2026-12-01)
+
+The source tree was inspected at pinned commit `afe1467e4c50c05c401283caedd3795d9d2d88d1`, not only from its README/model card.
+
+Technical findings:
+- The Android project contains a real native ncnn backend in `work/android/app/src/main/cpp/ffnn_ncnn.cpp`, compiled conditionally through `FF_NCNN` in CMake. It maps YOLOFace detection, 2DFAN4 landmarks, ArcFace recognition and HyperSwap 1a/1b/1c model contracts.
+- The ncnn path explicitly supports CPU/NEON and Vulkan GPU execution. It runs a GPU-vs-CPU detector agreement check and can fall back to CPU for the process when GPU output disagrees. It also exposes a low-memory mode by disabling Winograd.
+- The native model contract for HyperSwap is a 512-float source identity embedding plus a 256x256 target face crop. This is a real identity-conditioned neural swapper, not geometric warping.
+- Its model downloader uses a manifest with file sizes and SHA256 checks, and supports resumable downloads. The model set is not embedded in the APK.
+- The project reports approximately 2 GB memory for the regular GPU+CPU model set and a lower-memory mode at a substantial speed cost. These figures are not measurements on Dimensity 1200 / Mali-G77.
+- The README states Android 12 / ARM64 and GPU+CPU fallback for non-Qualcomm devices, but its published real-device performance/test statement is for Snapdragon 8 Elite. No verified Mali-G77 test was found in the inspected materials.
+
+Source/licence findings:
+- GitHub repository metadata reports no repository-level SPDX licence (`license: null`), and the inspected tree has no root LICENSE file. Its README describes it as a mobile port of FaceFusion and directs users to FaceFusion's OpenRAIL-AS terms.
+- The separate model card confirms mixed terms: ArcFace and INSwapper Non-Commercial; HyperSwap 1a ResearchRAIL; YOLOFace GPL-3.0; 2DFAN4 MIT; NSFW checker Apache-2.0; optional components have their own terms.
+- Therefore this is a strong technical reference and a possible separately installed test app, but not source that this project can safely copy into a redistributed APK without resolving applicable source and per-model terms.
+
+Pinned source files inspected:
+- https://github.com/AbrahamPaulJ/facefusion-mobile/tree/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/ffnn_ncnn.cpp
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/CMakeLists.txt
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/java/com/facefusion/mobile/ModelDownload.kt
+- https://huggingface.co/AbrahamPJ/facefusion-mobile-models
+
+Decision update:
+1. Promote FaceFusion Mobile ncnn to the strongest technical reference for the non-Qualcomm Android path; it is more concrete than a standalone GHOST ONNX experiment because detector, recognizer, swapper, model download, Vulkan fallback and app integration are already implemented together.
+2. Do not copy its code or redistribute its model bundle until source and every model licence are cleared.
+3. The lowest-risk next validation is to install/test the upstream app separately on the target phone (if its current release is available and its terms are acceptable), recording whether ncnn CPU loads the model set and completes one still-image swap. Then test Vulkan and compare against CPU. This tests target hardware without destabilising this repository.
+4. If the target test succeeds, decide whether to request a licence/permission for integration, build a clean-room adapter around independently licensed components, or keep the upstream app separate. Do not claim the existing tro-ly-ai app has acquired this capability from this audit.
