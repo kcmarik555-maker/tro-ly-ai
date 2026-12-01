@@ -325,3 +325,28 @@ This changes the test gate. Before any integration work, test the actual upstrea
 5. Save the app's bug report and logs. A GPU speed claim requires a real Mali run; do not extrapolate Snapdragon timing.
 
 The source project has a model low-memory mode (reported as reducing about 2.0 GB to about 1.1 GB on its test setup), but this is not a guarantee for the target device. Keep image-only acceptance separate from video acceptance; video adds sustained memory/thermal load and must be tested independently.
+
+
+
+### Native ncnn backend code review: GPU self-test scope (2026-12-01)
+
+A source-level review of the pinned upstream `ffnn_ncnn.cpp` and Android `CMakeLists.txt` adds an important qualification to the proposed Mali test:
+
+- The ncnn backend does have a real CPU/Vulkan switch. It enables Vulkan compute only when the selected model placement requests GPU and the build has `NCNN_VULKAN`; it checks `ncnn::get_gpu_count()` at initialization.
+- Automatic GPU trust is decided by running **YOLOFace detector only** on a deterministic synthetic frame, once on Vulkan and once on CPU. It compares output tensors and accepts the GPU at SNR >= 20 dB. If that detector test fails, Auto pins later model loads to CPU.
+- This is a useful driver smoke/correctness gate, but it does **not** validate ArcFace embeddings, FAN2D landmarks, HyperSwap identity output, face compositing, or the final saved image on Mali. A detector pass must not be reported as proof that the complete face-swap pipeline is GPU-correct.
+- The backend configures fp16 packed layout, fp16 storage and fp16 arithmetic for loaded ncnn models. These settings need real-device testing; a Mali driver can expose precision/operator issues not caught by the detector-only probe.
+- Explicit CPU mode remains available. The upstream code comments also document CPU placement for some stages because GPU output was measurably wrong in their testing. Do not assume every stage should be forced to Vulkan.
+
+Updated target-device acceptance gate:
+1. CPU-only end-to-end still swap first; retain the output as the reference.
+2. Auto/Vulkan end-to-end still swap; compare face detection, landmarks, source identity similarity, visual artifacts and saved image against CPU.
+3. Test at least several different face poses/lighting conditions, not only the synthetic detector probe.
+4. Repeat inference to check memory stability and thermal throttling.
+5. If detector check passes but any later stage/output is wrong, force CPU for the affected stage or the whole pipeline; do not call the GPU path validated.
+
+The CMake file builds the ncnn backend only when `FF_NCNN` is enabled and a staged static ncnn library exists. Merely building the current tro-ly-ai app or packaging Vulkan support does not mean this backend or its models are present in that APK.
+
+Reviewed pinned files:
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/ffnn_ncnn.cpp
+- https://github.com/AbrahamPaulJ/facefusion-mobile/blob/afe1467e4c50c05c401283caedd3795d9d2d88d1/work/android/app/src/main/cpp/CMakeLists.txt
