@@ -793,8 +793,25 @@ JNIEXPORT jstring JNICALL
 Java_com_facefusion_mobile_NativePipe_probeDeviceInfo(JNIEnv* env, jclass, jstring jLib,
                                                        jstring jSkel) {
 #ifdef FF_MEDIATEK_ONLY
-  (void)jLib; (void)jSkel;
+  // Do not report a usable backend merely because the binary was compiled with ncnn.
+  // Initialise the dispatcher first so a missing/failed ncnn runtime is visible to UI.
+  std::string lib = jstr(env, jLib);
+  ffnn::InitSpec spec;
+  spec.libDir = lib;
+  spec.skelDir = jstr(env, jSkel);
+  spec.modelDir = lib;
+  if (!ffnn::init(ffnn::Backend::Auto, spec) ||
+      ffnn::active() != ffnn::Backend::Ncnn) {
+    g_err = ffnn::lastError();
+    if (g_err.empty()) g_err = "MediaTek ncnn backend failed to initialise";
+    return env->NewStringUTF("ok=0;backend=none");
+  }
   ffnn::DeviceInfo d = ffnn::deviceInfo(ffnn::Backend::Ncnn);
+  if (!d.ok) {
+    g_err = ffnn::lastError();
+    if (g_err.empty()) g_err = "MediaTek ncnn device probe failed";
+    return env->NewStringUTF("ok=0;backend=ncnn");
+  }
   std::string s = std::string("ok=1;backend=ncnn;gpu=") + (d.gpu ? "1" : "0") +
                   ";arch=0;vtcm=0;tier=ncnn";
   return env->NewStringUTF(s.c_str());
