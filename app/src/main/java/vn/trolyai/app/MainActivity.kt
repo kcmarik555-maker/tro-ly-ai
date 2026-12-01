@@ -806,6 +806,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapTargetUri = null
             faceSwapRequest = null
             faceSwapVideoRequest = null
+            faceSwapVideoUri = null
             faceSwapMode = FaceSwapSession.Mode.AUTO
             mediaExecutor.execute {
                 faceSwapImporter.clearImportedImages()
@@ -1337,6 +1338,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 newlyImportedSource = faceSwapImporter.importImage(sourceUri)
                 val request = faceSwapVideoImporter.importSession(newlyImportedSource.absolutePath, uri, faceSwapMode)
+                faceSwapVideoUri = uri
                 val previousRequest = faceSwapVideoRequest
                 faceSwapVideoRequest = request
                 previousRequest?.let { previous ->
@@ -1349,6 +1351,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val info = JSONObject().apply {
                     put("ready", true)
+                    put("previewData", faceSwapPreviewDataUri(java.io.File(request.targetVideoPath), video = true))
+                    put("fileName", displayName(uri, "Video MP4"))
                     put("durationMs", request.durationMs)
                     put("width", request.width)
                     put("height", request.height)
@@ -1395,8 +1399,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 faceSwapRequest = request
                 val info = JSONObject().apply {
                     put("ready", true)
-                    put("sourceName", source.lastPathSegment ?: "Ảnh nguồn")
-                    put("targetName", target.lastPathSegment ?: "Ảnh đích")
+                    put("sourceName", displayName(source, "Ảnh nguồn"))
+                    put("targetName", displayName(target, "Ảnh đích"))
+                    put("sourcePreviewData", faceSwapPreviewDataUri(java.io.File(request.sourceImagePath)))
+                    put("targetPreviewData", faceSwapPreviewDataUri(java.io.File(request.targetImagePath)))
                     put("mode", request.mode.name.lowercase())
                     put("message", "Đã nhập và kiểm tra hai ảnh vào bộ nhớ riêng của ứng dụng. Bộ máy AI chưa được tích hợp.")
                 }
