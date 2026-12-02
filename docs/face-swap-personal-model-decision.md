@@ -264,3 +264,60 @@ Sources reviewed:
 - AlphaFace official inference code: https://github.com/andrewyu90/Alphaface_Official/blob/main/eval.py
 - FaceFusion AlphaFace ONNX model registry and Non-Commercial metadata: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
 - AlphaFace paper: https://arxiv.org/abs/2601.16429
+
+
+## AlphaFace checkpoint and ONNX contract deep-dive (2026-12-02)
+
+This follow-up resolves several ambiguities in the earlier AlphaFace note. The official demo, FaceFusion ONNX package, and VisoMaster fused ONNX package are related but must be treated as distinct inference variants.
+
+### Official PyTorch demo: the default identity path
+Inspection of `Models/Swapper_AlphaFace.py` shows that `build_AlphaFace(...)` defaults to `new_id_model=False`. Therefore the default demo does **not** use the ViT-B encoder merely because the config contains `id_network='vit_b'`. It constructs:
+- `ResNet_ID_encoder` with the official ResNet-50 ArcFace backbone loaded from `Models/arcface_w600k_r50_pytorch.pt`;
+- a learned 512×512 linear identity projection loaded from `Models/emp.npy`;
+- L2 normalization of the projected 512D embedding;
+- the swapper generator, which accepts the target image and this projected source identity vector.
+
+The optional ViT-B route is only selected when the caller explicitly sets `new_id_model=True`. This corrects the earlier note's implication that the ViT-B config was the default path.
+
+### FaceFusion ONNX variant
+The FaceFusion 3.9.0 model registry provides `alphaface_256.onnx` (listed as 556 MB) and marks it Non-Commercial. Its model options specify:
+- model type `alphaface`;
+- target crop size 256×256;
+- target alignment template `arcface_128`;
+- RGB/BGR conversion in the shared processor followed by NCHW float32 input normalized with mean 0 and standard deviation 1;
+- ONNX input names `source` and `target` in the shared forward path.
+The FaceFusion processor sends its raw 512D ArcFace recognition embedding to `source` for this model type, while the ONNX artifact is responsible for matching its trained identity-conditioning representation. The corresponding ArcFace recognizer asset is separately listed as Non-Commercial.
+
+Important: FaceFusion's `alphaface_256.onnx` is not proven byte-identical to the separate VisoMaster fused ONNX file below. Do not assume that the input naming, embedded projection, graph structure, or hash is interchangeable.
+
+### VisoMaster fused ONNX variant (independent reference)
+The VisoMaster-Fusion implementation documents a separate `alphaface_swapper_fused_norm.onnx` (~529 MiB) with explicit I/O binding:
+- `target`: float32 `[1,3,256,256]`;
+- `source_embedding`: float32 `[1,512]`;
+- `output`: float32 `[1,3,256,256]`.
+That implementation loads an external `emp.npy` matrix of shape 512×512, multiplies the W600K ArcFace embedding by the matrix, then L2-normalizes it before inference. Its documentation reports a symbolic-shape issue in TensorRT and uses ONNX symbolic shape inference to annotate the graph. This is a useful export/inference reference, not evidence that FaceFusion's 556 MB file has the same contract.
+
+### Rights and device assessment
+- FaceFusion's registry labels its AlphaFace swapper Non-Commercial; its ArcFace recognition asset is also labelled Non-Commercial. This appears aligned with the stated personal, non-business purpose, but it is not permission to redistribute those weights or publish a combined APK for others.
+- Official AlphaFace repository code is MIT. The separately downloaded official swapper checkpoint and ArcFace weights do not have separate weight-license statements in the reviewed README; do not treat the code license as automatically covering those binaries.
+- The FaceFusion ONNX artifact is large (556 MB). A model this size may be usable with 12 GB physical RAM, but that does not establish Android process memory headroom or Mali-G77 compatibility. CPU latency, peak resident memory, thermal throttling, and repeated-run stability must be measured on the actual phone.
+- ONNX Runtime CPU support is the first test target. No NNAPI/Vulkan claim is made; the graph must first be inspected and run successfully on CPU.
+
+### Updated implementation decision
+Prefer testing the FaceFusion 3.9.0 AlphaFace ONNX variant as the first personal-use proof of concept because it has a published ONNX artifact, documented Non-Commercial asset metadata, and a reference pipeline. Before writing the Kotlin adapter:
+1. Pin the exact model repository revision and retrieve the official hash file; independently verify the full ONNX SHA-256 after download (the 8-byte `.hash` sidecar is not itself a full SHA-256 digest).
+2. Inspect the actual ONNX graph with ONNX Runtime/onnx tooling and record every input/output name, type, rank, shape, and embedded initializers.
+3. Confirm the 512D source embedding preprocessing and whether the identity projection is embedded in this exact graph; do not borrow VisoMaster's external EMAP unless graph inspection proves it is required.
+4. Build fixed source/target fixtures and compare the Android CPU output against the FaceFusion reference implementation.
+5. Only after numerical and visual checks, wire a still-image adapter into the app. Keep video disabled until image inference passes on Redmi K40 Gaming.
+
+No model was downloaded, no ONNX graph was inspected, no inference was run, and no new APK was built in this audit.
+
+Sources reviewed:
+- Official AlphaFace model construction and default encoder path: https://github.com/andrewyu90/Alphaface_Official/blob/main/Models/Swapper_AlphaFace.py
+- Official AlphaFace evaluation configuration: https://github.com/andrewyu90/Alphaface_Official/blob/main/configs/alphaface_eval_demo.py
+- FaceFusion AlphaFace model registry and preprocessing/inference path: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- FaceFusion ArcFace recognizer and embedding preprocessing: https://github.com/facefusion/facefusion/blob/master/facefusion/face_recognizer.py
+- FaceFusion model asset repository (556 MB ONNX and 8-byte hash sidecar): https://huggingface.co/facefusion/models-3.9.0/tree/main
+- VisoMaster fused AlphaFace implementation and explicit I/O binding: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/app/processors/face_swappers.py
+- VisoMaster AlphaFace export and shape-inference notes: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/docs/alphaface.md
