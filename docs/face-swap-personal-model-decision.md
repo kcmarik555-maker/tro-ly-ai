@@ -355,3 +355,8 @@ Source evidence:
 - FaceFusion's `prepare_source_embedding` and `forward_swap_face`: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
 - VisoMaster's explicit `emp.npy` projection, validation, and normalization: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/app/processors/face_swappers.py
 - VisoMaster AlphaFace export notes: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/docs/alphaface.md
+
+
+### Version pin for the FaceFusion reference wrapper
+
+The behavior above was verified against the immutable FaceFusion `3.9.0` tag, not only the moving `master` branch. At tag `3.9.0`, `prepare_source_embedding()` explicitly returns the raw `source_face.embedding.reshape((1, -1))` for model type `alphaface`. The file blob SHA reported by GitHub for that tagged source is `08055e3d34b90a07e145fb37ae4f0011f882ff26`. The paired model repository currently exposes the 556 MB ONNX asset and an 8-byte CRC32 sidecar value `e73fddf3`; this is a transport/reference integrity check, not a cryptographic SHA-256 pin. Keep the model graph's actual input metadata and projection behavior unresolved until the ONNX itself is inspected.
