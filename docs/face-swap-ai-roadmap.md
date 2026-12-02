@@ -121,3 +121,23 @@ Follow-up inspection of the upstream `vertalius/FaceFusion-mobile-Clean` reposit
 4. The app is a large integrated product (camera/live preview, audio, video, JNI, native runtimes and model downloads), not an isolated Face Swap engine. Porting it wholesale would introduce substantial unrelated code and dependencies.
 
 Decision: keep this repository as a research reference only. Do not vendor code, native binaries, or weights. A viable MediaTek path must have a reproducible ARM64 CPU backend, verified model and code rights, a pinned model manifest, and device smoke tests. This narrows the previous candidate assessment: the claimed non-Qualcomm fallback is not enough evidence of a buildable, license-cleared Mali implementation.
+
+
+## AlphaFace candidate audit (2026-12-02)
+
+Reviewed the official upstream repository `andrewyu90/Alphaface_Official` after it appeared as a possible alternative to InsightFace INSwapper.
+
+- Upstream source repository: https://github.com/andrewyu90/Alphaface_Official
+- The checked-in source LICENSE is MIT (copyright 2026 Jongmin Andrew Yu).
+- The README instructs users to download the swapper checkpoint and a separate ArcFace model from Google Drive. It does not publish a model-card or explicit license/redistribution terms for either weight file, nor verified SHA-256 values or a reproducible ONNX export.
+- The repository's demo instructions are Python/PyTorch-oriented; this audit found no Android/ARM64/ONNX deployment path or Mali-G77 measurements.
+- A downstream integration listing AlphaFace as MIT does not establish the license of upstream model weights. The ArcFace dependency is a separate asset and requires its own rights review.
+- Decision: candidate for technical research only; do not bundle, mirror, or download weights into this project until the authors provide explicit written weight terms, provenance, stable checksums, and permission covering the intended distribution. Do not infer weight licensing from the MIT code LICENSE.
+- Required next evidence: exact checkpoint filenames/versions, SHA-256, model architecture and tensor contract, ArcFace asset provenance/license, export procedure, and permission to redistribute or a documented user-supplied-only workflow.
+
+References:
+- Official README: https://github.com/andrewyu90/Alphaface_Official/blob/main/Readme.md
+- Official code LICENSE: https://github.com/andrewyu90/Alphaface_Official/blob/main/LICENSE
+- Paper: https://arxiv.org/abs/2601.16429
+
+This is a source/README/license audit only. No AlphaFace code or weights were integrated, downloaded, or executed.
