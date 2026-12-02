@@ -6,6 +6,9 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * Downloads the Face Landmarker task into app-private storage.
@@ -21,6 +24,8 @@ internal class FaceLandmarkerModelStore(context: Context) {
         const val EXPECTED_BYTES = 3_758_596L
         const val SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
         private const val MAX_BYTES = 5L * 1024L * 1024L
+        private const val MAX_REDIRECTS = 3
+        private const val ALLOWED_HOST = "storage.googleapis.com"
     }
 
     fun isReady(): Boolean = modelFile.isFile &&
@@ -33,23 +38,38 @@ internal class FaceLandmarkerModelStore(context: Context) {
         if (!modelDir.exists() && !modelDir.mkdirs()) {
             throw IllegalStateException("Không tạo được thư mục mô hình Face Landmarker.")
         }
-        val temp = File(modelDir, "face_landmarker.task.part")
+        val temp = File.createTempFile("face_landmarker-", ".part", modelDir)
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "TroLyAI-Android/1.0")
+            var currentUrl = URL(MODEL_URL)
+            var redirects = 0
+            while (true) {
+                validateDownloadUrl(currentUrl)
+                connection = (currentUrl.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", "TroLyAI-Android/1.0")
+                }
+                val status = connection.responseCode
+                if (status in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IllegalStateException("Máy chủ chuyển hướng thiếu địa chỉ đích.")
+                    require(redirects < MAX_REDIRECTS) { "Máy chủ chuyển hướng quá số lần cho phép." }
+                    val nextUrl = URL(currentUrl, location)
+                    connection.disconnect()
+                    connection = null
+                    validateDownloadUrl(nextUrl)
+                    currentUrl = nextUrl
+                    redirects++
+                    continue
+                }
+                require(status in 200..299) { "Máy chủ mô hình trả HTTP $status." }
+                break
             }
-            val status = connection.responseCode
-            require(status in 200..299) { "Máy chủ mô hình trả HTTP $status." }
-            require(connection.url.protocol.equals("https", true) &&
-                connection.url.host.equals("storage.googleapis.com", true)) {
-                "Máy chủ chuyển hướng không hợp lệ."
-            }
-            val declared = connection.contentLengthLong
+
+            val declared = connection!!.contentLengthLong
             require(declared == EXPECTED_BYTES) { "Kích thước mô hình không khớp bản đã ghim." }
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
@@ -71,16 +91,33 @@ internal class FaceLandmarkerModelStore(context: Context) {
             require(total == EXPECTED_BYTES) { "Tệp mô hình tải về bị thiếu hoặc sai kích thước." }
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
             require(actualHash == SHA256) { "SHA-256 mô hình không khớp; đã từ chối tệp tải về." }
-            if (modelFile.exists() && !modelFile.delete()) {
-                throw IllegalStateException("Không thay được mô hình cũ.")
+
+            // Replace atomically: if the filesystem cannot guarantee it, keep the old file.
+            try {
+                Files.move(
+                    temp.toPath(),
+                    modelFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (unsupported: AtomicMoveNotSupportedException) {
+                throw IllegalStateException("Bộ nhớ không hỗ trợ thay mô hình nguyên tử; giữ nguyên tệp cũ.", unsupported)
             }
-            check(temp.renameTo(modelFile)) { "Không thể lưu mô hình đã xác minh." }
             return modelFile
         } catch (error: Exception) {
             temp.delete()
             throw error
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun validateDownloadUrl(url: URL) {
+        require(url.protocol.equals("https", true) &&
+            url.host.equals(ALLOWED_HOST, true) &&
+            (url.port == -1 || url.port == 443) &&
+            url.userInfo == null) {
+            "Máy chủ tải mô hình không nằm trong danh sách HTTPS được phép."
         }
     }
 
