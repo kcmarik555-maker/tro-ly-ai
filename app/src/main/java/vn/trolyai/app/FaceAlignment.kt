@@ -1,0 +1,90 @@
+package vn.trolyai.app
+
+import kotlin.math.abs
+
+/**
+ * Five-point similarity alignment used before ArcFace/AlphaFace inference.
+ *
+ * Fits the same 4-DOF partial affine transform as OpenCV estimateAffinePartial2D
+ * without a RANSAC outlier stage. The five SCRFD landmarks are expected to be
+ * ordered: left eye, right eye, nose, left mouth, right mouth.
+ *
+ * This computes geometry only; image resampling and model tensor normalization
+ * are deliberately separate so their color/interpolation contracts can be tested.
+ */
+internal object FaceAlignment {
+    data class Point(val x: Float, val y: Float)
+    data class Matrix2x3(
+        val m00: Float, val m01: Float, val m02: Float,
+        val m10: Float, val m11: Float, val m12: Float
+    ) {
+        fun map(point: Point): Point = Point(
+            m00 * point.x + m01 * point.y + m02,
+            m10 * point.x + m11 * point.y + m12
+        )
+    }
+
+    // FaceFusion WARP_TEMPLATE_SET['arcface_128'] scaled to requested crop size.
+    fun arcFace128Template(width: Int = 256, height: Int = 256): List<Point> {
+        require(width > 0 && height > 0)
+        val normalized = arrayOf(
+            0.36167656f to 0.40387734f,
+            0.63696719f to 0.40235469f,
+            0.50019687f to 0.56044219f,
+            0.38710391f to 0.72160547f,
+            0.61507734f to 0.72034453f
+        )
+        return normalized.map { Point(it.first * width, it.second * height) }
+    }
+
+    // InsightFace/ArcFace 112x112 recognition alignment reference.
+    fun arcFace112Template(): List<Point> = listOf(
+        Point(38.2946f, 51.6963f),
+        Point(73.5318f, 51.5014f),
+        Point(56.0252f, 71.7366f),
+        Point(41.5493f, 92.3655f),
+        Point(70.7299f, 92.2041f)
+    )
+
+    /**
+     * Least-squares similarity transform mapping source landmarks into target
+     * crop coordinates: [a -b tx; b a ty]. Rejects degenerate/non-finite inputs.
+     */
+    fun estimateSimilarity(source: List<Point>, target: List<Point>): Matrix2x3 {
+        require(source.size == 5 && target.size == 5) { "Cần đúng 5 điểm nguồn và 5 điểm đích." }
+        require((source + target).all { it.x.isFinite() && it.y.isFinite() }) {
+            "Landmark chứa giá trị không hữu hạn."
+        }
+        val sx = source.map { it.x.toDouble() }.average()
+        val sy = source.map { it.y.toDouble() }.average()
+        val tx = target.map { it.x.toDouble() }.average()
+        val ty = target.map { it.y.toDouble() }.average()
+        var denominator = 0.0
+        var numeratorA = 0.0
+        var numeratorB = 0.0
+        for (i in 0 until 5) {
+            val x = source[i].x - sx
+            val y = source[i].y - sy
+            val u = target[i].x - tx
+            val v = target[i].y - ty
+            denominator += x * x + y * y
+            numeratorA += x * u + y * v
+            numeratorB += x * v - y * u
+        }
+        require(denominator > 1e-8 && denominator.isFinite()) {
+            "Năm landmark nguồn gần như trùng nhau; không thể căn chỉnh."
+        }
+        val a = numeratorA / denominator
+        val b = numeratorB / denominator
+        val translateX = tx - a * sx + b * sy
+        val translateY = ty - b * sx - a * sy
+        val values = doubleArrayOf(a, b, translateX, translateY)
+        require(values.all { it.isFinite() && abs(it) < 1e7 }) {
+            "Không tính được ma trận căn chỉnh ổn định."
+        }
+        return Matrix2x3(
+            a.toFloat(), (-b).toFloat(), translateX.toFloat(),
+            b.toFloat(), a.toFloat(), translateY.toFloat()
+        )
+    }
+}
