@@ -35,6 +35,18 @@ def _tensor_info(value_info: Any) -> dict[str, Any]:
     }
 
 
+def _initializer_consumers(initializer_names: set[str], nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return graph nodes that directly consume selected initializers."""
+    return [{
+        "initializer": name,
+        "consumer_nodes": [
+            {"op_type": node["op_type"], "name": node["name"],
+             "inputs": node["inputs"], "outputs": node["outputs"]}
+            for node in nodes if name in node["inputs"]
+        ],
+    } for name in sorted(initializer_names)]
+
+
 def inspect_model(model_path: str | Path) -> dict[str, Any]:
     path = Path(model_path)
     if not path.is_file() or path.is_symlink():
@@ -66,6 +78,10 @@ def inspect_model(model_path: str | Path) -> dict[str, Any]:
         "outputs": list(node.output),
     } for node in graph.node]
 
+    candidate_names = {
+        item["name"] for item in initializer_rows if item["is_512x512_candidate"]
+    }
+
     return {
         "model_file": path.name,
         "model_bytes": path.stat().st_size,
@@ -76,6 +92,7 @@ def inspect_model(model_path: str | Path) -> dict[str, Any]:
         "outputs": [_tensor_info(item) for item in graph.output],
         "initializers": initializer_rows,
         "nodes": nodes,
+        "candidate_initializer_consumers": _initializer_consumers(candidate_names, nodes),
         "projection_warning": (
             "A 512x512 initializer is only a candidate. Review node connectivity "
             "and compare reference inference before deciding whether EMAP is embedded."
