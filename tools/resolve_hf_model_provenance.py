@@ -81,7 +81,7 @@ def main(argv=None):
     parser.add_argument("--repo", required=True, help="Hugging Face namespace/repository")
     parser.add_argument("--file", required=True, help="Exact file path within the repository")
     args = parser.parse_args(argv)
-    if not args.file or args.file.startswith("/") or ".." in args.file.split("/") or "\\\\" in args.file:
+    if not args.file or args.file.startswith("/") or ".." in args.file.split("/") or "\\" in args.file:
         parser.error("--file must be a safe relative repository path")
     try:
         metadata = resolve_metadata(fetch_hub_metadata(args.repo), args.repo, args.file)
