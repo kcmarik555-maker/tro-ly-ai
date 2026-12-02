@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 ALLOWED_REDISTRIBUTION = {"allowed", "not-allowed", "user-provided-only", "pending-review"}
 REQUIRED_MODEL_FIELDS = {
@@ -58,9 +59,12 @@ def validate_catalog(data):
         if model_id in ids:
             raise CatalogError(f"{prefix}.id: duplicate ID {model_id}")
         ids.add(model_id)
-        for field in ("role", "revision", "license_id"):
+        for field in ("role", "license_id"):
             if not isinstance(model[field], str) or not model[field].strip():
                 raise CatalogError(f"{prefix}.{field}: must be non-empty")
+        revision = model["revision"]
+        if not isinstance(revision, str) or not REVISION_RE.fullmatch(revision):
+            raise CatalogError(f"{prefix}.revision: expected a full immutable 40-character commit SHA; branches and tags are not accepted")
         if not isinstance(model["sha256"], str) or not SHA256_RE.fullmatch(model["sha256"]):
             raise CatalogError(f"{prefix}.sha256: expected lowercase SHA-256")
         size, maximum = model["size_bytes"], model["max_download_bytes"]
