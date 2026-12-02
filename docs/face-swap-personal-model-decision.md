@@ -62,3 +62,24 @@ Decision:
 - InsightFace model license notice: https://github.com/deepinsight/insightface#license
 
 This is a model selection and deployment gate. It does not claim that the Ghost pipeline has been integrated, that weights have been downloaded, or that inference has been tested on the target phone.
+
+
+## User clarified intended use (2026-12-02)
+
+The user selected option A: private personal entertainment / creative use, not non-commercial research.
+
+This distinction matters. Do not treat "not commercial" as automatic permission under a model term limited to "non-commercial research purposes". Keep the InsightFace ArcFace checkpoint out of this user's personal-creative pipeline unless the rights holder confirms that this use is covered.
+
+## Alternative investigated: GHOSTv2
+
+Investigated `dimitribarbot/ghostv2` as a possible replacement route:
+- Its repository states BSD-3-Clause for its source and pretrained GhostV2 generator/discriminator checkpoints.
+- The inference download script also fetches a CVLFace AdaFace ViT embedding checkpoint, CVLFace DFA MobileNet, RetinaFace, FaceAlignment, GFPGAN and BiSeNet assets. These companion assets have their own provenance and terms; the repository's top-level BSD-3-Clause notice alone is not enough to clear every file.
+- The published implementation is PyTorch / Lightning and the repository explicitly lists creating an ONNX export as future work. It is not a drop-in Android ONNX model.
+- The default generator uses a 512-dimensional identity embedding and the model was trained using CVL ViT AdaFace. Substituting MediaPipe landmarks or a different embedding model without compatibility tests would not be valid.
+
+Status: promising research lead, **not approved for app integration yet**. Before selecting it, verify the exact license and redistribution/use terms for every released checkpoint and dependency, inspect the model architecture and exportability, produce a reproducible ONNX export, and validate output parity against upstream PyTorch fixtures. Do not download or bundle its weights until that audit is complete.
+
+## Current implementation truth
+
+The Android `FaceSwapImageProcessor` remains a MediaPipe landmark + OpenCV triangle warp / seamless composite. It is explicitly geometric transfer, not neural identity synthesis. `OnnxModelSession` is generic runtime infrastructure only; it does not currently contain a GHOST/GHOSTv2 adapter or perform face swapping.
