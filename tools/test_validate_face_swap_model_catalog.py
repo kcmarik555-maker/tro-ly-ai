@@ -1,25 +1,29 @@
+import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 
-from validate_face_swap_model_catalog import CatalogError, validate_catalog
+from validate_face_swap_model_catalog import CatalogError, validate_catalog, verify_local_assets
 
 
-def sample():
+def sample(payload=b"1234567890"):
     return {
         "schema_version": 1,
         "models": [{
             "id": "face-swapper",
             "role": "swapper",
             "revision": "release-1",
-            "sha256": "a" * 64,
-            "size_bytes": 10,
-            "max_download_bytes": 12,
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "size_bytes": len(payload),
+            "max_download_bytes": len(payload) + 2,
             "source_url": "https://models.example.org/swapper.bin",
             "allowed_hosts": ["models.example.org"],
             "license_id": "LicenseRef-reviewed",
             "license_url": "https://models.example.org/LICENSE",
             "redistribution": "user-provided-only",
             "required": True,
-            "files": [{"name": "swapper.bin", "sha256": "b" * 64, "size_bytes": 10}],
+            "files": [{"name": "swapper.bin", "sha256": hashlib.sha256(payload).hexdigest(),
+                       "size_bytes": len(payload)}],
         }],
     }
 
@@ -27,6 +31,12 @@ def sample():
 class CatalogValidationTests(unittest.TestCase):
     def test_accepts_complete_catalog_metadata(self):
         self.assertEqual(validate_catalog(sample()), 1)
+
+    def test_rejects_boolean_schema_version(self):
+        data = sample()
+        data["schema_version"] = True
+        with self.assertRaisesRegex(CatalogError, "schema_version"):
+            validate_catalog(data)
 
     def test_rejects_missing_license(self):
         data = sample()
@@ -69,6 +79,23 @@ class CatalogValidationTests(unittest.TestCase):
         data["models"][0]["redistribution"] = "free"
         with self.assertRaisesRegex(CatalogError, "redistribution"):
             validate_catalog(data)
+
+    def test_verifies_local_file_hash_and_size(self):
+        payload = b"1234567890"
+        with tempfile.TemporaryDirectory() as temp:
+            Path(temp, "swapper.bin").write_bytes(payload)
+            self.assertEqual(verify_local_assets(sample(payload), temp), 1)
+
+    def test_rejects_local_file_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            Path(temp, "swapper.bin").write_bytes(b"wrong data")
+            with self.assertRaisesRegex(CatalogError, "size mismatch|SHA-256 mismatch"):
+                verify_local_assets(sample(), temp)
+
+    def test_rejects_missing_local_asset(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(CatalogError, "missing"):
+                verify_local_assets(sample(), temp)
 
 
 if __name__ == "__main__":
