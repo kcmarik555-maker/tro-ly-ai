@@ -232,3 +232,35 @@ Sources reviewed:
 - AuraFace-v1 publisher README and training-data description: https://huggingface.co/fal/AuraFace-v1/blob/main/README.md
 - Third-party INT8 conversion notes (reference only): https://huggingface.co/Dao-Dung/auraface-v1-int8
 - AuraFace publisher announcement: https://huggingface.co/blog/isidentical/auraface
+
+
+## AlphaFace full-swapper candidate audit (2026-12-02)
+
+AlphaFace is the first recent candidate in this audit that appears to provide an actual identity-conditioned face-swap generator and a separate ONNX export path, rather than only a detector/recognizer.
+
+### What the primary sources establish
+- Official repository: `andrewyu90/Alphaface_Official`; repository code license is MIT.
+- Official demo instructions download two separate files from Google Drive: the swapper checkpoint and an identity-encoder checkpoint. The demo config sets `embedding_size=512`, source face size 112, target face size 256, and identifies the encoder as `vit_b_fr_pgair.pt` with `id_network='vit_b'`.
+- Official inference code loads the source image at 112×112, normalizes it to [-1,1], loads the target image at 256×256, and calls the model with target first and source second.
+- The official repository README does not state a separate license for either downloaded checkpoint. MIT on the code repository does not by itself grant rights to those binary weights or their training data.
+- FaceFusion's maintained model registry separately lists its `alphaface_256` ONNX asset with `license: Non-Commercial`, input size 256×256 and template `arcface_128`. This is a useful technical lead, but that ONNX conversion and its ArcFace input contract must not be conflated with the official demo's ViT-B identity encoder/checkpoint.
+
+### Technical assessment for this Android app
+- Unlike AuraFace, AlphaFace is a generator and could potentially satisfy the actual face-swap requirement.
+- The official demo is CUDA/PyTorch-based and does not provide an official Android/ONNX export in the reviewed repository. FaceFusion maintains an ONNX asset, but its export provenance, exact input/output graph contract, and license notice need independent verification before use.
+- There are therefore two distinct possible AlphaFace paths: (A) official PyTorch checkpoint + ViT-B identity encoder, requiring a new ONNX export and Android operator validation; or (B) FaceFusion's 256px ONNX variant + the matching ArcFace embedding contract. Do not mix the generator from one path with the identity encoder from the other.
+- No official evidence yet proves either path runs on ONNX Runtime Android / Mali-G77, or that its memory and latency fit the Redmi K40 Gaming.
+
+### Decision
+1. Keep AlphaFace as a high-priority *personal-use feasibility candidate*, not as an approved bundled model.
+2. The FaceFusion registry's Non-Commercial label may align with the user's stated personal/non-business purpose, but it is not a substitute for obtaining and reading the actual model terms. Do not redistribute its ONNX weights or publish an APK containing them until that permission is explicit.
+3. Request/verify the exact terms for both official checkpoint files and the identity encoder training data. For the FaceFusion ONNX route, pin the exact artifact, hash, provenance, and matching ArcFace encoder license.
+4. Next technical spike, if terms permit: obtain the candidate model through its official channel, inspect its actual ONNX graph, run CPU inference on a desktop reference fixture, compare against upstream PyTorch output, then test CPU ONNX Runtime on the Redmi K40 Gaming. Only after that implement the Kotlin image adapter.
+5. Until a real source/target fixture produces a verified neural output, the app must continue to report that AI face swap is not yet implemented.
+
+Sources reviewed:
+- AlphaFace official repository and demo instructions: https://github.com/andrewyu90/Alphaface_Official
+- AlphaFace official model configuration: https://github.com/andrewyu90/Alphaface_Official/blob/main/configs/alphaface_eval_demo.py
+- AlphaFace official inference code: https://github.com/andrewyu90/Alphaface_Official/blob/main/eval.py
+- FaceFusion AlphaFace ONNX model registry and Non-Commercial metadata: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- AlphaFace paper: https://arxiv.org/abs/2601.16429
