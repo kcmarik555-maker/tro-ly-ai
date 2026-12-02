@@ -88,3 +88,22 @@ MediaPipe Face Landmarker can remain for the old geometric prototype or later bl
 - FaceFusion AlphaFace ONNX asset: https://huggingface.co/facefusion/models-3.9.0/resolve/main/alphaface_256.onnx
 
 This document records verified integration requirements; it does not claim that the model has been downloaded, inspected, integrated, or run on Android.
+
+
+## Asset provenance gate (checked 2026-12-02)
+
+The public Hugging Face model page currently exposes the repository snapshot label `d7d7b8a` and lists `alphaface_256.onnx` as a 556 MB Xet asset. This is only a seven-character abbreviated revision displayed by the page, not the full immutable 40-character commit ID required by the Android catalog. The page's companion `alphaface_256.hash` is only 8 bytes (CRC32-style checksum), not a SHA-256 digest.
+
+Therefore:
+- Do not put `main`, a release label, or the abbreviated `d7d7b8a` into the catalog's `revision` field.
+- Do not invent a SHA-256 from the 8-byte sidecar or treat it as a cryptographic integrity check.
+- Before catalog admission, resolve the repository snapshot to its full commit SHA through the Hugging Face model API/Git metadata, record that exact SHA, download the ONNX file from that revision, and compute SHA-256 locally.
+- Record the exact byte count from the downloaded file and inspect the actual ONNX graph. A web page's rounded 556 MB display is not an exact byte count.
+- Keep the catalog entry unavailable until the full revision, byte count, SHA-256, and license review are recorded together.
+
+FaceFusion's public license page lists ArcFace, SCRFD, and RetinaFace assets as Non-Commercial; its FaceFusion framework license does not override individual model-asset terms. The project is personal-use only, but the model catalog must still preserve these per-asset restrictions and must not bundle or redistribute weights unless the applicable terms explicitly permit it.
+
+References:
+- Hugging Face model repository snapshot: https://huggingface.co/facefusion/models-3.9.0/tree/main
+- FaceFusion model license matrix: https://docs.facefusion.io/introduction/licenses
+- FaceFusion 3.9.0 release introducing AlphaFace: https://github.com/facefusion/facefusion/releases
