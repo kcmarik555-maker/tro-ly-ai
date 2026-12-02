@@ -10,6 +10,8 @@ on:
       - "tools/check_face_swap_mediatek_source.py"
       - "tools/test_check_face_swap_mediatek_source.py"
       - "tools/stage_ncnn_android.sh"
+      - "tools/validate_face_swap_model_catalog.py"
+      - "tools/test_validate_face_swap_model_catalog.py"
       - ".github/workflows/face-swap-audit.yml"
       - "docs/face-swap-dimensity1200.md"
       - "docs/face-swap-engine-candidate-audit.md"
@@ -39,8 +41,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile Python tools
-        run: python -m py_compile tools/audit_face_swap_mediatek_apk.py tools/check_face_swap_mediatek_source.py tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py
+        run: python -m py_compile tools/audit_face_swap_mediatek_apk.py tools/check_face_swap_mediatek_source.py tools/validate_face_swap_model_catalog.py tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py tools/test_validate_face_swap_model_catalog.py
       - name: Check ncnn staging script syntax
         run: bash -n tools/stage_ncnn_android.sh
       - name: Run static-check regression tests
-        run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py -v
+        run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py tools/test_validate_face_swap_model_catalog.py -v
