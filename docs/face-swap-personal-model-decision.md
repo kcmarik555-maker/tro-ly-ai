@@ -321,3 +321,8 @@ Sources reviewed:
 - FaceFusion model asset repository (556 MB ONNX and 8-byte hash sidecar): https://huggingface.co/facefusion/models-3.9.0/tree/main
 - VisoMaster fused AlphaFace implementation and explicit I/O binding: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/app/processors/face_swappers.py
 - VisoMaster AlphaFace export and shape-inference notes: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/docs/alphaface.md
+
+
+### Hash sidecar clarification (verified from FaceFusion source)
+
+The 8-character `alphaface_256.hash` sidecar is specifically a CRC32 checksum, not a truncated SHA-256. FaceFusion's `facefusion/hash_helper.py` implements `create_hash(content)` as `zlib.crc32(content)` formatted as eight lowercase hexadecimal characters, then compares that value with the sidecar. Therefore the sidecar is useful for matching FaceFusion's download check, but it is not sufficient as the app's cryptographic integrity pin. The Android model manager must calculate and pin a full SHA-256 independently after obtaining the exact ONNX artifact; do not label `e73fddf3` as SHA-256.
