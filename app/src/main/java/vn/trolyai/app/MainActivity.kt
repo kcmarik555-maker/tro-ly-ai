@@ -879,49 +879,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         @JavascriptInterface fun analyzeFaceSwapImages() {
-            val request = faceSwapRequest
-            if (request == null) {
-                post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích trước.")
-                return
-            }
-            when (val validation = FaceSwapSession.validate(request)) {
-                is FaceSwapSession.Validation.Invalid -> {
-                    post("onFaceSwapStatus", validation.reason)
-                    return
-                }
-                is FaceSwapSession.Validation.Valid -> Unit
-            }
-            post("onFaceSwapStatus", "Đang kiểm tra mô hình và tìm mốc khuôn mặt trên CPU...")
-            mediaExecutor.execute {
-                try {
-                    require(faceLandmarkerModelStore.isReady()) {
-                        "Chưa có mô hình nhận diện. Hãy tải mô hình trước."
-                    }
-                    FaceLandmarkAnalyzer(this@MainActivity, faceLandmarkerModelStore.modelFile).use { analyzer ->
-                        val source = analyzer.analyze(java.io.File(request.sourceImagePath))
-                        val target = analyzer.analyze(java.io.File(request.targetImagePath))
-                        post("onFaceSwapStatus", "Đã nhận diện hai khuôn mặt. Đang biến dạng tam giác và ghép ảnh bằng OpenCV CPU...")
-                        val result = FaceSwapImageProcessor().process(
-                            java.io.File(request.sourceImagePath),
-                            java.io.File(request.targetImagePath),
-                            source,
-                            target,
-                            java.io.File(filesDir, "face_swap/results")
-                        )
-                        latestFaceSwapOutputPath = result.outputFile.absolutePath
-                        val payload = JSONObject().apply {
-                            put("previewData", result.previewDataUrl)
-                            put("triangleCount", result.triangleCount)
-                            put("savedPath", result.outputFile.absolutePath)
-                        }
-                        post("onFaceSwapComplete", payload.toString())
-                        post("onFaceSwapStatus",
-                            "Đã tạo ảnh ghép hình học (${result.triangleCount} tam giác). Ảnh đầy đủ được lưu trong thư mục riêng của ứng dụng.")
-                    }
-                } catch (e: Exception) {
-                    post("onFaceSwapStatus", "Phân tích khuôn mặt thất bại: " + (e.message ?: "lỗi không rõ"))
-                }
-            }
+            // Fail closed: the old OpenCV landmark warp is a geometric demo, not
+            // identity-conditioned AI. Never present its output as a Face Swap.
+            latestFaceSwapOutputPath = null
+            val unavailable = FaceSwapSession.engineUnavailable()
+            post("onFaceSwapStatus", unavailable.message +
+                " Hiện chưa tạo ảnh kết quả; chỉ bật chức năng khi mô hình hoán đổi AI đã được tích hợp và kiểm thử.")
         }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
