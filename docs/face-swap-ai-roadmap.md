@@ -214,3 +214,23 @@ References:
 - InsightFace model licensing notice: https://github.com/deepinsight/insightface#license
 
 This is a repository/model-card review only. No third-party source, weights, or binaries were downloaded, built, or executed.
+
+
+
+## Additional Android ONNX candidate review (2026-12-02)
+
+Reviewed the recently updated `modtry11/Offline-face-swap` project as a possible shortcut for the missing neural pipeline.
+
+- Its README describes a genuinely identity-conditioned pipeline (face detection, alignment, identity embedding, INSwapper inference, mask and blending), with still-image and video paths and ONNX Runtime Mobile. This is materially different from the current geometric warp in this app.
+- However, it explicitly expects `inswapper_128.onnx` and InsightFace `buffalo_l` assets. The same README warns that model parsing is variant-specific and that production-quality detection/identity assets must be supplied. It does not provide a complete, pinned, legally cleared Android model package.
+- The upstream InsightFace model terms remain a blocker: the code being open source does not convert INSwapper/ArcFace checkpoints into permissively redistributable weights. The candidate therefore does not remove the previously documented licensing gate.
+- Its claimed video and memory-handling features are project claims, not independent benchmarks on this app or on the target Dimensity 1200 / Mali-G77 device. No speed, memory, thermal, or output-quality figures are transferred to our device plan.
+- Decision: keep this repository as a pipeline reference only. Do not vendor its source or fetch its model files into the APK until source-code license, each model's provenance and exact weight terms, redistribution scope, and hashes are independently established. In particular, do not treat a generic project disclaimer as a model license.
+
+The next safe implementation remains a model-independent ONNX diagnostic harness. It should report model input/output metadata and CPU execution measurements only after a user supplies a model with documented provenance and use rights. It must not infer that a model is a face-swap generator from its filename or tensor dimensions.
+
+References:
+- Candidate Android ONNX pipeline and its stated model prerequisites: https://github.com/modtry11/Offline-face-swap
+- InsightFace model licensing and separate INSwapper licensing: https://github.com/deepinsight/insightface#license
+
+No candidate code, weights, or binaries were downloaded, integrated, or executed in this review.
