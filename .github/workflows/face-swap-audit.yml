@@ -11,6 +11,8 @@ on:
       - "tools/test_check_face_swap_mediatek_source.py"
       - "tools/stage_ncnn_android.sh"
       - "tools/validate_face_swap_model_catalog.py"
+      - "tools/resolve_hf_model_provenance.py"
+      - "tools/test_resolve_hf_model_provenance.py"
       - "tools/inspect_alphaface_onnx.py"
       - "tools/test_inspect_alphaface_onnx.py"
       - "tools/test_validate_face_swap_model_catalog.py"
@@ -55,4 +57,4 @@ jobs:
       - name: Check ncnn staging script syntax
         run: bash -n tools/stage_ncnn_android.sh
       - name: Run static-check regression tests
-        run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py tools/test_validate_face_swap_model_catalog.py tools/test_check_face_landmarker_store.py tools/test_check_onnx_model_diagnostics.py tools/test_inspect_alphaface_onnx.py -v
+        run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py tools/test_validate_face_swap_model_catalog.py tools/test_resolve_hf_model_provenance.py tools/test_check_face_landmarker_store.py tools/test_check_onnx_model_diagnostics.py tools/test_inspect_alphaface_onnx.py -v
