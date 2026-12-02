@@ -326,3 +326,8 @@ Sources reviewed:
 ### Hash sidecar clarification (verified from FaceFusion source)
 
 The 8-character `alphaface_256.hash` sidecar is specifically a CRC32 checksum, not a truncated SHA-256. FaceFusion's `facefusion/hash_helper.py` implements `create_hash(content)` as `zlib.crc32(content)` formatted as eight lowercase hexadecimal characters, then compares that value with the sidecar. Therefore the sidecar is useful for matching FaceFusion's download check, but it is not sufficient as the app's cryptographic integrity pin. The Android model manager must calculate and pin a full SHA-256 independently after obtaining the exact ONNX artifact; do not label `e73fddf3` as SHA-256.
+
+
+### Unresolved identity-projection discrepancy — blocking gate
+
+The official PyTorch demo applies the learned `emp.npy` projection and L2 normalization before passing the identity vector to the swapper. FaceFusion's current generic AlphaFace branch passes the raw 512D ArcFace embedding to the ONNX input named `source`. A separate VisoMaster fused export explicitly applies an external 512×512 `emp.npy` projection before feeding `source_embedding`. These are not yet reconciled by inspection of the FaceFusion ONNX graph. The FaceFusion artifact may embed the projection internally, or its wrapper/model pairing may encode a different export convention; source code alone does not prove which. Treat this as a hard stop: inspect ONNX nodes/initializers and run reference parity tests before implementing the adapter. Never feed raw ArcFace vectors into a graph that expects the projected AlphaFace identity code.
