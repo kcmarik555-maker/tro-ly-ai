@@ -41,6 +41,26 @@ There are now two independently documented routes in upstream projects:
 
 For this Android app, prefer Route A initially because its source embedding and crop preprocessing are explicitly visible in FaceFusion's core. Add a compatible ArcFace W600K R50 recognition model and a five-point detector/alignment path as separate components. Treat Route B as an alternative only if Route A proves unsuitable on Android and the full fused-model contract and licenses are verified.
 
+## Recognition and detector contract from FaceFusion source
+
+The current FaceFusion source defines the recognition asset as `arcface_w600k_r50.onnx` (InsightFace, Non-Commercial), with:
+
+- Alignment template: `arcface_112_v2`
+- Crop size: 112 x 112
+- Pixel normalization: divide by 127.5, then subtract 1
+- Channel conversion: RGB crop to BGR-to-RGB reversal as implemented upstream, then NCHW FLOAT
+- ONNX input name in the upstream call: `input`
+- Embedding output is flattened; FaceFusion also computes an L2-normalized copy, while AlphaFace's branch consumes the raw embedding.
+
+FaceFusion's detector module provides SCRFD 2.5G and RetinaFace 10G models and returns five facial landmarks. Both model entries are marked Non-Commercial in its source metadata. The exact ONNX detector tensor names, output layouts, and decoding logic must be ported from the corresponding upstream detector implementation, not guessed from a generic SCRFD example.
+
+This means the real FaceFusion route needs three model roles before face synthesis can run:
+1. Five-point detector (SCRFD or RetinaFace) to get bounding boxes and alignment points.
+2. ArcFace W600K R50 recognizer to produce the identity vector from the source face.
+3. AlphaFace 256 swapper to synthesize the target crop.
+
+MediaPipe Face Landmarker can remain for the old geometric prototype or later blending masks, but it is not a substitute for the five-point detector + ArcFace recognizer pair.
+
 ## Required end-to-end pipeline
 
 1. Detect source and target faces and choose a face deterministically (for v1, largest face; reject ambiguous multi-face images or ask the user to select).
