@@ -105,3 +105,25 @@ Primary source reviewed: `dimitribarbot/ghostv2` README, `Ghost/AEI_Net.py`, `ut
 - Next engineering experiment, before Android integration: create a reproducible desktop export wrapper for the GhostV2 generator only; obtain the exact upstream generator and CVL embedding checkpoints from their official sources; record file sizes and SHA-256; inspect checkpoint metadata and all third-party notices; export the generator to ONNX; run fixed-fixture parity tests in ONNX Runtime CPU.
 - If CVL embedding weight terms cannot be verified for personal creative use, stop this route rather than silently swapping in a different encoder. A compatible encoder requires retraining or a validated embedding-space conversion, not just matching the vector length.
 - Only after export parity and rights checks pass should the Android Kotlin adapter be written. It must check exact ONNX names/types/shapes at runtime and use the existing reusable `OnnxModelSession`; do not change the image UI to claim AI until the source-identity test passes.
+
+
+## CVLFace checkpoint / training-data license audit (2026-12-02)
+
+Reviewed the CVLFace pretrained-model table and the Hugging Face model card for the ViT AdaFace family:
+- The CVLFace model table identifies the available ViT AdaFace checkpoints by training set (including WebFace4M and WebFace12M).
+- The model card does **not** grant a standalone permissive license for the pretrained weights; it tells users to follow the license of the training dataset.
+- The GHOSTv2 README identifies CVL ViT AdaFace as its default identity encoder, but does not pin a specific Hugging Face repository revision or provide a separate license grant for the exact checkpoint used in its published generator.
+- Therefore, the CVLFace source-code MIT license cannot be treated as permission for the weights. A code license and a checkpoint/data license are separate.
+- The available WebFace documentation describes research-oriented dataset access/terms, but the exact applicable agreement for the particular CVLFace checkpoint used by GHOSTv2 has not been established here. Do not infer that personal creative use is covered simply because it is non-commercial.
+
+Decision update:
+1. The GHOSTv2 generator itself remains a promising BSD-3-Clause component, but its default identity-encoder checkpoint is still a blocking rights question.
+2. Do not download, bundle, or ship the default CVL ViT weights until the exact checkpoint/revision and its governing dataset agreement are identified and confirmed to cover private personal creative use.
+3. Do not switch to the WebFace4M ViT checkpoint merely because it is listed in CVLFace: the GHOSTv2 generator was trained with a particular embedding space, and an alternate checkpoint must first be shown to be the same compatible model/version and pass identity-output tests.
+4. This audit does not establish a legally cleared GHOSTv2 end-to-end stack. The next useful engineering work is to identify and pin the exact upstream CVL ViT artifact and ask its publisher for the applicable weight/data terms; only then decide whether to proceed or choose/retrain a different encoder.
+
+Sources reviewed:
+- CVLFace pretrained model table: https://github.com/mk-minchul/CVLface/blob/main/cvlface/pretrained_models/README.md
+- CVLFace WebFace4M ViT model card: https://huggingface.co/minchul/cvlface_adaface_vit_base_kprpe_webface4m
+- GHOSTv2 upstream README: https://github.com/dimitribarbot/ghostv2
+- WebFace dataset license/access context: https://face-benchmark.org/download.html
