@@ -83,6 +83,7 @@ jobs:
               "outputs": report["outputs"],
               "initializer_count": len(report["initializers"]),
               "initializers_512x512": [x for x in report["initializers"] if x["is_512x512_candidate"]],
+              "candidate_initializer_consumers": report["candidate_initializer_consumers"],
               "node_count": len(report["nodes"]),
               "projection_warning": report["projection_warning"],
           }, indent=2))
