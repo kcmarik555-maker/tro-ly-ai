@@ -57,48 +57,29 @@ internal class FaceTrackAssociator(
                 candidates += CandidateMatch(ti, di, cost)
             }
         }
-        val usedTracks = HashSet<Int>()
-        val usedDetections = HashSet<Int>()
+        val matchedTracks = HashSet<Int>()
+        val matchedDetections = HashSet<Int>()
         candidates.sortedBy { it.cost }.forEach { candidate ->
-            if (usedTracks.add(candidate.trackIndex) && usedDetections.add(candidate.detectionIndex)) {
+            if (candidate.trackIndex !in matchedTracks &&
+                candidate.detectionIndex !in matchedDetections) {
+                matchedTracks += candidate.trackIndex
+                matchedDetections += candidate.detectionIndex
                 val track = tracks[candidate.trackIndex]
                 val detection = valid[candidate.detectionIndex]
                 track.box = detection.box.copyOf()
                 track.score = detection.score
                 track.landmarks = detection.landmarks.toList()
                 track.missedFrames = 0
-            } else {
-                // Undo a one-sided reservation when the other side was already used.
-                usedTracks.remove(candidate.trackIndex)
-                usedDetections.remove(candidate.detectionIndex)
             }
         }
 
-        val matchedTrackIndices = candidates.sortedBy { it.cost }
-            .fold(mutableListOf<Int>() to mutableListOf<Int>()) { acc, candidate ->
-                val (trackIds, detectionIds) = acc
-                if (candidate.trackIndex !in trackIds && candidate.detectionIndex !in detectionIds) {
-                    trackIds += candidate.trackIndex
-                    detectionIds += candidate.detectionIndex
-                }
-                acc
-            }.first.toSet()
-
         tracks.forEachIndexed { index, track ->
-            if (index !in matchedTrackIndices) track.missedFrames++
+            if (index !in matchedTracks) track.missedFrames++
         }
         tracks.removeAll { it.missedFrames > maxMissedFrames }
 
-        // New detections create tracks unless already associated.
-        val assignedDetectionIndices = HashSet<Int>()
-        tracks.forEach { track ->
-            valid.indices.firstOrNull { di ->
-                di !in assignedDetectionIndices &&
-                    associationCost(track.box, valid[di].box) == 0f
-            }?.let { assignedDetectionIndices += it }
-        }
         valid.forEachIndexed { index, detection ->
-            if (index !in assignedDetectionIndices) {
+            if (index !in matchedDetections) {
                 tracks += MutableTrack(
                     nextId++, detection.box.copyOf(), detection.score,
                     detection.landmarks.toList()
