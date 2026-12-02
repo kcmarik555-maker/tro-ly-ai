@@ -127,3 +127,25 @@ Sources reviewed:
 - CVLFace WebFace4M ViT model card: https://huggingface.co/minchul/cvlface_adaface_vit_base_kprpe_webface4m
 - GHOSTv2 upstream README: https://github.com/dimitribarbot/ghostv2
 - WebFace dataset license/access context: https://face-benchmark.org/download.html
+
+
+## Exact GHOSTv2 inference checkpoint pinned (2026-12-02)
+
+A direct inspection of the upstream `download_inference_models.sh`, `utils/inference/inference_arguments.py`, and GitHub release API for tag `v1.0.0` resolves the previously unknown default encoder artifact:
+
+- Exact file: `cvlface_adaface_vit_base_webface4m.safetensors`
+- Upstream release: `dimitribarbot/ghostv2`, tag `v1.0.0`
+- Published byte size: `459516232`
+- Asset ID: `225435463`
+- Official download: `https://github.com/dimitribarbot/ghostv2/releases/download/v1.0.0/cvlface_adaface_vit_base_webface4m.safetensors`
+- The same inference script also downloads `cvlface_DFA_mobilenet.safetensors` (2,007,980 bytes in that release), which is the CVLFace aligner configured by default.
+- The GHOSTv2 inference arguments set `face_embeddings="cvl_vit"` by default. The model card for `minchul/cvlface_adaface_vit_base_kprpe_webface4m` says to cite the paper and follow the training dataset license; it does not provide a standalone weight license.
+- The release API reports no digest for the weight asset. Do not invent a SHA-256. A local SHA-256 can be recorded after a lawful download, but it is not an upstream-published verification hash.
+
+This resolves the *identity of the artifact*, not its legal clearance. The checkpoint is specifically WebFace4M-based, so the applicable WebFace4M dataset agreement must be checked. The repo's BSD-3-Clause license and CVLFace code license do not override the training-data terms. Until that agreement is confirmed to cover personal creative use, keep this checkpoint blocked and do not download or bundle it.
+
+Additional exact references:
+- GHOSTv2 inference downloader: https://github.com/dimitribarbot/ghostv2/blob/main/download_inference_models.sh
+- GHOSTv2 inference defaults: https://github.com/dimitribarbot/ghostv2/blob/main/utils/inference/inference_arguments.py
+- GHOSTv2 v1.0.0 release: https://github.com/dimitribarbot/ghostv2/releases/tag/v1.0.0
+- CVLFace WebFace4M ViT model card: https://huggingface.co/minchul/cvlface_adaface_vit_base_kprpe_webface4m
