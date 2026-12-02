@@ -64,6 +64,87 @@ internal class OnnxModelSession(
             }
         }
 
+    /**
+     * Executes a shape-only smoke benchmark using zero-filled FLOAT inputs.
+     * This verifies graph execution, not model semantics or face-swap quality.
+     * Dynamic shapes and non-FLOAT inputs are rejected rather than guessed.
+     */
+    data class SmokeBenchmark(
+        val warmupRuns: Int,
+        val measuredRuns: Int,
+        val medianMillis: Double,
+        val p95Millis: Double,
+        val inputDescription: String,
+        val outputNames: List<String>
+    ) {
+        fun toPlainText(): String = buildString {
+            appendLine("ONNX CPU smoke benchmark (zero inputs; not a task-quality test)")
+            appendLine("Warm-up runs: $warmupRuns")
+            appendLine("Measured runs: $measuredRuns")
+            appendLine("Median: %.2f ms".format(java.util.Locale.US, medianMillis))
+            appendLine("P95: %.2f ms".format(java.util.Locale.US, p95Millis))
+            appendLine("Inputs: $inputDescription")
+            append("Outputs: " + outputNames.joinToString())
+        }
+    }
+
+    fun benchmarkZeroInputs(warmupRuns: Int = 1, measuredRuns: Int = 5): SmokeBenchmark {
+        check(!closed.get()) { "ONNX session đã đóng." }
+        require(warmupRuns in 0..5) { "Số lượt khởi động phải từ 0 đến 5." }
+        require(measuredRuns in 1..20) { "Số lượt đo phải từ 1 đến 20." }
+
+        val tensors = linkedMapOf<String, ai.onnxruntime.OnnxTensor>()
+        try {
+            var totalElements = 0L
+            val descriptions = mutableListOf<String>()
+            session.inputInfo.entries.sortedBy { it.key }.forEach { (name, node) ->
+                val info = node.info as? TensorInfo
+                    ?: throw IllegalArgumentException("Đầu vào '$name' không phải tensor.")
+                require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
+                    "Đầu vào '$name' có kiểu ${info.type}; smoke test hiện chỉ hỗ trợ FLOAT."
+                }
+                val shape = info.shape
+                require(shape.isNotEmpty() && shape.all { it > 0L }) {
+                    "Đầu vào '$name' có shape động hoặc không hợp lệ; không tự đoán kích thước."
+                }
+                val count = shape.fold(1L) { acc, dim -> Math.multiplyExact(acc, dim) }
+                totalElements = Math.addExact(totalElements, count)
+                require(totalElements <= 4_000_000L) {
+                    "Smoke test cần hơn 4 triệu phần tử FLOAT; dừng để tránh cấp phát RAM lớn."
+                }
+                val buffer = java.nio.FloatBuffer.allocate(count.toInt())
+                tensors[name] = ai.onnxruntime.OnnxTensor.createTensor(environment, buffer, shape)
+                descriptions += "$name=${shape.joinToString(prefix = "[", postfix = "]")}"
+            }
+            require(tensors.isNotEmpty()) { "Mô hình không có đầu vào tensor để chạy smoke test." }
+
+            repeat(warmupRuns) {
+                session.run(tensors).use { }
+            }
+            val samples = ArrayList<Double>(measuredRuns)
+            repeat(measuredRuns) {
+                val start = System.nanoTime()
+                session.run(tensors).use { }
+                samples += (System.nanoTime() - start) / 1_000_000.0
+            }
+            val sorted = samples.sorted()
+            val median = if (sorted.size % 2 == 0) {
+                (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+            } else sorted[sorted.size / 2]
+            val p95Index = kotlin.math.ceil(sorted.size * 0.95).toInt().coerceAtMost(sorted.size) - 1
+            return SmokeBenchmark(
+                warmupRuns = warmupRuns,
+                measuredRuns = measuredRuns,
+                medianMillis = median,
+                p95Millis = sorted[p95Index],
+                inputDescription = descriptions.joinToString("; "),
+                outputNames = session.outputNames.sorted()
+            )
+        } finally {
+            tensors.values.forEach { runCatching { it.close() } }
+        }
+    }
+
     fun run(inputs: Map<String, ai.onnxruntime.OnnxTensor>): OrtSession.Result {
         check(!closed.get()) { "ONNX session đã đóng." }
         require(inputs.isNotEmpty()) { "Không có tensor đầu vào." }
