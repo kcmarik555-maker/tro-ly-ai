@@ -66,6 +66,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
+    @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
@@ -794,6 +795,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickImage() { openMediaPicker(103, "image/*") }
         @JavascriptInterface fun pickFaceSwapSource() { openFaceSwapPicker(108) }
+        @JavascriptInterface fun pickFaceSwapOnnxModel() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivityForResult(intent, 111)
+                } catch (e: Exception) {
+                    post("onFaceSwapOnnxStatus", "Không mở được trình chọn ONNX: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
+        @JavascriptInterface fun benchmarkFaceSwapOnnxModel() {
+            val model = importedOnnxModelFile
+            if (model == null) {
+                post("onFaceSwapOnnxStatus", "Hãy chọn tệp .onnx trước.")
+                return
+            }
+            post("onFaceSwapOnnxStatus", "Đang kiểm tra SHA-256, metadata và chạy smoke test CPU...")
+            mediaExecutor.execute {
+                try {
+                    val report = OnnxModelDiagnostics.inspect(model, 2)
+                    val benchmark = OnnxModelSession(model, 2).use { it.benchmarkZeroInputs(1, 5) }
+                    post("onFaceSwapOnnxStatus", report.toPlainText() + "\\n\\n" + benchmark.toPlainText() +
+                        "\\n\\nLưu ý: metadata không xác định được vai trò mô hình. Smoke test zero-input không xác nhận detector/encoder/generator hay chất lượng Face Swap.")
+                } catch (e: Exception) {
+                    post("onFaceSwapOnnxStatus", "Kiểm tra/chạy ONNX thất bại: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
         @JavascriptInterface fun downloadFaceSwapLandmarkerModel() {
             post("onFaceSwapModelStatus", "Đang tải mô hình nhận diện khuôn mặt (khoảng 3,8 MB)...")
             mediaExecutor.execute {
@@ -1779,6 +1812,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (uri != null) try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             if (uri != null) acceptFaceSwapVideo(uri)
             else post("onFaceSwapVideoStatus", "Không nhận được video đã chọn.")
+        } else if (requestCode == 111 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri == null) {
+                post("onFaceSwapOnnxStatus", "Không nhận được tệp ONNX.")
+            } else {
+                mediaExecutor.execute {
+                    val directory = File(filesDir, "face_swap/user_models")
+                    val temporary = File(directory, "selected.onnx.partial")
+                    val destination = File(directory, "selected.onnx")
+                    try {
+                        directory.mkdirs()
+                        val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            .orEmpty()
+                        require(name.endsWith(".onnx", ignoreCase = true)) { "Chỉ nhận tệp có đuôi .onnx." }
+                        contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input) { "Không mở được tệp mô hình." }
+                            java.io.FileOutputStream(temporary).use { output ->
+                                val buffer = ByteArray(1024 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 1024L * 1024L * 1024L) { "Tệp ONNX vượt giới hạn 1 GB." }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.fd.sync()
+                                require(total > 0L) { "Tệp ONNX rỗng." }
+                            }
+                        }
+                        require(temporary.renameTo(destination)) { "Không thể hoàn tất nhập mô hình." }
+                        importedOnnxModelFile = destination
+                        post("onFaceSwapOnnxStatus", "Đã nhập $name (${destination.length()} bytes) vào vùng riêng của ứng dụng. Chưa xác định vai trò mô hình; hãy chạy kiểm tra CPU.")
+                    } catch (e: Exception) {
+                        temporary.delete()
+                        post("onFaceSwapOnnxStatus", "Nhập mô hình thất bại: " + (e.message ?: "lỗi không rõ"))
+                    }
+                }
+            }
+        } else if (requestCode == 111 && resultCode == RESULT_CANCELED) {
+            post("onFaceSwapOnnxStatus", "Đã hủy chọn mô hình ONNX.")
         } else if (requestCode == 110 && resultCode == RESULT_CANCELED) {
             post("onFaceSwapVideoStatus", "Đã hủy chọn video.")
         } else if ((requestCode == 108 || requestCode == 109) && resultCode == RESULT_OK) {
