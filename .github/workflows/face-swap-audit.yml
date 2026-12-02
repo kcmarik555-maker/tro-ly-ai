@@ -60,6 +60,10 @@ jobs:
         run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py tools/test_validate_face_swap_model_catalog.py tools/test_resolve_hf_model_provenance.py tools/test_check_face_landmarker_store.py tools/test_check_onnx_model_diagnostics.py tools/test_inspect_alphaface_onnx.py -v
       - name: Resolve pinned AlphaFace upstream metadata
         run: python tools/resolve_hf_model_provenance.py --repo facefusion/models-3.9.0 --file alphaface_256.onnx
+      - name: Resolve required ArcFace and SCRFD model metadata
+        run: |
+          python tools/resolve_hf_model_provenance.py --repo facefusion/models-3.0.0 --file arcface_w600k_r50.onnx
+          python tools/resolve_hf_model_provenance.py --repo facefusion/models-3.0.0 --file scrfd_2.5g.onnx
       - name: Download and independently verify AlphaFace ONNX
         run: |
           set -euo pipefail
