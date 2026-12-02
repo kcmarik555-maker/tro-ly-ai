@@ -16,7 +16,7 @@ def sample(payload=b"1234567890"):
             "sha256": hashlib.sha256(payload).hexdigest(),
             "size_bytes": len(payload),
             "max_download_bytes": len(payload) + 2,
-            "source_url": "https://models.example.org/swapper.bin",
+            "source_url": "https://models.example.org/resolve/0123456789abcdef0123456789abcdef01234567/swapper.bin",
             "allowed_hosts": ["models.example.org"],
             "license_id": "LicenseRef-reviewed",
             "license_url": "https://models.example.org/LICENSE",
@@ -42,6 +42,21 @@ class CatalogValidationTests(unittest.TestCase):
         data = sample()
         data["models"][0]["revision"] = "0123456789abcdef"
         with self.assertRaisesRegex(CatalogError, "full immutable"):
+            validate_catalog(data)
+
+    def test_rejects_mutable_source_url_even_with_pinned_revision_field(self):
+        data = sample()
+        data["models"][0]["source_url"] = "https://models.example.org/resolve/main/swapper.bin"
+        with self.assertRaisesRegex(CatalogError, "full immutable revision"):
+            validate_catalog(data)
+
+    def test_rejects_source_url_pinned_to_different_revision(self):
+        data = sample()
+        data["models"][0]["source_url"] = (
+            "https://models.example.org/resolve/"
+            "fedcba9876543210fedcba9876543210fedcba98/swapper.bin"
+        )
+        with self.assertRaisesRegex(CatalogError, "full immutable revision"):
             validate_catalog(data)
 
     def test_rejects_boolean_schema_version(self):
