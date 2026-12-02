@@ -201,3 +201,34 @@ Sources reviewed:
 - InsightFace current model licensing statement: https://github.com/deepinsight/insightface
 - FaceFusion Mobile Android implementation: https://github.com/AbrahamPaulJ/facefusion-mobile
 - FaceFusion Mobile model license table: https://huggingface.co/AbrahamPJ/facefusion-mobile-models
+
+
+## AuraFace-v1 ONNX identity encoder audit (2026-12-02)
+
+A primary-source review of the publisher's Hugging Face repository and README identifies AuraFace-v1 as a possible rights-clearer *recognition encoder*, but not as a complete face-swap solution.
+
+### Verified facts
+- Upstream: `fal/AuraFace-v1`, repository metadata declares Apache-2.0 and contains ONNX assets including `glintr100.onnx` (about 261 MB), SCRFD detector assets, and a 5 MB landmark/detection component.
+- The publisher describes the recognition model as ResNet-100 with Additive Angular Margin Loss (ArcFace).
+- The publisher README states it was trained on commercially and publicly available data sources, and describes a commercial dataset; the dataset sources are not individually named in the README.
+- The encoder produces a face identity embedding. A separately maintained INT8 conversion documents a 112×112 aligned RGB input and a 512-dimensional output, but that conversion is third-party and must not be treated as the exact upstream graph contract without inspecting the original ONNX file.
+- The model card explicitly lists digital content creation and mobile applications among intended use cases. This is stronger provenance than a model whose weights are marked non-commercial research, but it is still necessary to preserve Apache-2.0 notices and verify the exact selected file and preprocessing before distribution.
+
+### Compatibility decision
+- AuraFace-v1 is **not** a face-swap generator. It can recognize/encode identity; it cannot synthesize the target face.
+- It is **not a drop-in replacement** for GHOSTv2's default CVLFace ViT identity encoder. Equal embedding dimension (512) would not imply equal embedding space, feature distribution, alignment, or semantics.
+- GHOSTv2's pretrained generator has been trained against its own identity encoder representation. Feeding AuraFace embeddings into it without a trained adapter is unsupported and is likely to produce incorrect identity conditioning.
+- To use AuraFace with a generator, obtain/train a generator explicitly conditioned on AuraFace embeddings, or train and validate a learned embedding bridge using appropriately licensed/consented paired identity data. This is a separate model-training project.
+- The upstream package contains a detector and recognizer, but does not provide an identity-conditioned face-swap generator in this model repository.
+
+### Decision / next gate
+1. Keep AuraFace-v1 on the approved-*candidate* list for source/target identity embedding and similarity diagnostics, subject to artifact-level inspection and Apache-2.0 notice handling.
+2. Do not connect AuraFace to GHOSTv2 or label it as face-swap AI.
+3. Continue searching for a complete generator with a documented permissive weight license, or scope a retraining plan around consented/licensed face data and AuraFace-compatible conditioning.
+4. Before any Android integration, inspect the exact ONNX graph (node names, tensor types/shapes, preprocessing, output normalization), pin a source revision and SHA-256, and benchmark CPU latency/memory on Redmi K40 Gaming. Do not use the third-party INT8 hash/contract as if it were upstream-published.
+
+Sources reviewed:
+- AuraFace-v1 upstream model repository and declared license: https://huggingface.co/fal/AuraFace-v1
+- AuraFace-v1 publisher README and training-data description: https://huggingface.co/fal/AuraFace-v1/blob/main/README.md
+- Third-party INT8 conversion notes (reference only): https://huggingface.co/Dao-Dung/auraface-v1-int8
+- AuraFace publisher announcement: https://huggingface.co/blog/isidentical/auraface
