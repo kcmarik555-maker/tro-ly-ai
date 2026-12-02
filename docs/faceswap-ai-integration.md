@@ -22,6 +22,25 @@ Upstream FaceFusion model metadata currently declares:
 
 Upstream FaceFusion's swap call feeds two semantic inputs: `source` is the source identity embedding, and `target` is the aligned target-face crop. The AlphaFace branch uses the face embedding directly (reshaped to [1,-1]); it does not use the geometric landmark array as an identity vector. The graph's exact input/output names, element types, dimensions, and output layout must still be read from the actual ONNX file before coding against it.
 
+## Two distinct AlphaFace packaging routes — do not mix them
+
+There are now two independently documented routes in upstream projects:
+
+### Route A: FaceFusion `alphaface_256.onnx`
+
+- FaceFusion model metadata declares the AlphaFace ONNX file, 256x256 crop, `arcface_128` alignment template, RGB-to-NCHW FLOAT crop preprocessing, mean [0,0,0], standard deviation [1,1,1], and Non-Commercial model license.
+- FaceFusion's inference code passes `source_face.embedding.reshape((1,-1))` directly for AlphaFace. It does not apply an INSwapper EMAP matrix or a Ghost/CrossFace converter in this branch.
+- It still requires a compatible face-recognition encoder to produce the source identity embedding, and five-point face landmarks/alignment for the target crop. The existing MediaPipe 478-point landmarks are not a drop-in replacement for the five-point ArcFace alignment.
+- Do not assume the graph's exact input dimensions/names/types from Python metadata; inspect the actual downloaded ONNX and pin the contract before inference.
+
+### Route B: VisoMaster's fused AlphaFace package
+
+- VisoMaster documents a different fused ONNX asset (`alphaface_swapper_fused_norm.onnx`, about 529 MiB) plus a separate `emp.npy` identity projection matrix and a W600K ArcFace encoder.
+- That route documents pose-aware `arcfacemap` alignment and its own embedding projection/inference logic.
+- This is not the same file or necessarily the same tensor contract as FaceFusion's `alphaface_256.onnx`. Do not pair the VisoMaster matrix, crop template, or preprocessing with the FaceFusion ONNX graph without explicit validation.
+
+For this Android app, prefer Route A initially because its source embedding and crop preprocessing are explicitly visible in FaceFusion's core. Add a compatible ArcFace W600K R50 recognition model and a five-point detector/alignment path as separate components. Treat Route B as an alternative only if Route A proves unsuitable on Android and the full fused-model contract and licenses are verified.
+
 ## Required end-to-end pipeline
 
 1. Detect source and target faces and choose a face deterministically (for v1, largest face; reject ambiguous multi-face images or ask the user to select).
