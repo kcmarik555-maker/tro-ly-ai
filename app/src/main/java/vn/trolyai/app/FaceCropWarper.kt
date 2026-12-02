@@ -25,7 +25,7 @@ internal object FaceCropWarper {
         val affine = Mat(2, 3, CvType.CV_64F)
         val crop = Mat()
         try {
-            affine.put(0, 0, doubleArrayOf(
+            affine.put(0, 0, *doubleArrayOf(
                 transform.m00.toDouble(), transform.m01.toDouble(), transform.m02.toDouble(),
                 transform.m10.toDouble(), transform.m11.toDouble(), transform.m12.toDouble()
             ))
