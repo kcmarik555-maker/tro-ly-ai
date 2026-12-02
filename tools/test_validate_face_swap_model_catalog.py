@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from validate_face_swap_model_catalog import CatalogError, validate_catalog, verify_local_assets
+from tools.validate_face_swap_model_catalog import CatalogError, validate_catalog, verify_local_assets
 
 
 def sample(payload=b"1234567890"):
