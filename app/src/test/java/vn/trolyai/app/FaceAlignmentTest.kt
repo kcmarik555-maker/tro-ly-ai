@@ -47,6 +47,6 @@ class FaceAlignmentTest {
         val template = FaceAlignment.arcFace128Template(256, 256)
         assertEquals(5, template.size)
         assertEquals(92.5892f, template[0].x, 1e-3f)
-        assertEquals(103.3926f, FaceAlignment.arcFace112Template()[0].y, 1e-3f)
+        assertEquals(51.6963f, FaceAlignment.arcFace112Template()[0].y, 1e-3f)
     }
 }
