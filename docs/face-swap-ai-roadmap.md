@@ -234,3 +234,34 @@ References:
 - InsightFace model licensing and separate INSwapper licensing: https://github.com/deepinsight/insightface#license
 
 No candidate code, weights, or binaries were downloaded, integrated, or executed in this review.
+
+
+
+## Further swapper candidate and checkpoint-license audit (2026-12-02)
+
+Reviewed current public documentation for Barrett FaceSwap and VFace to test whether either removes the identity-swapper model gate.
+
+### Barrett FaceSwap
+
+- The project documents a modular ONNX swap pipeline and a registry containing per-model license/commercial-use flags, alignment metadata, input sizes, and optional SHA-256 pins. This is a useful reference for a future model registry and consent/watermark safeguards.
+- Its own documentation explicitly marks its built-in model choices as `commercial_use: false`, states that InsightFace pretrained weights are non-commercial research only, and says SimSwap is CC BY-NC 4.0. It does not ship weights.
+- Its model doctor / hash verification is an integrity check, not a grant of rights. Do not import the repository's checkpoints or assume its MIT source license covers them.
+
+### VFace (WACV 2026)
+
+- The upstream repository states its source code is MIT, while the released checkpoint is CC BY-NC 4.0 and the Paint-By-Example-derived components retain OpenRAIL-M restrictions.
+- The paper implementation is a diffusion-based video face-swap research pipeline, not a demonstrated lightweight Android/Mali ONNX package. Its checkpoint terms do not clear it for unrestricted distribution or commercial use.
+- Keep it as research evidence only; do not bundle its checkpoint.
+
+### Engineering decision
+
+No candidate reviewed in this pass supplies a complete identity-conditioned generator + identity encoder + companion assets with clearly compatible rights for unrestricted APK redistribution. Continue to keep model weights out of the repository and APK until each exact file has documented provenance, version/hash, use rights, and redistribution permission.
+
+Barrett's model registry design is a useful implementation reference. The new Android `OnnxModelDiagnostics` class is a first step toward model inspection, but it reports graph metadata only; it does not validate model semantics, run face-swap inference, or establish licensing.
+
+References:
+- Barrett FaceSwap model registry and weight-license disclosures: https://github.com/Barrett-QClabs/barrett-faceswap
+- InsightFace model-license notice: https://github.com/deepinsight/insightface#license
+- VFace implementation and checkpoint terms: https://github.com/Sanoojan/VFace
+
+No external source, checkpoint, or binary was copied, downloaded, or integrated in this review.
