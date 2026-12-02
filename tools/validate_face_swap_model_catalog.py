@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Validate a reviewed, static Face Swap model catalog before it is committed.
+"""Validate a Face Swap model catalog and optionally verify local model assets.
 
-This checks catalog metadata only; it does not authenticate a remote catalog or
-make unreviewed model weights legally distributable.
+Catalog validation is metadata-only. Local verification checks file sizes and
+SHA-256 digests; neither check grants redistribution rights or proves model safety.
 """
 import argparse
+import hashlib
 import json
 import re
+import stat
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -36,7 +38,7 @@ def _https_url(value, field):
 
 
 def validate_catalog(data):
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise CatalogError("schema_version must be integer 1")
     models = data.get("models")
     if not isinstance(models, list) or not models:
@@ -59,7 +61,7 @@ def validate_catalog(data):
         for field in ("role", "revision", "license_id"):
             if not isinstance(model[field], str) or not model[field].strip():
                 raise CatalogError(f"{prefix}.{field}: must be non-empty")
-        if not SHA256_RE.fullmatch(str(model["sha256"])):
+        if not isinstance(model["sha256"], str) or not SHA256_RE.fullmatch(model["sha256"]):
             raise CatalogError(f"{prefix}.sha256: expected lowercase SHA-256")
         size, maximum = model["size_bytes"], model["max_download_bytes"]
         if type(size) is not int or size <= 0:
@@ -68,7 +70,7 @@ def validate_catalog(data):
             raise CatalogError(f"{prefix}.max_download_bytes: must be >= size_bytes")
         if type(model["required"]) is not bool:
             raise CatalogError(f"{prefix}.required: must be boolean")
-        if model["redistribution"] not in ALLOWED_REDISTRIBUTION:
+        if not isinstance(model["redistribution"], str) or model["redistribution"] not in ALLOWED_REDISTRIBUTION:
             raise CatalogError(f"{prefix}.redistribution: unsupported status")
         source = _https_url(model["source_url"], f"{prefix}.source_url")
         _https_url(model["license_url"], f"{prefix}.license_url")
@@ -94,7 +96,7 @@ def validate_catalog(data):
             if name in filenames:
                 raise CatalogError(f"{file_prefix}.name: duplicate filename {name}")
             filenames.add(name)
-            if not SHA256_RE.fullmatch(str(entry["sha256"])):
+            if not isinstance(entry["sha256"], str) or not SHA256_RE.fullmatch(entry["sha256"]):
                 raise CatalogError(f"{file_prefix}.sha256: expected lowercase SHA-256")
             file_size = entry["size_bytes"]
             if type(file_size) is not int or file_size <= 0:
@@ -107,16 +109,45 @@ def validate_catalog(data):
     return len(models)
 
 
+def verify_local_assets(data, asset_dir):
+    root = Path(asset_dir).resolve(strict=True)
+    if not root.is_dir():
+        raise CatalogError("asset directory must be a directory")
+    verified = 0
+    for model in data["models"]:
+        for entry in model["files"]:
+            path = root / entry["name"]
+            if path.is_symlink() or not path.is_file():
+                raise CatalogError(f"{entry['name']}: missing, non-regular, or symlink asset")
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode):
+                raise CatalogError(f"{entry['name']}: asset is not a regular file")
+            if info.st_size != entry["size_bytes"]:
+                raise CatalogError(f"{entry['name']}: size mismatch")
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != entry["sha256"]:
+                raise CatalogError(f"{entry['name']}: SHA-256 mismatch")
+            verified += 1
+    return verified
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
+    parser.add_argument("--verify-dir", type=Path, help="also verify each catalog file in this local directory")
     args = parser.parse_args()
     try:
-        count = validate_catalog(json.loads(args.catalog.read_text(encoding="utf-8")))
+        data = json.loads(args.catalog.read_text(encoding="utf-8"))
+        count = validate_catalog(data)
+        verified = verify_local_assets(data, args.verify_dir) if args.verify_dir else None
     except (OSError, json.JSONDecodeError, CatalogError) as exc:
         print(f"INVALID: {exc}", file=sys.stderr)
         return 1
-    print(f"VALID: {count} model entries; metadata only, weights/licenses still require review")
+    suffix = f"; verified {verified} local files" if verified is not None else "; metadata only"
+    print(f"VALID: {count} model entries{suffix}; license rights still require review")
     return 0
 
 
