@@ -331,3 +331,27 @@ The 8-character `alphaface_256.hash` sidecar is specifically a CRC32 checksum, n
 ### Unresolved identity-projection discrepancy — blocking gate
 
 The official PyTorch demo applies the learned `emp.npy` projection and L2 normalization before passing the identity vector to the swapper. FaceFusion's current generic AlphaFace branch passes the raw 512D ArcFace embedding to the ONNX input named `source`. A separate VisoMaster fused export explicitly applies an external 512×512 `emp.npy` projection before feeding `source_embedding`. These are not yet reconciled by inspection of the FaceFusion ONNX graph. The FaceFusion artifact may embed the projection internally, or its wrapper/model pairing may encode a different export convention; source code alone does not prove which. Treat this as a hard stop: inspect ONNX nodes/initializers and run reference parity tests before implementing the adapter. Never feed raw ArcFace vectors into a graph that expects the projected AlphaFace identity code.
+
+
+## AlphaFace source-embedding contract conflict — confirmed from current implementations (2026-12-02)
+
+A direct source review now confirms a concrete incompatibility between the FaceFusion and VisoMaster AlphaFace paths:
+
+- FaceFusion's `prepare_source_embedding()` has a dedicated `alphaface` branch that reshapes `source_face.embedding` to `[1,512]` and returns it unchanged. `forward_swap_face()` then passes this as the ONNX input named `source`. FaceFusion's ArcFace encoder supplies the raw W600K embedding; no `emp.npy` multiplication is performed in that path.
+- VisoMaster explicitly states that its AlphaFace ONNX graph does not embed the projection matrix, loads `emp.npy` with shape 512×512, multiplies the raw W600K ArcFace embedding by it, and L2-normalizes the projected vector before inference. Its model input is named `source_embedding`, not FaceFusion's `source`.
+- These implementations are not interchangeable merely because both call the model AlphaFace. They may use different exports/packaging or different graph contents. The FaceFusion graph's internal initializers must be inspected before asserting that it contains the identity projection. No such inspection has been performed yet.
+
+### Consequence
+The previous recommendation to treat the FaceFusion ONNX artifact as the first Android proof of concept is now conditional, not an implementation-ready choice. We must not feed raw ArcFace embeddings to it on the assumption that FaceFusion's wrapper is correct for a standalone Android port, nor apply VisoMaster's external matrix to it without evidence. This is a blocking contract question.
+
+### Exact next validation
+1. Obtain the FaceFusion ONNX file and its paired FaceFusion reference environment.
+2. Inspect graph inputs/outputs and initializers; search for the learned 512×512 projection or an equivalent projection subgraph.
+3. Compare three cases on fixed consented fixtures: raw ArcFace input, externally projected+normalized input, and FaceFusion's own reference output.
+4. Compare the ONNX output numerically and visually with the FaceFusion reference. If raw embeddings only work because a specific projection is embedded in this exact file, document that graph evidence and pin the file hash.
+5. If the ONNX graph lacks the projection and the FaceFusion wrapper really sends raw embeddings, treat this as a likely upstream integration defect; do not copy that behavior into the Android app.
+
+Source evidence:
+- FaceFusion's `prepare_source_embedding` and `forward_swap_face`: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- VisoMaster's explicit `emp.npy` projection, validation, and normalization: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/app/processors/face_swappers.py
+- VisoMaster AlphaFace export notes: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/docs/alphaface.md
