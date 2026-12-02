@@ -79,7 +79,7 @@ class CatalogValidationTests(unittest.TestCase):
 
     def test_rejects_unapproved_source_host(self):
         data = sample()
-        data["models"][0]["source_url"] = "https://evil.example/swapper.bin"
+        data["models"][0]["source_url"] = "https://evil.example/resolve/0123456789abcdef0123456789abcdef01234567/swapper.bin"
         with self.assertRaisesRegex(CatalogError, "allowed_hosts"):
             validate_catalog(data)
 
