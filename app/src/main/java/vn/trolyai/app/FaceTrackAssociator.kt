@@ -52,8 +52,8 @@ internal class FaceTrackAssociator(
         val valid = detections.filter(::isValid)
         val candidates = ArrayList<CandidateMatch>()
         tracks.forEachIndexed { ti, track ->
-            valid.forEachIndexed { di, detection ->
-                val cost = associationCost(track.box, detection.box) ?: return@forEachIndexed
+            valid.forEachIndexed detectionLoop@{ di, detection ->
+                val cost = associationCost(track.box, detection.box) ?: return@detectionLoop
                 candidates += CandidateMatch(ti, di, cost)
             }
         }
