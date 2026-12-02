@@ -1,0 +1,51 @@
+# Face Swap AI integration contract
+
+Status: research/implementation gate, not a completed engine.
+
+## Current app state
+
+The Android photo path currently runs MediaPipe Face Landmarker and OpenCV landmark warping/seamless compositing. That changes geometry but does not synthesize the source person's identity. The ONNX import screen only inspects graph metadata and runs zero-filled FLOAT smoke inputs. Neither path is an AI identity swap.
+
+Do not route the production "Hoán đổi khuôn mặt" action to `FaceSwapImageProcessor` and label it AI. Keep the geometric prototype explicitly identified as such until the neural path is integrated.
+
+## Candidate: FaceFusion AlphaFace 256
+
+Upstream FaceFusion model metadata currently declares:
+
+- Model key: `alphaface_256`
+- Model type: `alphaface`
+- Face-swapper graph: `alphaface_256.onnx` from FaceFusion `models-3.9.0`
+- Crop size: 256 x 256
+- Target crop normalization: RGB, divide by 255, mean [0,0,0], standard deviation [1,1,1], NCHW FLOAT
+- Alignment template: `arcface_128`
+- Model asset license: Non-Commercial
+
+Upstream FaceFusion's swap call feeds two semantic inputs: `source` is the source identity embedding, and `target` is the aligned target-face crop. The AlphaFace branch uses the face embedding directly (reshaped to [1,-1]); it does not use the geometric landmark array as an identity vector. The graph's exact input/output names, element types, dimensions, and output layout must still be read from the actual ONNX file before coding against it.
+
+## Required end-to-end pipeline
+
+1. Detect source and target faces and choose a face deterministically (for v1, largest face; reject ambiguous multi-face images or ask the user to select).
+2. Obtain the source identity embedding using the exact compatible ArcFace recognition model and preprocessing expected by the upstream pipeline. MediaPipe Face Landmarker does not produce this embedding.
+3. Align/crop the target using the upstream `arcface_128` five-point template and exact pixel conventions; do not substitute the 478-point MediaPipe landmark array without a validated mapping.
+4. Prepare the target crop as RGB float NCHW with the AlphaFace normalization above.
+5. Run the AlphaFace ONNX graph with the validated source embedding and target crop; validate output tensor shape/type and reject NaN/Inf.
+6. Convert the generated face back to image space using the inverse affine transform, then mask/blend with the target image. Landmark warp alone is not a substitute for step 5.
+7. Save the full-resolution output and report the selected face, model versions, execution provider, and any fallback honestly.
+
+## Model compatibility and release gates
+
+- Do not infer tensor names/shapes from the filename or from zero-input smoke tests. Capture actual ONNX metadata from the imported model and pin it in a model-contract test.
+- Verify the ArcFace model's own license and exact embedding preprocessing. FaceFusion's asset-license page marks ArcFace Non-Commercial; AlphaFace is also marked Non-Commercial. Personal/non-commercial intent does not remove the obligation to honor each model's terms.
+- The upstream AlphaFace research repository provides its own model and ArcFace checkpoint separately; its README describes downloading both. Do not assume that checkpoint is the same converted ONNX asset or that the FaceFusion ONNX file is self-contained.
+- The 556 MB AlphaFace graph may have substantial peak RAM and CPU latency. Benchmark model load and a real face inference on the target Android device before claiming Dimensity 1200 support.
+- CPU is the correctness baseline. Vulkan/GPU is not enabled for face swap merely because llama.cpp Vulkan libraries are packaged.
+- A CI APK build is not device validation. No release APK should be sent until a real source/target photo test confirms identity transfer, output decoding/blending, and stability. Clearly disclose if physical Redmi K40 Gaming testing has not occurred.
+
+## Upstream references
+
+- FaceFusion model metadata and inference/preprocessing: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- FaceFusion model licenses: https://docs.facefusion.io/introduction/licenses
+- AlphaFace authors' research implementation and separate model/checkpoint instructions: https://github.com/andrewyu90/Alphaface_Official
+- FaceFusion AlphaFace ONNX asset: https://huggingface.co/facefusion/models-3.9.0/resolve/main/alphaface_256.onnx
+
+This document records verified integration requirements; it does not claim that the model has been downloaded, inspected, integrated, or run on Android.
