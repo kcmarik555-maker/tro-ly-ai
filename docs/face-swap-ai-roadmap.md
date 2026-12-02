@@ -141,3 +141,22 @@ References:
 - Paper: https://arxiv.org/abs/2601.16429
 
 This is a source/README/license audit only. No AlphaFace code or weights were integrated, downloaded, or executed.
+
+
+
+## GhostFaceNet / face-models audit (2026-12-02)
+
+Reviewed `gitakoos/face-models` as a possible permissively licensed route after finding a GhostFaceNet ONNX export marked MIT.
+
+- Upstream reference: https://github.com/gitakoos/face-models
+- The repository describes `ghostfacenet.onnx` as a **face-recognition embedder** that outputs a 512-dimensional identity vector. It is not an identity-conditioned face-swap generator and cannot replace INSwapper/HyperSwap.
+- The same v2 package includes `yolov5face.onnx` under GPL-3.0. The repository also documents OpenCV Zoo YuNet (MIT) and SFace (Apache-2.0) as prior detector/recognition models; these likewise do not generate a swapped face.
+- The model files are published as release assets rather than committed in the source tree. The upstream README gives sizes and SHA-256 values, but a hash only verifies file integrity; it does not establish that the model performs face swapping.
+- Decision: do not add GhostFaceNet, SFace, or the detector bundle as a face-swap engine. They may be useful in a separately scoped face-detection/recognition feature, but that would not solve the missing identity-transfer stage. Avoid importing the GPL detector into the current app without a deliberate licensing review.
+- No assets were downloaded, integrated, or run in this audit.
+
+References:
+- Model roles, licenses, provenance, sizes and hashes: https://github.com/gitakoos/face-models
+- Upstream GhostFaceNets project: https://github.com/HamadYA/GhostFaceNets
+
+This closes one misleading candidate: a model that recognizes or embeds a face is not, by itself, a model that swaps a face.
