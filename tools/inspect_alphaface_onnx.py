@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Inspect the real AlphaFace ONNX graph without guessing its Android tensor contract.
+
+This tool reads graph metadata only. It does not run inference, certify licensing,
+or prove that a 512x512 initializer is the identity projection unless graph
+connectivity is reviewed separately.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+
+def _shape_from_value_info(value_info: Any) -> list[Any]:
+    tensor_type = value_info.type.tensor_type
+    dims: list[Any] = []
+    for dim in tensor_type.shape.dim:
+        if dim.HasField("dim_value"):
+            dims.append(int(dim.dim_value))
+        elif dim.HasField("dim_param"):
+            dims.append(str(dim.dim_param))
+        else:
+            dims.append(None)
+    return dims
+
+
+def _tensor_info(value_info: Any) -> dict[str, Any]:
+    tensor_type = value_info.type.tensor_type
+    return {
+        "name": value_info.name,
+        "element_type": int(tensor_type.elem_type),
+        "shape": _shape_from_value_info(value_info),
+    }
+
+
+def inspect_model(model_path: str | Path) -> dict[str, Any]:
+    path = Path(model_path)
+    if not path.is_file() or path.is_symlink():
+        raise ValueError("Model path must be a regular, non-symlink file")
+    if path.stat().st_size <= 0:
+        raise ValueError("Model file is empty")
+
+    try:
+        import onnx
+    except ImportError as exc:
+        raise RuntimeError("Install the 'onnx' Python package to inspect this graph") from exc
+
+    model = onnx.load(str(path), load_external_data=False)
+    graph = model.graph
+    initializer_rows = []
+    for item in graph.initializer:
+        dims = [int(value) for value in item.dims]
+        initializer_rows.append({
+            "name": item.name,
+            "data_type": int(item.data_type),
+            "shape": dims,
+            "is_512x512_candidate": dims == [512, 512],
+        })
+
+    nodes = [{
+        "op_type": node.op_type,
+        "name": node.name,
+        "inputs": list(node.input),
+        "outputs": list(node.output),
+    } for node in graph.node]
+
+    return {
+        "model_file": path.name,
+        "model_bytes": path.stat().st_size,
+        "ir_version": int(model.ir_version),
+        "opsets": [{"domain": item.domain, "version": int(item.version)}
+                   for item in model.opset_import],
+        "inputs": [_tensor_info(item) for item in graph.input],
+        "outputs": [_tensor_info(item) for item in graph.output],
+        "initializers": initializer_rows,
+        "nodes": nodes,
+        "projection_warning": (
+            "A 512x512 initializer is only a candidate. Review node connectivity "
+            "and compare reference inference before deciding whether EMAP is embedded."
+        ),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", type=Path, help="Path to alphaface_256.onnx")
+    parser.add_argument("--output", type=Path, help="Optional JSON report path")
+    args = parser.parse_args()
+    report = inspect_model(args.model)
+    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.output:
+        args.output.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
