@@ -77,6 +77,13 @@ def validate_catalog(data):
         if not isinstance(model["redistribution"], str) or model["redistribution"] not in ALLOWED_REDISTRIBUTION:
             raise CatalogError(f"{prefix}.redistribution: unsupported status")
         source = _https_url(model["source_url"], f"{prefix}.source_url")
+        # The immutable revision must also be present in the download URL.
+        # A pinned metadata field paired with /resolve/main is still mutable.
+        source_path_segments = [segment for segment in source.path.split("/") if segment]
+        if revision not in source_path_segments:
+            raise CatalogError(
+                f"{prefix}.source_url: must contain the full immutable revision as a path segment"
+            )
         _https_url(model["license_url"], f"{prefix}.license_url")
         hosts = model["allowed_hosts"]
         if not isinstance(hosts, list) or not hosts or any(
