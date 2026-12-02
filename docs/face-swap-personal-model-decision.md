@@ -1,0 +1,63 @@
+# Personal Face Swap model decision — 2026-12-02
+
+## User scope
+
+The user selected personal use only, with no commercial use. The target device is Redmi K40 Gaming / MediaTek Dimensity 1200 / Mali-G77. The first deliverable remains a still-image swap running locally; video follows only after image inference is correct.
+
+## Primary technical candidate: FaceFusion GHOST 2 256
+
+Use `ghost_2_256` as the first swapper candidate, not INSwapper 128.
+
+Upstream FaceFusion's model registry records:
+- `ghost_2_256.onnx`: vendor AI-Forever, Apache-2.0, 256×256, RGB input normalized with mean 0.5 / std 0.5, template `arcface_112_v1`.
+- Companion `crossface_ghost.onnx`: embedding converter, input node `input`; it is required by the Ghost swapper.
+- Ghost's source identity path starts with a 512-dimensional face-recognition embedding, runs the CrossFace converter, and supplies the converted embedding as the swapper's `source` input. The aligned target crop is supplied as `target`.
+- FaceFusion's current pipeline performs 5-point target alignment, normalizes the target crop, runs the swapper, denormalizes the output, and inverse-warps / blends it into the target frame.
+
+Release asset sizes observed from the official FaceFusion assets release metadata:
+- `ghost_2_256.onnx`: 738,727,769 bytes (~705 MiB).
+- `crossface_ghost.onnx`: 22,083,800 bytes (~21 MiB).
+- `arcface_w600k_r50.onnx`: 174,388,474 bytes (~166 MiB).
+- `scrfd_2.5g.onnx`: 3,295,067 bytes (~3.1 MiB).
+The model files alone total about 938 MB decimal (~895 MiB), excluding temporary download space and app cache.
+
+## Complete pipeline license gate
+
+The GHOST 2 swapper itself is listed as Apache-2.0. That does not make the complete pipeline Apache-2.0:
+- The CrossFace converter is listed as OpenRAIL-M in FaceFusion's model license inventory.
+- The ArcFace / SCRFD models from InsightFace are listed as Non-Commercial. InsightFace's upstream notice describes pretrained models as available for non-commercial research purposes and, since 2025-11-24, asks users to contact them for licensing of recognition models and INSwapper models.
+- A personal, non-commercial purpose is not automatically the same as non-commercial research. Do not assume this user scope is sufficient for every dependency.
+
+Decision:
+1. GHOST 2 is the preferred technical prototype swapper because its own weight license is Apache-2.0.
+2. Keep the full model set in a pending-rights state. Do not automatically download, mirror, bundle, or distribute any weights yet.
+3. Before activating downloads, obtain/confirm terms for the exact CrossFace and ArcFace assets that cover the user's personal use. If those terms do not cover personal creative use, select a compatible identity encoder/converter pair with documented rights or obtain permission.
+4. Use a detector/landmark route that does not add unnecessary restricted weights where feasible. Existing MediaPipe Face Landmarker is already app-managed; however, the 5-point alignment must be validated against FaceFusion's `arcface_112_v1` template before it can replace SCRFD/landmarker stages.
+5. No model file is copied into the APK or repository. The model store must be app-private, resumable, hash-pinned, and show each component's license and verification state.
+
+## Device plan
+
+- CPU-only ONNX Runtime first, intra-op threads 1, 2, then 4.
+- Do not assume Mali Vulkan or NNAPI supports every operator in Ghost / CrossFace / ArcFace.
+- Load one session at a time if memory requires it; reuse sessions for subsequent swaps.
+- Require measured inference latency, peak memory, thermals, and repeat-run stability on the actual Dimensity 1200 device before enabling an accelerator.
+- A successful Gradle build or ONNX graph load is not proof of a correct identity swap.
+
+## Acceptance criteria for the first AI image prototype
+
+1. Verify each downloaded or user-provided file against upstream-published SHA-256 and exact byte size. Hashes must be obtained from the pinned official release assets; do not invent them.
+2. Inspect exact ONNX node names, element types, ranks, dimensions, layout and opset for all four models.
+3. Verify ArcFace alignment and preprocessing against a fixed fixture.
+4. Verify CrossFace input/output contract and Ghost source/target input contract.
+5. Hold target fixed while changing source identity; output identity must follow the source while target pose, expression, lighting and background remain target-derived.
+6. Reject missing, mismatched, corrupted or unlicensed model components with explicit errors. Never label the existing triangle-warp output as AI.
+7. Only after image tests pass, reuse the same loaded engine for a short video test.
+
+## Upstream references
+
+- FaceFusion model registry and Ghost execution path: https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py
+- FaceFusion per-model license inventory: https://docs.facefusion.io/introduction/licenses
+- FaceFusion assets releases: https://github.com/facefusion/facefusion-assets/releases
+- InsightFace model license notice: https://github.com/deepinsight/insightface#license
+
+This is a model selection and deployment gate. It does not claim that the Ghost pipeline has been integrated, that weights have been downloaded, or that inference has been tested on the target phone.
