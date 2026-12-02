@@ -21,7 +21,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <body>
 <main>
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h1>Face Swap</h1><button type="button" class="pick" id="backHome" style="width:auto;padding:10px 13px">← Trở về</button></div>
- <p class="status" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">Lưu ý: bản hiện tại chỉ ghép hình học theo mốc khuôn mặt (OpenCV), chưa dùng AI để tái tạo danh tính. Chất lượng có thể không tự nhiên. Tính năng thay mặt trong video chưa được triển khai.</p>
+ <p class="status" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">Lưu ý: bộ máy hoán đổi danh tính bằng AI chưa hoàn thành. Bản ghép hình học OpenCV đã được khóa để tránh tạo ảnh giả như Face Swap thật. Tính năng thay mặt trong video cũng chưa được triển khai.</p>
 <p class="sub">Thay khuôn mặt · xử lý cục bộ (prototype giao diện)</p>
 <section class="card">
 <label>1. Ảnh khuôn mặt nguồn</label>
@@ -51,13 +51,13 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 </section>
 <section class="card">
 <label>5. Trạng thái bộ xử lý</label>
-<p class="status">Hiện tại: FaceLandmarker chạy CPU và ghép hình học bằng OpenCV CPU. GPU/Vulkan trong ứng dụng hiện phục vụ llama.cpp, không tăng tốc Face Swap. Bộ máy AI hoán đổi danh tính chưa sẵn sàng.</p>
-<button id="downloadModel" class="pick" type="button">Tải mô hình nhận diện khuôn mặt (3,8 MB)</button>
-<p id="modelStatus" class="status" aria-live="polite">Cần tải mô hình một lần trước khi phân tích ảnh.</p>
-<button id="start" class="btn" disabled>Phân tích hai khuôn mặt</button>
+<p class="status">FaceLandmarker + OpenCV chỉ là prototype hình học, không tạo danh tính mới và hiện không được dùng để xuất ảnh. GPU/Vulkan hiện phục vụ llama.cpp, chưa tăng tốc Face Swap. Bộ máy AI chỉ được bật sau khi tích hợp và kiểm thử mô hình hoán đổi thật.</p>
+<button id="downloadModel" class="pick" type="button">Tải mô hình FaceLandmarker thử nghiệm (3,8 MB)</button>
+<p id="modelStatus" class="status" aria-live="polite">Mô hình này chỉ phục vụ thử nghiệm mốc khuôn mặt; không đủ để hoán đổi danh tính bằng AI.</p>
+<button id="start" class="btn" disabled>Kiểm tra trạng thái bộ máy AI</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
-<p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. Ứng dụng tải mô hình nhận diện có kiểm tra SHA-256 và phân tích mốc khuôn mặt ngoại tuyến. Bản hiện tại đã có ghép ảnh tĩnh bằng mốc khuôn mặt và lưu ảnh kết quả vào Thư viện trên Android 10 trở lên; chất lượng còn cần kiểm thử. Hoán đổi video và tổng hợp danh tính bằng mô hình AI chưa được triển khai. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
+<p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. FaceLandmarker chỉ phục vụ nghiên cứu mốc khuôn mặt; đường ghép hình học đã bị khóa và không tạo ảnh kết quả. Hoán đổi danh tính bằng AI cho ảnh và video chưa được triển khai. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
 <script>
 const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status'),videoFile=document.getElementById('videoFile'),videoStatus=document.getElementById('videoStatus');
