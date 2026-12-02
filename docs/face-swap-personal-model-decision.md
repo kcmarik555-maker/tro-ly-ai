@@ -14,25 +14,26 @@ Upstream FaceFusion's model registry records:
 - Ghost's source identity path starts with a 512-dimensional face-recognition embedding, runs the CrossFace converter, and supplies the converted embedding as the swapper's `source` input. The aligned target crop is supplied as `target`.
 - FaceFusion's current pipeline performs 5-point target alignment, normalizes the target crop, runs the swapper, denormalizes the output, and inverse-warps / blends it into the target frame.
 
-Release asset sizes observed from the official FaceFusion assets release metadata:
+Official FaceFusion assets release metadata gives these sizes:
 - `ghost_2_256.onnx`: 738,727,769 bytes (~705 MiB).
 - `crossface_ghost.onnx`: 22,083,800 bytes (~21 MiB).
 - `arcface_w600k_r50.onnx`: 174,388,474 bytes (~166 MiB).
-- `scrfd_2.5g.onnx`: 3,295,067 bytes (~3.1 MiB).
-The model files alone total about 938 MB decimal (~895 MiB), excluding temporary download space and app cache.
+The three required model files total about 935 MB decimal (~892 MiB), excluding temporary download space and app cache.
+
+SCRFD is not included in the required set for the first prototype: the app already has a MediaPipe Face Landmarker. It may provide face detection and mesh landmarks, but its five-point alignment must be mapped and tested against FaceFusion's `arcface_112_v1` template. Only add a separate detector if that test fails.
 
 ## Complete pipeline license gate
 
 The GHOST 2 swapper itself is listed as Apache-2.0. That does not make the complete pipeline Apache-2.0:
 - The CrossFace converter is listed as OpenRAIL-M in FaceFusion's model license inventory.
-- The ArcFace / SCRFD models from InsightFace are listed as Non-Commercial. InsightFace's upstream notice describes pretrained models as available for non-commercial research purposes and, since 2025-11-24, asks users to contact them for licensing of recognition models and INSwapper models.
+- The ArcFace model from InsightFace is listed as Non-Commercial. InsightFace's upstream notice describes pretrained models as available for non-commercial research purposes and, since 2025-11-24, asks users to contact InsightFace for licensing of recognition models and INSwapper models.
 - A personal, non-commercial purpose is not automatically the same as non-commercial research. Do not assume this user scope is sufficient for every dependency.
 
 Decision:
 1. GHOST 2 is the preferred technical prototype swapper because its own weight license is Apache-2.0.
-2. Keep the full model set in a pending-rights state. Do not automatically download, mirror, bundle, or distribute any weights yet.
+2. Keep the complete model set in a pending-rights state. Do not automatically download, mirror, bundle, or distribute any weights yet.
 3. Before activating downloads, obtain/confirm terms for the exact CrossFace and ArcFace assets that cover the user's personal use. If those terms do not cover personal creative use, select a compatible identity encoder/converter pair with documented rights or obtain permission.
-4. Use a detector/landmark route that does not add unnecessary restricted weights where feasible. Existing MediaPipe Face Landmarker is already app-managed; however, the 5-point alignment must be validated against FaceFusion's `arcface_112_v1` template before it can replace SCRFD/landmarker stages.
+4. Reuse the app-managed MediaPipe Face Landmarker where possible, after validating its five-point alignment against `arcface_112_v1`.
 5. No model file is copied into the APK or repository. The model store must be app-private, resumable, hash-pinned, and show each component's license and verification state.
 
 ## Device plan
@@ -46,7 +47,7 @@ Decision:
 ## Acceptance criteria for the first AI image prototype
 
 1. Verify each downloaded or user-provided file against upstream-published SHA-256 and exact byte size. Hashes must be obtained from the pinned official release assets; do not invent them.
-2. Inspect exact ONNX node names, element types, ranks, dimensions, layout and opset for all four models.
+2. Inspect exact ONNX node names, element types, ranks, dimensions, layout and opset for all three required models.
 3. Verify ArcFace alignment and preprocessing against a fixed fixture.
 4. Verify CrossFace input/output contract and Ghost source/target input contract.
 5. Hold target fixed while changing source identity; output identity must follow the source while target pose, expression, lighting and background remain target-derived.
