@@ -149,3 +149,25 @@ Additional exact references:
 - GHOSTv2 inference defaults: https://github.com/dimitribarbot/ghostv2/blob/main/utils/inference/inference_arguments.py
 - GHOSTv2 v1.0.0 release: https://github.com/dimitribarbot/ghostv2/releases/tag/v1.0.0
 - CVLFace WebFace4M ViT model card: https://huggingface.co/minchul/cvlface_adaface_vit_base_kprpe_webface4m
+
+
+## WebFace4M terms: stronger evidence and corrected source distinction (2026-12-02)
+
+Follow-up review of the official CVLFace training-data instructions and the AdaFace maintainer's response materially strengthens the rights warning:
+
+- CVLFace's own `docs/pages/train_datasets.md` identifies WebFace4M as the `0` split of WebFace260M and instructs researchers to obtain a download link/password from the dataset project, then unpack that split as WebFace4M.
+- A separate current third-party dataset reference describes WebFace4M access as research use under a signed agreement. The present face-benchmark.org page states it is no longer controlled by the original authors and directs users to the authors' paper/contact route. Do not rely on that current page as the license itself; obtain the actual agreement from the dataset authors.
+- AdaFace maintainer Minchul Kim responded to a 2026 request asking whether a WebFace4M pretrained checkpoint could be deployed in a commercial mobile app: he directed the requester to Michigan State University's Innovation Center for commercial-use questions. This is not a blanket permission or a definitive ruling on private personal use, but it confirms that the repository MIT license alone should not be treated as clearance for the pretrained weights.
+- The GHOSTv2 release file `cvlface_adaface_vit_base_webface4m.safetensors` is the WebFace4M-based default identity encoder. The previous note's reference to the WebFace260M page is contextual only; the operative dataset split is WebFace4M, distributed within the WebFace260M collection.
+
+Decision:
+1. Keep the GHOSTv2 + default CVLFace WebFace4M identity pipeline blocked for model redistribution/bundling until the original dataset authors / relevant rights office confirm the applicable agreement.
+2. For the user's private personal creative use, do not claim the use is permitted or prohibited based on the public material alone; the model card defers to dataset terms, and those terms must be obtained/read.
+3. A non-WebFace4M encoder cannot simply be swapped into the pretrained GHOSTv2 generator. Any alternative requires a compatible embedding-space mapping, generator retraining/fine-tuning under clear data rights, and measured image-quality/identity tests.
+4. A potential clean path is a model trained from consented/licensed face images with explicit redistribution and personal-use rights, or an encoder whose weight license and training-data rights explicitly allow the intended use. This is a future model-selection/retraining task, not an immediate drop-in replacement.
+
+Sources:
+- CVLFace WebFace4M dataset instructions: https://github.com/mk-minchul/CVLface/blob/main/docs/pages/train_datasets.md
+- AdaFace maintainer response, issue #175: https://github.com/mk-minchul/AdaFace/issues/175
+- WebFace4M model card: https://huggingface.co/minchul/cvlface_adaface_vit_base_kprpe_webface4m
+- WebFace dataset current status/provenance: https://face-benchmark.org/download.html
