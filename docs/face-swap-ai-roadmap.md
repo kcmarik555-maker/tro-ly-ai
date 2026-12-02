@@ -160,3 +160,33 @@ References:
 - Upstream GhostFaceNets project: https://github.com/HamadYA/GhostFaceNets
 
 This closes one misleading candidate: a model that recognizes or embeds a face is not, by itself, a model that swaps a face.
+
+
+
+## Identity-conditioned swapper licensing and deployment gate (2026-12-02)
+
+A further review of current Face Swap projects confirms that the missing component is not another detector or embedding model: it is an identity-conditioned generator/sw​​apper, plus a compatible identity encoder and alignment contract.
+
+### Findings
+
+- InsightFace's current upstream README states that its source code is MIT, but pretrained models are for non-commercial research. Its 2025-11-24 note explicitly directs users to contact InsightFace for licensing of the INSwapper series and separately for open-source face-recognition models. Therefore the existing INSwapper + ArcFace pipeline remains technically plausible but is not cleared for bundling or distribution by the code license alone.
+- The Android Face Fusion example documents the full technical chain (SCRFD detector, ArcFace 512-D embedding, INSwapper 128 generator and EMAP companion matrix) and downloads roughly 739 MB of models. It explicitly notes the models remain under InsightFace's separate non-commercial research terms. It is a useful implementation reference, not a license workaround.
+- Ravana is MIT-licensed application code, but its own README says its default InsightFace models are non-commercial and HyperSwap is ResearchRAIL. A permissive wrapper does not change checkpoint terms.
+- The browser-inswapper project similarly separates code from weights: INSwapper/ArcFace are InsightFace-restricted and HyperSwap is research-only. No weights ship with that package.
+
+### Decision / next route
+
+1. Keep the INSwapper architecture as a technical prototype candidate, but do not download, bundle, mirror, or distribute its checkpoints as though MIT covers them.
+2. For a distributable APK, obtain written permission covering the exact swapper checkpoint, identity encoder, companion EMAP, redistribution method, and intended use; or select/train a complete alternative with explicit compatible terms for every weight.
+3. If a user-supplied model workflow is explored, require the user to provide each file and its provenance/terms, verify pinned hashes and tensor contracts, and make clear that local file selection does not itself grant a license.
+4. Do not substitute GhostFaceNet/ArcFace/SFace for the generator. Those are identity embedding models, not face synthesis models.
+5. Once a legally usable model is identified, build a small offline CPU inference spike before any Mali/Vulkan work: load detector, encoder, swapper and EMAP; validate metadata; run one fixed source/target fixture; verify the output identity changes while target pose/background remain; record peak memory and latency on the actual device.
+
+### Evidence reviewed
+
+- InsightFace licensing and INSwapper licensing contact: https://github.com/deepinsight/insightface#license
+- Android ONNX pipeline and model roles: https://github.com/Parasaran-Python/android-face-fusion
+- Ravana code/weight distinction: https://github.com/mrigankad/Ravana
+- Browser INSwapper model/license table: https://github.com/robert-schmidt/browser-inswapper
+
+No weights were downloaded or executed, and no neural inference was added in this audit. This is a licensing and architecture decision, not a completed Face Swap feature.
