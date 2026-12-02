@@ -161,3 +161,15 @@ The same CI job resolved the model repository metadata, downloaded both files fr
 - IR version 6; opset 15; 124 initializers; 161 nodes.
 
 These results establish the three model files' immutable provenance, integrity, and graph I/O metadata. They do not yet establish license redistribution permission, runtime compatibility on Android, decoder parity, inference correctness, or device performance. FaceFusion's license matrix marks these model assets Non-Commercial; keep them user-downloaded unless redistribution terms are independently confirmed.
+
+
+## FaceFusion reference preprocessing and SCRFD decoding notes
+
+The implementation must match the upstream FaceFusion reference, not merely match tensor shapes:
+
+- SCRFD detector input is restricted/resized to the selected detector resolution (640x640 is an available preset), placed at the top-left of a zero-filled canvas, converted HWC RGB to NCHW FLOAT, and normalized as `(pixel - 127.5) / 128.0`.
+- SCRFD uses feature strides [8, 16, 32], three output groups (score, box, five-point landmarks), and two anchors per spatial location. For each stride, use output `i` as scores, `i+3` as box distances, and `i+6` as landmark distances. Multiply box and landmark distances by the stride, decode around the matching static anchors, filter by the configured score threshold, then map coordinates back through the resize ratios. Preserve FaceFusion's exact anchor ordering and NMS behavior when porting.
+- ArcFace source recognition aligns the five detector landmarks to the 112x112 ArcFace reference points [(38.2946,51.6963), (73.5318,51.5014), (56.0252,71.7366), (41.5493,92.3655), (70.7299,92.2041)], warps to 112x112, converts RGB pixel values to FLOAT using `(pixel - 127.5) / 127.5`, transposes to NCHW, and runs input `input`. Its 512-element output is the raw source embedding; FaceFusion also calculates an L2-normalized copy for other swapper families, while the AlphaFace branch consumes the raw embedding.
+- AlphaFace target crop must use the 256x256 `arcface_128` template and the exact RGB/NCHW FLOAT normalization declared in the model metadata. Its `source` input is [batch,512] and its graph contains the `ema.weight` Gemm projection; do not apply a separate INSwapper EMAP to this FaceFusion AlphaFace route.
+
+These are reference-porting requirements, not yet implemented or validated in the Android application. Upstream code reference: https://github.com/facefusion/facefusion/blob/master/facefusion/face_detector.py and https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/face_swapper/core.py.
