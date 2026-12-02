@@ -39,8 +39,8 @@ class ScrfdDecoderTest {
         assertEquals(32f, result[0].box[2], 0.0001f)
         assertEquals(32f, result[0].box[3], 0.0001f)
         assertEquals(5, result[0].landmarks.size)
-        assertEquals(2f, result[0].landmarks[0].x, 0.0001f)
-        assertEquals(4f, result[0].landmarks[0].y, 0.0001f)
+        assertEquals(16f, result[0].landmarks[0].x, 0.0001f)
+        assertEquals(32f, result[0].landmarks[0].y, 0.0001f)
     }
 
     @Test
