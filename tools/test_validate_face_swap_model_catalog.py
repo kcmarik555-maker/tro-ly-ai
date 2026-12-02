@@ -12,7 +12,7 @@ def sample(payload=b"1234567890"):
         "models": [{
             "id": "face-swapper",
             "role": "swapper",
-            "revision": "release-1",
+            "revision": "0123456789abcdef0123456789abcdef01234567",
             "sha256": hashlib.sha256(payload).hexdigest(),
             "size_bytes": len(payload),
             "max_download_bytes": len(payload) + 2,
@@ -31,6 +31,18 @@ def sample(payload=b"1234567890"):
 class CatalogValidationTests(unittest.TestCase):
     def test_accepts_complete_catalog_metadata(self):
         self.assertEqual(validate_catalog(sample()), 1)
+
+    def test_rejects_mutable_branch_or_tag_revision(self):
+        data = sample()
+        data["models"][0]["revision"] = "main"
+        with self.assertRaisesRegex(CatalogError, "full immutable"):
+            validate_catalog(data)
+
+    def test_rejects_short_commit_revision(self):
+        data = sample()
+        data["models"][0]["revision"] = "0123456789abcdef"
+        with self.assertRaisesRegex(CatalogError, "full immutable"):
+            validate_catalog(data)
 
     def test_rejects_boolean_schema_version(self):
         data = sample()
