@@ -171,3 +171,33 @@ Sources:
 - AdaFace maintainer response, issue #175: https://github.com/mk-minchul/AdaFace/issues/175
 - WebFace4M model card: https://huggingface.co/minchul/cvlface_adaface_vit_base_kprpe_webface4m
 - WebFace dataset current status/provenance: https://face-benchmark.org/download.html
+
+
+## Alternative mobile face-swap implementations audit (2026-12-02)
+
+Two practical alternatives were checked to avoid treating a detector/recognizer checkpoint as a drop-in GHOSTv2 replacement.
+
+### Seanseattle/MobileFaceSwap (AAAI 2022)
+- The repository source is Apache-2.0 and implements a lightweight face-swap generator aimed at video.
+- Its README requires `insightface==0.2.1` and distributes pretrained model files via Baidu Drive / Google Drive without a separate explicit weight license in the README.
+- Its source includes `models/arcface.py`; therefore the pipeline has an ArcFace/InsightFace identity dependency. The current InsightFace project states its pretrained models are for non-commercial research and requests separate licensing for swap/recognition weights.
+- Result: interesting architecture for research, but not a rights-cleared plug-in for this personal-use Android app. Apache-2.0 on repository code does not resolve the external model assets or InsightFace checkpoint terms. No model download or integration performed.
+
+### FaceFusion Mobile (AbrahamPaulJ)
+- This is a real Kotlin Android implementation of offline face swapping and provides both Qualcomm Hexagon and generic ncnn/Vulkan+CPU paths. Its README reports Android 12+ / arm64 and documents GPU+CPU fallback for non-Qualcomm phones.
+- The model set is mixed-license: the published list identifies `arcface_w600k_r50` and `inswapper_128` as Non-Commercial, `hyperswap_1a_256` as ResearchRAIL, and other components under their respective licenses. The app is based on FaceFusion OpenRAIL-AS, which also has use restrictions.
+- This demonstrates a viable *engineering reference* for Android GPU/CPU inference, but its default weights are not a clean permissive replacement. No copying of its code or model assets into this project is authorized by this audit.
+- The Redmi K40 Gaming's Mali-G77 is not a Qualcomm Hexagon NPU; if this route is ever prototyped, it would use the generic Vulkan/CPU path, and performance/compatibility must be measured on the actual device. Do not quote the Snapdragon benchmark as a Dimensity result.
+
+Decision:
+1. Do not switch to MobileFaceSwap merely because its repository is Apache-2.0; the external pretrained assets and InsightFace dependency remain unresolved.
+2. Treat FaceFusion Mobile as a reference for ncnn/Vulkan Android integration only, not as a license-cleared model source.
+3. Continue prioritizing an end-to-end pipeline with explicit rights for both generator and identity encoder, and test on Redmi K40 Gaming before promising speed.
+4. Keep the current landmark/OpenCV mode honestly labeled as geometric compositing until a neural generator is integrated and passes real image fixtures.
+ 
+Sources reviewed:
+- MobileFaceSwap repository and README: https://github.com/Seanseattle/MobileFaceSwap
+- MobileFaceSwap model architecture: https://github.com/Seanseattle/MobileFaceSwap/tree/master/models
+- InsightFace current model licensing statement: https://github.com/deepinsight/insightface
+- FaceFusion Mobile Android implementation: https://github.com/AbrahamPaulJ/facefusion-mobile
+- FaceFusion Mobile model license table: https://huggingface.co/AbrahamPJ/facefusion-mobile-models
