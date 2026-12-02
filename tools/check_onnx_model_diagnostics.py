@@ -18,6 +18,11 @@ REQUIRED = (
     "session.inputNames().sorted()",
     "session.outputNames().sorted()",
     "session.describeIO()",
+    "import ai.onnxruntime.TensorInfo",
+    "info is TensorInfo",
+    "info.shape",
+    "info.type",
+    "info.onnxType",
 )
 FORBIDDEN = (
     "OrtCUDAExecutionProvider",
