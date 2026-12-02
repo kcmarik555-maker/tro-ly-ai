@@ -83,3 +83,25 @@ Status: promising research lead, **not approved for app integration yet**. Befor
 ## Current implementation truth
 
 The Android `FaceSwapImageProcessor` remains a MediaPipe landmark + OpenCV triangle warp / seamless composite. It is explicitly geometric transfer, not neural identity synthesis. `OnnxModelSession` is generic runtime infrastructure only; it does not currently contain a GHOST/GHOSTv2 adapter or perform face swapping.
+
+
+## GHOSTv2 technical audit (2026-12-02)
+
+Primary source reviewed: `dimitribarbot/ghostv2` README, `Ghost/AEI_Net.py`, `utils/image_processing.py`, `utils/inference/inference_arguments.py`, and `download_inference_models.sh`.
+
+### Findings
+
+1. The upstream README explicitly says the GhostV2 pretrained generator/discriminator and repository code are BSD-3-Clause. This is a useful improvement over the InsightFace route for the swapper checkpoint itself. The same README lists CVLFace/AdaFace and other third-party model families separately; the repository-wide BSD notice must not be treated as a blanket license grant for those independent upstream weights.
+2. The default trained pipeline uses CVL ViT face embeddings. Its generator is conditioned on a 512-dimensional identity vector. The source image is aligned/cropped to 256x256, normalized to [-1,1], encoded to a 512D embedding, and the target crop is fed to the generator. Replacing the CVL ViT embedding with MediaPipe landmarks, a different recognizer, or an arbitrary 512D vector is not compatible.
+3. The model implementation is PyTorch. The upstream README explicitly lists creating an ONNX version of the pretrained model as a future improvement; there is no upstream Android ONNX export to consume directly.
+4. The model graph is structurally exportable in principle: `AEI_Net.forward(Xt, z_id)` returns the generated image plus intermediate attributes. A controlled export wrapper should expose only the generated image, with fixed batch-one inputs `Xt=[1,3,256,256]` and `z_id=[1,512]`, and then compare ONNX Runtime output numerically against the upstream PyTorch output. These dimensions are inferred from the inspected architecture and default inference path, not yet verified from an exported ONNX file.
+5. The current app's MediaPipe Face Landmarker provides a dense mesh, but its derived five-point landmarks have not been shown equivalent to the model's training-time `insightface_v2` alignment. Alignment parity must be measured before identity inference is trusted.
+6. Upstream default post-processing uses separate face-alignment / restoration assets. The first Android prototype can avoid GFPGAN and use the app's existing inverse-warp/compositing path, but only after validating the GHOSTv2 generator itself. This may reduce model count and runtime memory; it may also reduce blending quality.
+
+### Decision after audit
+
+- **Keep GHOSTv2 as the leading candidate, but do not mark the complete stack rights-cleared yet.** The generator checkpoint is stated as BSD-3-Clause by its publisher; the exact CVL ViT AdaFace weight and training-data terms still need independent verification for personal creative use.
+- Do not use the optional InsightFace ArcFace mode.
+- Next engineering experiment, before Android integration: create a reproducible desktop export wrapper for the GhostV2 generator only; obtain the exact upstream generator and CVL embedding checkpoints from their official sources; record file sizes and SHA-256; inspect checkpoint metadata and all third-party notices; export the generator to ONNX; run fixed-fixture parity tests in ONNX Runtime CPU.
+- If CVL embedding weight terms cannot be verified for personal creative use, stop this route rather than silently swapping in a different encoder. A compatible encoder requires retraining or a validated embedding-space conversion, not just matching the vector length.
+- Only after export parity and rights checks pass should the Android Kotlin adapter be written. It must check exact ONNX names/types/shapes at runtime and use the existing reusable `OnnxModelSession`; do not change the image UI to claim AI until the source-identity test passes.
