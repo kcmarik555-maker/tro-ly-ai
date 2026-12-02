@@ -136,3 +136,28 @@ Next engineering gates:
 2. Resolve and verify the matching ArcFace W600K R50 and five-point detector assets independently.
 3. Build a reference inference test with known source/target images and compare the output against FaceFusion before implementing Android crop/blend code.
 4. Validate ONNX Runtime Android CPU support, peak memory, latency, and real photo inference on the Dimensity 1200 device.
+
+
+## Recognition and detector ONNX assets (verified 2026-12-02)
+
+The same CI job resolved the model repository metadata, downloaded both files from immutable revisions, checked exact byte counts, verified SHA-256 independently, and parsed both ONNX graphs.
+
+### ArcFace W600K R50
+- Repository: `facefusion/models-3.0.0`
+- Revision: `728b9659bd9691bf32cbf7f61af478d94b7ba81e`
+- Exact size: `174388474` bytes
+- SHA-256: `f1f79dc3b0b79a69f94799af1fffebff09fbd78fd96a275fd8f0cbbea23270d1`
+- Input: `input`, FLOAT, [dynamic batch, 3, 112, 112]
+- Output: `output`, FLOAT, [1, 512]
+- IR version 6; opset 15; 237 initializers; 130 nodes.
+
+### SCRFD 2.5G
+- Repository: `facefusion/models-3.0.0`
+- Revision: `728b9659bd9691bf32cbf7f61af478d94b7ba81e`
+- Exact size: `3295067` bytes
+- SHA-256: `2c07342347cef21a619c49dd5664fb8c09570ae9eda5bff3e385c11eafc45ada`
+- Input: `input`, FLOAT, [1, 3, dynamic height, dynamic width]
+- Nine FLOAT outputs named `0` through `8`. Output shapes group into three [N,1] tensors, three [N,4] tensors, and three [N,10] tensors, consistent with score, box, and five-point landmark groups across three feature strides. This shape observation is not a decoder implementation; anchor generation, stride ordering, score activation, box/keypoint decoding, and NMS must still be matched to FaceFusion's exact SCRFD code.
+- IR version 6; opset 15; 124 initializers; 161 nodes.
+
+These results establish the three model files' immutable provenance, integrity, and graph I/O metadata. They do not yet establish license redistribution permission, runtime compatibility on Android, decoder parity, inference correctness, or device performance. FaceFusion's license matrix marks these model assets Non-Commercial; keep them user-downloaded unless redistribution terms are independently confirmed.
