@@ -190,3 +190,27 @@ A further review of current Face Swap projects confirms that the missing compone
 - Browser INSwapper model/license table: https://github.com/robert-schmidt/browser-inswapper
 
 No weights were downloaded or executed, and no neural inference was added in this audit. This is a licensing and architecture decision, not a completed Face Swap feature.
+
+
+
+## FaceFusion Mobile model-set and non-Qualcomm audit (2026-12-02)
+
+Reviewed the current FaceFusion Mobile source description and its companion model repository after the previous licensing gate.
+
+- The Android port claims a Vulkan fallback and CPU path for non-Qualcomm devices, but this is not evidence of compatibility or acceptable speed on Mali-G77. No Redmi K40 Gaming / Dimensity 1200 result was found in the reviewed material.
+- Its companion Hugging Face model card explicitly labels the collection `mixed-per-model`. The swapper options include INSwapper (Non-Commercial) and HyperSwap (ResearchRAIL); ArcFace is also Non-Commercial. Other components have distinct terms, including GPL-3.0 for YOLOFace and MIT for 2DFAN4. The upstream FaceFusion application itself is OpenRAIL-AS.
+- The repository describes which model sets are intended for non-Qualcomm execution and what has actually been run, but the existence of a "non-Qualcomm" bundle does not grant redistribution rights or establish performance on this specific Mali GPU.
+- Therefore the non-Qualcomm bundle is useful as a technical reference for CPU/Vulkan operator coverage and packaging, not a legally cleared model source for this app. Do not copy its checkpoints into the APK or download them automatically.
+- A model-license-safe route still requires an identity-conditioned swapper checkpoint and compatible identity encoder/companion assets whose terms explicitly allow the intended use. Detection/landmark models alone are insufficient.
+
+### Next engineering task once model rights are resolved
+
+Build a separate experimental model-validation harness (not wired to the production UI) that records model file hash/size, ONNX input/output names and shapes, operator support, CPU inference time, peak memory, and deterministic output checks. Run CPU first on the target device; only then test Vulkan and compare numerical output against CPU. Do not claim GPU acceleration from library presence alone.
+
+References:
+- FaceFusion Mobile Android port: https://github.com/vertalius/FaceFusion-mobile-Clean
+- Companion model card and per-model license table: https://huggingface.co/AbrahamPJ/facefusion-mobile-models
+- FaceFusion official model license table: https://docs.facefusion.io/introduction/licenses
+- InsightFace model licensing notice: https://github.com/deepinsight/insightface#license
+
+This is a repository/model-card review only. No third-party source, weights, or binaries were downloaded, built, or executed.
