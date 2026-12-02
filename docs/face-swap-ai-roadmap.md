@@ -265,3 +265,39 @@ References:
 - VFace implementation and checkpoint terms: https://github.com/Sanoojan/VFace
 
 No external source, checkpoint, or binary was copied, downloaded, or integrated in this review.
+
+
+
+## MobileFSGAN candidate audit (2026-12-02)
+
+Reviewed the official `HoiM/MobileFSGAN` repository, README, and LICENSE to determine whether it can become the first on-device swapper without the InsightFace weight dependency.
+
+### Findings
+
+- The upstream **source code** is MIT-licensed (Copyright 2022 HoiM). This applies to the repository code, not automatically to any separately obtained or newly trained checkpoint.
+- The README is a training-oriented research implementation. It explicitly asks users to implement their own dataset class and describes a five-field training sample contract (`Xs`, `Xt`, `GT`, `with_gt`, `src_as_true`); it does not provide a ready-to-download pretrained inference checkpoint or an Android inference package.
+- The reported model sizes are approximately 10.2 + 4.9 MB for PyTorch, 15.0 MB for CoreML, and 14.8 MB for TNN. The README does not publish an ONNX artifact, ONNX export recipe, stable model hashes, or an Android/ONNX tensor contract.
+- The documented development stack is PyTorch 1.6 / torchvision 0.7 / CUDA 10.2, and the training script uses DistributedDataParallel on four GPUs. That is a substantial training/export task, not a drop-in checkpoint for the current Android project.
+- The fact that the source repository is MIT does not grant rights to any external training dataset, face images, identity assets, or weights supplied by third parties. A checkpoint trained by us would require a dataset with appropriate consent and rights, plus reproducible export and validation.
+
+### Decision
+
+Do **not** begin Kotlin integration or label MobileFSGAN as the chosen production model yet. It is a technically interesting lightweight research architecture, but the official repository does not currently provide the ready-made, versioned ONNX weights required for an immediate Android inference spike.
+
+Keep it as the preferred *train/convert-from-source* research candidate only if we can obtain a properly licensed training dataset and a reproducible training environment. Before considering it usable, require:
+1. Exact checkpoint provenance and SHA-256.
+2. Written terms for the training dataset and resulting checkpoint.
+3. A reproducible PyTorch-to-ONNX export, with opset and dynamic/fixed shape details.
+4. CPU ONNX parity against the upstream PyTorch reference on fixed fixtures.
+5. Real-device CPU latency and peak-memory measurements on Dimensity 1200 before any Mali/Vulkan optimization.
+
+### Next engineering direction
+
+Stop spending cycles on repeated model-name searches. The immediate useful code task is to strengthen the existing model-independent ONNX diagnostic path so a user-supplied, rights-documented model can be inspected and benchmarked without pretending it is a face swapper. It must explicitly distinguish detector, identity embedder, and identity-conditioned generator roles; tensor metadata alone cannot establish model semantics.
+
+References:
+- Official source and training instructions: https://github.com/HoiM/MobileFSGAN
+- Official source LICENSE: https://github.com/HoiM/MobileFSGAN/blob/main/LICENSE
+- Paper: https://arxiv.org/abs/2204.08339
+
+This is a source/README/license audit only. No MobileFSGAN checkpoint was found, downloaded, converted, trained, or executed; no Android code or model weights were integrated in this audit.
