@@ -109,3 +109,15 @@ Reviewed public repository `vertalius/FaceFusion-mobile-Clean` as a potential im
 - Before adapting code, inspect the exact source license, model provenance and each model license, upstream commit, build reproducibility, runtime dispatch, and device-specific FP16/Vulkan behavior.
 - Next technical evaluation should compare the model downloader/manifest, JNI boundary, target/source preprocessing and HyperSwap model contract, and video frame/audio pipeline against our current app. Do not import weights or code until license and provenance checks pass.
 - No code, model weights, or runtime were integrated or tested by this audit.
+
+
+## FaceFusion-mobile-Clean deeper source/build audit (2026-12-02)
+
+Follow-up inspection of the upstream `vertalius/FaceFusion-mobile-Clean` repository found important integration blockers that the README headline alone does not reveal:
+
+1. The README describes Qualcomm Hexagon NPU plus GPU/CPU fallback on non-Qualcomm phones, but its checked-in Android `BUILDING.md` documents a native build requiring Qualcomm QNN headers/runtime; its Kotlin/UI-only prebuilt-native path also requires `libffnative.so` and matching `libQnn*.so`. Those binaries/SDK inputs are intentionally absent from Git. This is not a reproducible drop-in build for our MediaTek CI environment.
+2. The README reports a 10-second 720p clip at about 13 seconds on Snapdragon 8 Elite. This is an upstream claim for a different chip and cannot be projected onto Dimensity 1200 / Mali-G77.
+3. The repository tree inspected did not expose a root `LICENSE` file. Absence of a visible license means we must not assume the application source is permissively reusable. Model weights and upstream FaceFusion model licenses also need individual review.
+4. The app is a large integrated product (camera/live preview, audio, video, JNI, native runtimes and model downloads), not an isolated Face Swap engine. Porting it wholesale would introduce substantial unrelated code and dependencies.
+
+Decision: keep this repository as a research reference only. Do not vendor code, native binaries, or weights. A viable MediaTek path must have a reproducible ARM64 CPU backend, verified model and code rights, a pinned model manifest, and device smoke tests. This narrows the previous candidate assessment: the claimed non-Qualcomm fallback is not enough evidence of a buildable, license-cleared Mali implementation.
