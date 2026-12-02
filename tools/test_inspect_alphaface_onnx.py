@@ -1,6 +1,6 @@
 import unittest
 
-from tools.inspect_alphaface_onnx import _shape_from_value_info
+from tools.inspect_alphaface_onnx import _initializer_consumers, _shape_from_value_info
 
 
 class DimensionInspectionTests(unittest.TestCase):
@@ -24,6 +24,17 @@ class DimensionInspectionTests(unittest.TestCase):
             type = Type()
 
         self.assertEqual(_shape_from_value_info(ValueInfo()), [1, "batch", None])
+
+    def test_reports_nodes_consuming_candidate_initializer(self):
+        nodes = [
+            {"op_type": "MatMul", "name": "projection", "inputs": ["embedding", "ema.weight"], "outputs": ["projected"]},
+            {"op_type": "Relu", "name": "activation", "inputs": ["projected"], "outputs": ["result"]},
+        ]
+        result = _initializer_consumers({"ema.weight"}, nodes)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["initializer"], "ema.weight")
+        self.assertEqual(result[0]["consumer_nodes"][0]["op_type"], "MatMul")
+        self.assertEqual(result[0]["consumer_nodes"][0]["outputs"], ["projected"])
 
 
 if __name__ == "__main__":
