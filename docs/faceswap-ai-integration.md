@@ -107,3 +107,32 @@ References:
 - Hugging Face model repository snapshot: https://huggingface.co/facefusion/models-3.9.0/tree/main
 - FaceFusion model license matrix: https://docs.facefusion.io/introduction/licenses
 - FaceFusion 3.9.0 release introducing AlphaFace: https://github.com/facefusion/facefusion/releases
+
+
+## AlphaFace ONNX asset and graph inspection (verified 2026-12-02)
+
+A GitHub Actions runner resolved the Hugging Face model API metadata, downloaded the file from the full immutable revision, checked the exact byte count, and independently verified the SHA-256 with `sha256sum`. The same run loaded the graph with ONNX 1.19.0.
+
+Verified asset:
+- Repository: `facefusion/models-3.9.0`
+- Full revision: `d7d7b8ae2d3dda1ac514df46c01881f0f220b192`
+- File: `alphaface_256.onnx`
+- Exact size: `555624110` bytes
+- SHA-256: `efcca3ffa1c28b75a007f689b39f7d4716c02810e7fa72d892e175f0b058a2e2`
+- Immutable URL: `https://huggingface.co/facefusion/models-3.9.0/resolve/d7d7b8ae2d3dda1ac514df46c01881f0f220b192/alphaface_256.onnx`
+
+Observed ONNX graph contract:
+- IR version 8; default-domain opset 17.
+- Input `target`: FLOAT (ONNX element type 1), shape [batch, 3, 256, 256].
+- Input `source`: FLOAT (element type 1), shape [batch, 512].
+- Output `output`: FLOAT (element type 1), shape [batch, 3, batch, Divoutput_dim_3] as exposed by ONNX shape metadata. The dynamic output dimensions need runtime/reference validation before the Android postprocessor is implemented.
+- 70 initializers and 1,528 nodes.
+- A FLOAT initializer `ema.weight` has shape [512, 512]. Graph connectivity inspection confirms it is consumed by Gemm node `/ema/Gemm` together with `source` and `ema.bias`, producing `/ema/Gemm_output_0`. This is evidence that a 512-dimensional source embedding is projected inside the graph; it is not proof of numerical parity with FaceFusion or correctness of the full output path.
+
+CI independently verified the downloaded bytes against the listed SHA-256 and exact size, then successfully parsed the graph. This is a model-file integrity and structural inspection result, **not** a successful inference or face-identity transfer test. The ONNX file remains a Non-Commercial asset; no model weights are bundled into the APK.
+
+Next engineering gates:
+1. Pin this verified asset metadata in the model catalog only after the per-asset license/redistribution review is recorded.
+2. Resolve and verify the matching ArcFace W600K R50 and five-point detector assets independently.
+3. Build a reference inference test with known source/target images and compare the output against FaceFusion before implementing Android crop/blend code.
+4. Validate ONNX Runtime Android CPU support, peak memory, latency, and real photo inference on the Dimensity 1200 device.
