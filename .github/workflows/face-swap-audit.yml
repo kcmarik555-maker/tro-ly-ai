@@ -60,3 +60,30 @@ jobs:
         run: python -m unittest tools/test_audit_face_swap_mediatek_apk.py tools/test_check_face_swap_mediatek_source.py tools/test_validate_face_swap_model_catalog.py tools/test_resolve_hf_model_provenance.py tools/test_check_face_landmarker_store.py tools/test_check_onnx_model_diagnostics.py tools/test_inspect_alphaface_onnx.py -v
       - name: Resolve pinned AlphaFace upstream metadata
         run: python tools/resolve_hf_model_provenance.py --repo facefusion/models-3.9.0 --file alphaface_256.onnx
+      - name: Download and independently verify AlphaFace ONNX
+        run: |
+          set -euo pipefail
+          model=/tmp/alphaface_256.onnx
+          url=https://huggingface.co/facefusion/models-3.9.0/resolve/d7d7b8ae2d3dda1ac514df46c01881f0f220b192/alphaface_256.onnx
+          curl --fail --location --retry 2 --retry-delay 2 --output "$model" "$url"
+          test "$(stat -c '%s' "$model")" = "555624110"
+          echo "efcca3ffa1c28b75a007f689b39f7d4716c02810e7fa72d892e175f0b058a2e2  $model" | sha256sum --check -
+          python -m pip install --disable-pip-version-check onnx==1.19.0
+          python tools/inspect_alphaface_onnx.py "$model" --output /tmp/alphaface-onnx-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("/tmp/alphaface-onnx-report.json").read_text())
+          print(json.dumps({
+              "model_file": report["model_file"],
+              "model_bytes": report["model_bytes"],
+              "ir_version": report["ir_version"],
+              "opsets": report["opsets"],
+              "inputs": report["inputs"],
+              "outputs": report["outputs"],
+              "initializer_count": len(report["initializers"]),
+              "initializers_512x512": [x for x in report["initializers"] if x["is_512x512_candidate"]],
+              "node_count": len(report["nodes"]),
+              "projection_warning": report["projection_warning"],
+          }, indent=2))
+          PY
