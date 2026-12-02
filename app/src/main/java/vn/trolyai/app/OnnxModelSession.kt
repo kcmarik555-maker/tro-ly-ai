@@ -2,6 +2,7 @@ package vn.trolyai.app
 
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -43,14 +44,25 @@ internal class OnnxModelSession(
 
     fun describeIO(): String {
         check(!closed.get()) { "ONNX session đã đóng." }
-        val inputs = session.inputInfo.entries.joinToString("; ") { (name, info) ->
-            "$name: $info"
-        }
-        val outputs = session.outputInfo.entries.joinToString("; ") { (name, info) ->
-            "$name: $info"
-        }
+        val inputs = describeNodes(session.inputInfo)
+        val outputs = describeNodes(session.outputInfo)
         return "Inputs [$inputs] | Outputs [$outputs]"
     }
+
+    private fun describeNodes(nodes: Map<String, ai.onnxruntime.NodeInfo>): String =
+        nodes.entries.sortedBy { it.key }.joinToString("; ") { (name, node) ->
+            val info = node.info
+            if (info is TensorInfo) {
+                val shape = info.shape.joinToString(prefix = "[", postfix = "]")
+                val dimensions = info.dimensionNames
+                    .filter { it.isNotBlank() }
+                    .joinToString(prefix = "[", postfix = "]")
+                val dimensionText = if (dimensions == "[]") "" else ", dimensionNames=$dimensions"
+                "$name: tensor(type=${info.type}, onnxType=${info.onnxType}, shape=$shape$dimensionText, elements=${info.numElements})"
+            } else {
+                "$name: ${info.javaClass.simpleName}($info)"
+            }
+        }
 
     fun run(inputs: Map<String, ai.onnxruntime.OnnxTensor>): OrtSession.Result {
         check(!closed.get()) { "ONNX session đã đóng." }
