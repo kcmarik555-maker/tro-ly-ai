@@ -92,3 +92,32 @@ jobs:
               "projection_warning": report["projection_warning"],
           }, indent=2))
           PY
+      - name: Download and inspect ArcFace and SCRFD ONNX models
+        run: |
+          set -euo pipefail
+          arc=/tmp/arcface_w600k_r50.onnx
+          det=/tmp/scrfd_2.5g.onnx
+          curl --fail --location --retry 2 --retry-delay 2 --output "$arc" https://huggingface.co/facefusion/models-3.0.0/resolve/728b9659bd9691bf32cbf7f61af478d94b7ba81e/arcface_w600k_r50.onnx
+          test "$(stat -c '%s' "$arc")" = "174388474"
+          echo "f1f79dc3b0b79a69f94799af1fffebff09fbd78fd96a275fd8f0cbbea23270d1  $arc" | sha256sum --check -
+          curl --fail --location --retry 2 --retry-delay 2 --output "$det" https://huggingface.co/facefusion/models-3.0.0/resolve/728b9659bd9691bf32cbf7f61af478d94b7ba81e/scrfd_2.5g.onnx
+          test "$(stat -c '%s' "$det")" = "3295067"
+          echo "2c07342347cef21a619c49dd5664fb8c09570ae9eda5bff3e385c11eafc45ada  $det" | sha256sum --check -
+          python tools/inspect_alphaface_onnx.py "$arc" --output /tmp/arcface-onnx-report.json
+          python tools/inspect_alphaface_onnx.py "$det" --output /tmp/scrfd-onnx-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("arcface", "scrfd"):
+              report = json.loads(Path(f"/tmp/{name}-onnx-report.json").read_text())
+              print(json.dumps({
+                  "model_file": report["model_file"],
+                  "model_bytes": report["model_bytes"],
+                  "ir_version": report["ir_version"],
+                  "opsets": report["opsets"],
+                  "inputs": report["inputs"],
+                  "outputs": report["outputs"],
+                  "initializer_count": len(report["initializers"]),
+                  "node_count": len(report["nodes"]),
+              }, indent=2))
+          PY
