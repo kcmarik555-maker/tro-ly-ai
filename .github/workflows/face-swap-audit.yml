@@ -73,6 +73,7 @@ jobs:
           test "$(stat -c '%s' "$model")" = "555624110"
           echo "efcca3ffa1c28b75a007f689b39f7d4716c02810e7fa72d892e175f0b058a2e2  $model" | sha256sum --check -
           python -m pip install --disable-pip-version-check onnx==1.19.0
+          python -m pip install --disable-pip-version-check onnxruntime==1.23.2
           python tools/inspect_alphaface_onnx.py "$model" --output /tmp/alphaface-onnx-report.json
           python - <<'PY'
           import json
@@ -92,6 +93,8 @@ jobs:
               "projection_warning": report["projection_warning"],
           }, indent=2))
           PY
+      - name: Execute AlphaFace ONNX CPU inference smoke test
+        run: python tools/smoke_test_alphaface_onnx.py /tmp/alphaface_256.onnx
       - name: Download and inspect ArcFace and SCRFD ONNX models
         run: |
           set -euo pipefail

@@ -224,6 +224,79 @@ internal class OnnxModelSession(
         }
     }
 
+    /**
+     * Runs a two-input FLOAT graph and copies one runtime-shaped FLOAT output.
+     * Unlike runSingleFloatInput, output dimensions may be dynamic in ONNX metadata;
+     * the concrete runtime tensor shape is returned and must be validated by caller.
+     */
+    fun runTwoFloatInputs(
+        firstName: String,
+        firstData: FloatArray,
+        firstShape: LongArray,
+        secondName: String,
+        secondData: FloatArray,
+        secondShape: LongArray,
+        outputName: String
+    ): Pair<LongArray, FloatArray> {
+        check(!closed.get()) { "ONNX session đã đóng." }
+        require(session.inputNames == setOf(firstName, secondName)) {
+            "Mô hình phải có đúng hai đầu vào '$firstName' và '$secondName'."
+        }
+        require(session.outputNames == setOf(outputName)) {
+            "Mô hình phải có đúng đầu ra '$outputName'."
+        }
+        fun validate(data: FloatArray, shape: LongArray, name: String) {
+            require(shape.isNotEmpty() && shape.all { it > 0L }) { "Shape '$name' không hợp lệ." }
+            val count = shape.fold(1L) { acc, dim -> Math.multiplyExact(acc, dim) }
+            require(count == data.size.toLong()) { "Dữ liệu '$name' không khớp shape." }
+            require(data.all { it.isFinite() }) { "Dữ liệu '$name' có giá trị không hữu hạn." }
+        }
+        validate(firstData, firstShape, firstName)
+        validate(secondData, secondShape, secondName)
+        var first: ai.onnxruntime.OnnxTensor? = null
+        var second: ai.onnxruntime.OnnxTensor? = null
+        try {
+            val firstTensor = ai.onnxruntime.OnnxTensor.createTensor(
+                environment, FloatBuffer.wrap(firstData), firstShape
+            )
+            first = firstTensor
+            val secondTensor = ai.onnxruntime.OnnxTensor.createTensor(
+                environment, FloatBuffer.wrap(secondData), secondShape
+            )
+            second = secondTensor
+            session.run(mapOf(firstName to firstTensor, secondName to secondTensor)).use { result ->
+                val value = result.get(outputName).orElseThrow {
+                    IllegalStateException("Không có đầu ra '$outputName'.")
+                } as? ai.onnxruntime.OnnxTensor
+                    ?: throw IllegalStateException("Đầu ra '$outputName' không phải tensor.")
+                val info = value.info as? TensorInfo
+                    ?: throw IllegalStateException("Không đọc được shape đầu ra '$outputName'.")
+                require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
+                    "Đầu ra '$outputName' không phải FLOAT."
+                }
+                val shape = info.shape
+                require(shape.isNotEmpty() && shape.all { it > 0L }) {
+                    "Shape đầu ra runtime không hợp lệ: ${shape.contentToString()}."
+                }
+                val buffer = value.floatBuffer
+                    ?: throw IllegalStateException("Không đọc được dữ liệu đầu ra '$outputName'.")
+                val values = FloatArray(buffer.remaining())
+                buffer.get(values)
+                val expected = shape.fold(1L) { acc, dim -> Math.multiplyExact(acc, dim) }
+                require(values.size.toLong() == expected) {
+                    "Số phần tử đầu ra không khớp shape runtime."
+                }
+                require(values.all { it.isFinite() }) {
+                    "Đầu ra '$outputName' chứa giá trị không hữu hạn."
+                }
+                return shape.copyOf() to values
+            }
+        } finally {
+            second?.close()
+            first?.close()
+        }
+    }
+
     override fun close() {
         if (closed.compareAndSet(false, true)) {
             try {

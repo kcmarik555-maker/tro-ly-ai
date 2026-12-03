@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
     private val scrfdModelStore by lazy { ScrfdModelStore(applicationContext) }
     private val arcFaceModelStore by lazy { ArcFaceModelStore(applicationContext) }
+    private val alphaFaceModelStore by lazy { AlphaFaceModelStore(applicationContext) }
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
@@ -83,6 +84,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
     @Volatile private var openCvInitialized = false
+    @Volatile private var selectedFaceSwapSourceIndex = -1
+    @Volatile private var selectedFaceSwapTargetIndex = -1
     @Volatile private var nativeBackendInitialized = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeChatCancelled = false
@@ -851,6 +854,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        @JavascriptInterface fun setFaceSwapIdentitySelection(sourceIndex: Int, targetIndex: Int) {
+            if (sourceIndex < 0 || targetIndex < 0) {
+                post("onFaceSwapStatus", "Lựa chọn khuôn mặt không hợp lệ.")
+                return
+            }
+            selectedFaceSwapSourceIndex = sourceIndex
+            selectedFaceSwapTargetIndex = targetIndex
+            post("onFaceSwapStatus", "Đã chọn khuôn mặt nguồn số ${sourceIndex + 1} và khuôn mặt đích số ${targetIndex + 1}. Đây là lựa chọn trước bước hoán đổi.")
+        }
         @JavascriptInterface fun downloadFaceSwapArcFaceModel() {
             post("onFaceSwapArcFaceStatus", "Đang tải ArcFace W600K-R50 (khoảng 174 MB)...")
             mediaExecutor.execute {
@@ -860,9 +872,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             post("onFaceSwapArcFaceStatus", "Đang tải ArcFace: ${(received * 100 / total).toInt()}%")
                         }
                     }
-                    post("onFaceSwapArcFaceStatus", "Đã tải và xác minh SHA-256 ArcFace. Mô hình nhận dạng danh tính đã sẵn sàng; bước tạo embedding và ghép ảnh vẫn đang tích hợp.")
+                    post("onFaceSwapArcFaceStatus", "Đã tải và xác minh SHA-256 ArcFace. Mô hình nhận dạng danh tính đã sẵn sàng cho pipeline hoán đổi.")
                 } catch (e: Exception) {
                     post("onFaceSwapArcFaceStatus", "Không tải được ArcFace: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
+        @JavascriptInterface fun downloadFaceSwapAlphaFaceModel() {
+            post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace 256 (khoảng 556 MB)...")
+            mediaExecutor.execute {
+                try {
+                    alphaFaceModelStore.download { received, total ->
+                        if (received == total || received % (4L * 1024L * 1024L) < 256L * 1024L) {
+                            post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace: ${(received * 100 / total).toInt()}%")
+                        }
+                    }
+                    post("onFaceSwapAlphaFaceStatus", "Đã tải và xác minh SHA-256 AlphaFace. Pipeline hoán đổi ảnh tĩnh đã được tích hợp; cần kiểm thử ảnh thực tế trên thiết bị.")
+                } catch (e: Exception) {
+                    post("onFaceSwapAlphaFaceStatus", "Không tải được AlphaFace: " + (e.message ?: "lỗi không rõ"))
                 }
             }
         }
@@ -921,7 +948,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
                         val sourceFaces = detector.detect(sourceBitmap!!)
                         val targetFaces = detector.detect(targetBitmap!!)
+                        selectedFaceSwapSourceIndex = selectedFaceSwapSourceIndex.takeIf { it in sourceFaces.indices }
+                            ?: if (sourceFaces.isNotEmpty()) 0 else -1
+                        selectedFaceSwapTargetIndex = selectedFaceSwapTargetIndex.takeIf { it in targetFaces.indices }
+                            ?: if (targetFaces.isNotEmpty()) 0 else -1
                         val result = JSONObject().apply {
+                            put("selectedSourceIndex", selectedFaceSwapSourceIndex)
+                            put("selectedTargetIndex", selectedFaceSwapTargetIndex)
                             put("sourceWidth", sourceBitmap!!.width); put("sourceHeight", sourceBitmap!!.height)
                             put("targetWidth", targetBitmap!!.width); put("targetHeight", targetBitmap!!.height)
                             put("sourceFaces", detectionsToJson(sourceFaces)); put("targetFaces", detectionsToJson(targetFaces))
@@ -973,6 +1006,148 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 finally {
                     sourceRgba?.release(); targetRgba?.release()
                     sourceBgr?.release(); targetBgr?.release()
+                    sourceBitmap?.recycle(); targetBitmap?.recycle()
+                }
+            }
+        }
+        @JavascriptInterface fun runFaceSwap() {
+            val request = faceSwapRequest
+            if (request == null) { post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích."); return }
+            if (!scrfdModelStore.isReady() || !arcFaceModelStore.isReady() || !alphaFaceModelStore.isReady()) {
+                post("onFaceSwapStatus", "Cần tải đủ SCRFD, ArcFace và AlphaFace trước khi hoán đổi.")
+                return
+            }
+            val sourceIndex = selectedFaceSwapSourceIndex
+            val targetIndex = selectedFaceSwapTargetIndex
+            post("onFaceSwapStatus", "Đang chạy hoán đổi AlphaFace trên CPU; vui lòng chờ...")
+            mediaExecutor.execute {
+                val pipelineStartedNs = System.nanoTime()
+                var detectionMillis = 0L
+                var embeddingMillis = 0L
+                var alphaFaceMillis = 0L
+                var compositingMillis = 0L
+                var sourceBitmap: android.graphics.Bitmap? = null
+                var targetBitmap: android.graphics.Bitmap? = null
+                var sourceRgba: Mat? = null
+                var targetRgba: Mat? = null
+                var sourceBgr: Mat? = null
+                var targetBgr: Mat? = null
+                var targetCrop: Mat? = null
+                var swappedCrop: Mat? = null
+                var outputRgba: Mat? = null
+                var outputBitmap: android.graphics.Bitmap? = null
+                try {
+                    check(openCvInitialized) { "OpenCV chưa khởi tạo được trên thiết bị." }
+                    sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
+                    targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
+                    val detectionStartedNs = System.nanoTime()
+                    val (sourceFaces, targetFaces) = ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
+                        detector.detect(sourceBitmap!!) to detector.detect(targetBitmap!!)
+                    }
+                    detectionMillis = (System.nanoTime() - detectionStartedNs) / 1_000_000L
+                    require(sourceIndex in sourceFaces.indices) { "Chỉ số khuôn mặt nguồn đã thay đổi; hãy phân tích ảnh lại." }
+                    require(targetIndex in targetFaces.indices) { "Chỉ số khuôn mặt đích đã thay đổi; hãy phân tích ảnh lại." }
+                    sourceRgba = Mat(); targetRgba = Mat(); sourceBgr = Mat(); targetBgr = Mat()
+                    Utils.bitmapToMat(sourceBitmap!!, sourceRgba!!)
+                    Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
+                    Imgproc.cvtColor(sourceRgba!!, sourceBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    // RGBA intermediates are no longer needed after BGR conversion.
+                    sourceRgba?.release(); sourceRgba = null
+                    targetRgba?.release(); targetRgba = null
+                    val sourceLandmarks = sourceFaces[sourceIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
+                    val targetLandmarks = targetFaces[targetIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
+                    val embeddingStartedNs = System.nanoTime()
+                    val rawEmbedding = ArcFaceRecognizer(arcFaceModelStore.modelFile).use {
+                        it.embedRaw(sourceBgr!!, sourceLandmarks)
+                    }
+                    embeddingMillis = (System.nanoTime() - embeddingStartedNs) / 1_000_000L
+                    // The source embedding is self-contained; release the full source frame now.
+                    sourceBgr?.release(); sourceBgr = null
+                    sourceBitmap?.recycle(); sourceBitmap = null
+
+                    // Detection stays at <=1280 px. Re-decode the target at a bounded
+                    // 4 MP for a sharper result without risking an unbounded full-resolution
+                    // Bitmap/Mat allocation on memory-constrained phones.
+                    val detectionWidth = targetBitmap!!.width
+                    val detectionHeight = targetBitmap!!.height
+                    targetBgr?.release(); targetBgr = null
+                    targetBitmap?.recycle(); targetBitmap = null
+                    targetBitmap = decodeFaceSwapDetectionBitmap(
+                        File(request.targetImagePath),
+                        maxDimension = 4096,
+                        maxPixels = 4_000_000L
+                    )
+                    targetRgba = Mat()
+                    targetBgr = Mat()
+                    Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
+                    Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    targetRgba?.release(); targetRgba = null
+                    val outputLandmarks = FaceLandmarkScaler.scale(
+                        targetLandmarks,
+                        detectionWidth,
+                        detectionHeight,
+                        targetBitmap!!.width,
+                        targetBitmap!!.height
+                    )
+                    targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, outputLandmarks)
+                    val alphaStartedNs = System.nanoTime()
+                    swappedCrop = AlphaFaceSwapper(alphaFaceModelStore.modelFile).use {
+                        it.swapAlignedCrop(targetCrop!!, rawEmbedding)
+                    }
+                    alphaFaceMillis = (System.nanoTime() - alphaStartedNs) / 1_000_000L
+                    val compositingStartedNs = System.nanoTime()
+                    FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, outputLandmarks)
+                    compositingMillis = (System.nanoTime() - compositingStartedNs) / 1_000_000L
+                    outputRgba = Mat()
+                    val outputWidth = targetBgr!!.cols()
+                    val outputHeight = targetBgr!!.rows()
+                    Imgproc.cvtColor(targetBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
+                    // Keep only the RGBA output while encoding the final bitmap.
+                    targetBgr?.release(); targetBgr = null
+                    targetBitmap?.recycle(); targetBitmap = null
+                    outputBitmap = android.graphics.Bitmap.createBitmap(
+                        outputWidth, outputHeight, android.graphics.Bitmap.Config.ARGB_8888
+                    )
+                    Utils.matToBitmap(outputRgba!!, outputBitmap!!)
+                    val outputDir = File(filesDir, "face_swap/output")
+                    if (!outputDir.exists() && !outputDir.mkdirs()) {
+                        throw java.io.IOException("Không tạo được thư mục lưu ảnh kết quả.")
+                    }
+                    val outputFile = File(outputDir, "faceswap_${System.currentTimeMillis()}.jpg")
+                    java.io.FileOutputStream(outputFile).use { stream ->
+                        if (!outputBitmap!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, stream)) {
+                            throw java.io.IOException("Không mã hóa được ảnh kết quả.")
+                        }
+                        stream.flush()
+                        stream.fd.sync()
+                    }
+                    latestFaceSwapOutputPath = outputFile.absolutePath
+                    val totalMillis = (System.nanoTime() - pipelineStartedNs) / 1_000_000L
+                    val timings = JSONObject().apply {
+                        put("scrfdMs", detectionMillis)
+                        put("arcFaceMs", embeddingMillis)
+                        put("alphaFaceMs", alphaFaceMillis)
+                        put("compositingMs", compositingMillis)
+                        put("totalMs", totalMillis)
+                    }
+                    val payload = JSONObject().apply {
+                        put("previewData", faceSwapPreviewDataUri(outputFile))
+                        put("triangleCount", 0)
+                        put("timings", timings)
+                        put("message", "Đã chạy AlphaFace và ghép ảnh; cần kiểm tra chất lượng thực tế.")
+                    }
+                    post("onFaceSwapComplete", payload.toString())
+                    post("onFaceSwapStatus", "Đã tạo ảnh. Thời gian: SCRFD ${detectionMillis} ms, ArcFace ${embeddingMillis} ms, AlphaFace ${alphaFaceMillis} ms, ghép ${compositingMillis} ms, tổng ${totalMillis} ms. Hãy kiểm tra đường viền và độ tự nhiên.")
+                } catch (e: Exception) {
+                    latestFaceSwapOutputPath = null
+                    post("onFaceSwapStatus", "Hoán đổi thất bại: " + (e.message ?: "lỗi không rõ"))
+                } finally {
+                    sourceRgba?.release(); targetRgba?.release()
+                    sourceBgr?.release(); targetBgr?.release()
+                    targetCrop?.release(); swappedCrop?.release()
+                    outputRgba?.release()
+                    outputBitmap?.recycle()
                     sourceBitmap?.recycle(); targetBitmap?.recycle()
                 }
             }
@@ -1453,16 +1628,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun decodeFaceSwapDetectionBitmap(file: File): android.graphics.Bitmap {
+    private fun decodeFaceSwapDetectionBitmap(
+        file: File,
+        maxDimension: Int = 1280,
+        maxPixels: Long? = null
+    ): android.graphics.Bitmap {
         require(file.isFile && file.canRead()) { "Không đọc được ảnh đã nhập." }
+        require(maxDimension > 0 && (maxPixels == null || maxPixels > 0L))
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ." }
-        var sample = 1
-        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
-        return android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply {
-            inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
-        }) ?: throw java.io.IOException("Không giải mã được ảnh để nhận diện.")
+        val sample = FaceSwapImageSampling.chooseInSampleSize(
+            bounds.outWidth,
+            bounds.outHeight,
+            maxDimension,
+            maxPixels
+        )
+        val decoded = android.graphics.BitmapFactory.decodeFile(
+            file.absolutePath,
+            android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+        ) ?: throw java.io.IOException("Không giải mã được ảnh để nhận diện.")
+
+        // BitmapFactory does not apply EXIF orientation. Normalize it before SCRFD,
+        // landmark alignment and compositing so all three stages use the same axes.
+        return try {
+            val exif = androidx.exifinterface.media.ExifInterface(file.absolutePath)
+            val rotation = exif.rotationDegrees
+            val mirrored = exif.isFlipped
+            if (rotation == 0 && !mirrored) {
+                decoded
+            } else {
+                val transform = android.graphics.Matrix().apply {
+                    if (rotation != 0) postRotate(rotation.toFloat())
+                    if (mirrored) postScale(-1f, 1f)
+                }
+                android.graphics.Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, transform, true
+                ).also { oriented ->
+                    if (oriented !== decoded) decoded.recycle()
+                }
+            }
+        } catch (failure: Throwable) {
+            decoded.recycle()
+            throw failure
+        }
     }
 
     private fun detectionsToJson(detections: List<ScrfdDecoder.Detection>): JSONArray = JSONArray().apply {

@@ -51,13 +51,24 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 </section>
 <section class="card">
 <label>5. Kết quả nhận diện khuôn mặt</label>
-<p class="status">SCRFD 2.5G đang được dùng để tìm khuôn mặt và 5 điểm mốc trên CPU. Đây chưa phải hoán đổi danh tính; ArcFace và AlphaFace vẫn cần được nối vào luồng xử lý.</p>
+<p class="status">SCRFD tìm khuôn mặt; ArcFace tạo embedding danh tính; AlphaFace sinh crop hoán đổi và bộ ghép ảnh đưa crop về ảnh đích. Pipeline đang chờ CI và kiểm thử ảnh thật trên thiết bị.</p>
 <button id="downloadModel" class="pick" type="button">Tải mô hình SCRFD nhận diện khuôn mặt (3,3 MB)</button>
 <p id="modelStatus" class="status" aria-live="polite">SCRFD chỉ phát hiện khuôn mặt; chưa tự hoán đổi danh tính.</p>
 <button id="downloadArcFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình ArcFace nhận dạng danh tính (174 MB)</button>
 <p id="arcFaceStatus" class="status" aria-live="polite">ArcFace dùng để tạo embedding danh tính; chưa chạy suy luận trên ảnh.</p>
+<button id="downloadAlphaFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình AlphaFace hoán đổi khuôn mặt (556 MB)</button>
+<p id="alphaFaceStatus" class="status" aria-live="polite">AlphaFace là mô hình sinh ảnh hoán đổi; chưa ghép ảnh trở lại khung hình.</p>
 <button id="start" class="btn" disabled>Kiểm tra trạng thái bộ máy AI</button>
-<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
+<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p>
+<button id="runFaceSwap" class="btn" type="button" style="margin-top:8px">Hoán đổi khuôn mặt bằng AI</button>
+<p class="status">Chỉ bật sau khi đã chọn hai ảnh và tải đủ ba mô hình. Kết quả đầu tiên cần kiểm tra chất lượng trên ảnh thật.</p><div id="identitySelection" class="status" style="margin-top:10px">
+<label for="sourceFaceChoice">Chọn khuôn mặt nguồn</label>
+<select id="sourceFaceChoice" disabled><option>Chưa nhận diện</option></select>
+<label for="targetFaceChoice" style="display:block;margin-top:8px">Chọn khuôn mặt đích</label>
+<select id="targetFaceChoice" disabled><option>Chưa nhận diện</option></select>
+<p class="filemeta">Lựa chọn này chỉ xác định người cần xử lý; chưa tạo ảnh hoán đổi.</p>
+</div>
+<div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
 <p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. SCRFD hiện chỉ phát hiện khuôn mặt. Hoán đổi danh tính bằng AI cho ảnh và video chưa được triển khai. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
@@ -80,10 +91,29 @@ window.onFaceSwapOnnxStatus=function(message){document.getElementById('onnxStatu
 document.getElementById('downloadModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapLandmarkerModel)Android.downloadFaceSwapLandmarkerModel();else document.getElementById('modelStatus').textContent='Chức năng tải mô hình cần ứng dụng Android.';});
 document.getElementById('downloadArcFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapArcFaceModel)Android.downloadFaceSwapArcFaceModel();else document.getElementById('arcFaceStatus').textContent='Chức năng tải ArcFace cần ứng dụng Android.';});
 window.onFaceSwapArcFaceStatus=function(message){document.getElementById('arcFaceStatus').textContent=String(message||'');};
+document.getElementById('downloadAlphaFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapAlphaFaceModel)Android.downloadFaceSwapAlphaFaceModel();else document.getElementById('alphaFaceStatus').textContent='Chức năng tải AlphaFace cần ứng dụng Android.';});
+window.onFaceSwapAlphaFaceStatus=function(message){document.getElementById('alphaFaceStatus').textContent=String(message||'');};
 start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)Android.analyzeFaceSwapImages();else status.textContent='Hãy mở trong ứng dụng Android và chọn đủ hai ảnh.';});
+document.getElementById('runFaceSwap').addEventListener('click',()=>{if(window.Android?.runFaceSwap)Android.runFaceSwap();else status.textContent='Hoán đổi AI cần chạy trong ứng dụng Android.';});
 window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
+function fillFaceChoice(id,label,count,selectedIndex){
+ const select=document.getElementById(id);select.replaceChildren();
+ for(let i=0;i<count;i++){const option=document.createElement('option');option.value=String(i);option.textContent=label+" "+(i+1);select.appendChild(option);}
+ select.disabled=count===0;if(count>0)select.value=String(Math.max(0,Math.min(selectedIndex,count-1)));
+}
+function sendFaceChoice(){
+ const sourceIndex=Number(document.getElementById('sourceFaceChoice').value);
+ const targetIndex=Number(document.getElementById('targetFaceChoice').value);
+ if(!document.getElementById('sourceFaceChoice').disabled&&!document.getElementById('targetFaceChoice').disabled&&Number.isInteger(sourceIndex)&&Number.isInteger(targetIndex)&&window.Android?.setFaceSwapIdentitySelection)
+  Android.setFaceSwapIdentitySelection(sourceIndex,targetIndex);
+}
+document.getElementById('sourceFaceChoice').addEventListener('change',sendFaceChoice);
+document.getElementById('targetFaceChoice').addEventListener('change',sendFaceChoice);
 window.onFaceSwapDetectionResult=function(raw){
- try{const d=JSON.parse(raw);const fmt=faces=>faces.length?faces.map((f,i)=>"Khuôn mặt "+(i+1)+": "+(f.score*100).toFixed(1)+"% · hộp ["+f.box.map(v=>Math.round(v)).join(", ")+"]").join("\n"):"Không phát hiện khuôn mặt."; 
+ try{const d=JSON.parse(raw);const fmt=faces=>faces.length?faces.map((f,i)=>"Khuôn mặt "+(i+1)+": "+(f.score*100).toFixed(1)+"% · hộp ["+f.box.map(v=>Math.round(v)).join(", ")+"]").join("\n"):"Không phát hiện khuôn mặt.";
+ fillFaceChoice('sourceFaceChoice','Nguồn',d.sourceFaces.length,d.selectedSourceIndex??0);
+ fillFaceChoice('targetFaceChoice','Đích',d.targetFaces.length,d.selectedTargetIndex??0);
+ sendFaceChoice(); 
  const similarityText=d.arcFaceReady&&d.identitySimilarities?"\n\nĐộ tương đồng cosine ArcFace (không phải xác suất):\n"+d.identitySimilarities.map((row,i)=>"Nguồn "+(i+1)+": "+row.map(v=>"đích "+(v.targetIndex+1)+" "+(v.cosineSimilarity*100).toFixed(1)+"%").join(" · ")).join("\n"):"\n\nChưa chạy ArcFace. Hãy tải mô hình ArcFace để so sánh danh tính.";
  document.getElementById("detectionResult").textContent="Ảnh nguồn ("+d.sourceWidth+"×"+d.sourceHeight+"):\n"+fmt(d.sourceFaces)+"\n\nẢnh đích ("+d.targetWidth+"×"+d.targetHeight+"):\n"+fmt(d.targetFaces)+similarityText+"\n\nChưa chọn danh tính và chưa tạo ảnh hoán đổi.";
  }catch(_){document.getElementById("detectionResult").textContent="Không đọc được kết quả nhận diện.";}
@@ -91,7 +121,7 @@ window.onFaceSwapDetectionResult=function(raw){
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
 document.getElementById('saveResult').addEventListener('click',()=>{if(window.Android?.saveFaceSwapToGallery)Android.saveFaceSwapToGallery();else document.getElementById('galleryStatus').textContent='Chức năng lưu cần ứng dụng Android.';});
 window.onFaceSwapGallerySaved=function(message){document.getElementById('galleryStatus').textContent=String(message||'');};
-window.onFaceSwapComplete=function(raw){try{const d=JSON.parse(raw);const panel=document.getElementById('resultPanel');const img=document.getElementById('resultPreview');img.src=d.previewData;img.style.display='block';panel.style.display='block';document.getElementById('resultMeta').textContent='Đã ghép '+d.triangleCount+' tam giác · Ảnh đầy đủ đã lưu trong vùng riêng của ứng dụng.';}catch(_){status.textContent='Đã xử lý nhưng không hiển thị được ảnh kết quả.';}};
+window.onFaceSwapComplete=function(raw){try{const d=JSON.parse(raw);const panel=document.getElementById('resultPanel');const img=document.getElementById('resultPreview');img.src=d.previewData;img.style.display='block';panel.style.display='block';const t=d.timings;const timingText=t?'\nThời gian (ms): SCRFD '+t.scrfdMs+' · ArcFace '+t.arcFaceMs+' · AlphaFace '+t.alphaFaceMs+' · Ghép '+t.compositingMs+' · Tổng '+t.totalMs:'';document.getElementById('resultMeta').textContent=(d.message||'Ảnh hoán đổi đã lưu trong vùng riêng của ứng dụng.')+timingText;}catch(_){status.textContent='Đã xử lý nhưng không hiển thị được ảnh kết quả.';}};
 window.onFaceSwapImagePicked=function(raw){try{const d=JSON.parse(raw);nativeSessionReady=false;updateReady();const img=document.getElementById(d.slot==='source'?'sourcePreview':'targetPreview');const meta=document.getElementById(d.slot==='source'?'sourceMeta':'targetMeta');img.src=d.previewData;img.style.display='block';meta.textContent=d.name+' · '+d.message;}catch(_){status.textContent='Không hiển thị được ảnh xem trước.';}};
 
 window.onFaceSwapSessionReady=function(raw){try{const data=JSON.parse(raw);nativeSessionReady=!!data.ready;if(data.sourcePreviewData){const img=document.getElementById('sourcePreview');img.src=data.sourcePreviewData;img.style.display='block';}if(data.targetPreviewData){const img=document.getElementById('targetPreview');img.src=data.targetPreviewData;img.style.display='block';}if(data.sourceName)document.getElementById('sourceMeta').textContent=data.sourceName+' · Đã nhập thành công';if(data.targetName)document.getElementById('targetMeta').textContent=data.targetName+' · Đã nhập thành công';status.textContent=data.message||'Đã chuẩn bị phiên ảnh.';updateReady();}catch(_){status.textContent='Không đọc được trạng thái phiên ảnh.';}};
