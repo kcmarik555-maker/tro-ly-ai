@@ -29,6 +29,10 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.core.app.ActivityCompat
+import org.opencv.android.OpenCVLoader
+import org.opencv.android.Utils
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -78,6 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
+    @Volatile private var openCvInitialized = false
     @Volatile private var nativeBackendInitialized = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeChatCancelled = false
@@ -394,6 +399,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // OpenCV 4.10 ships its native library in the APK; load it before any Mat/Imgproc call.
+        openCvInitialized = runCatching { OpenCVLoader.initLocal() }.getOrDefault(false)
         tts = TextToSpeech(this, this)
         web = WebView(this)
         web.settings.javaScriptEnabled = true
@@ -904,6 +911,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             mediaExecutor.execute {
                 var sourceBitmap: android.graphics.Bitmap? = null
                 var targetBitmap: android.graphics.Bitmap? = null
+                var sourceRgba: Mat? = null
+                var targetRgba: Mat? = null
+                var sourceBgr: Mat? = null
+                var targetBgr: Mat? = null
                 try {
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
                     targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
@@ -915,11 +926,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("targetWidth", targetBitmap!!.width); put("targetHeight", targetBitmap!!.height)
                             put("sourceFaces", detectionsToJson(sourceFaces)); put("targetFaces", detectionsToJson(targetFaces))
                         }
+                        if (arcFaceModelStore.isReady() && sourceFaces.isNotEmpty() && targetFaces.isNotEmpty()) {
+                            check(openCvInitialized) { "OpenCV chưa khởi tạo được trên thiết bị; không thể căn chỉnh mặt cho ArcFace." }
+                            sourceRgba = Mat(); targetRgba = Mat(); sourceBgr = Mat(); targetBgr = Mat()
+                            Utils.bitmapToMat(sourceBitmap!!, sourceRgba!!)
+                            Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
+                            Imgproc.cvtColor(sourceRgba, sourceBgr, Imgproc.COLOR_RGBA2BGR)
+                            Imgproc.cvtColor(targetRgba, targetBgr, Imgproc.COLOR_RGBA2BGR)
+                            ArcFaceRecognizer(arcFaceModelStore.modelFile).use { recognizer ->
+                                val sourceEmbeddings = sourceFaces.map { face ->
+                                    recognizer.embed(sourceBgr!!, face.landmarks.map { FaceAlignment.Point(it.x, it.y) })
+                                }
+                                val targetEmbeddings = targetFaces.map { face ->
+                                    recognizer.embed(targetBgr!!, face.landmarks.map { FaceAlignment.Point(it.x, it.y) })
+                                }
+                                val matrix = JSONArray()
+                                sourceEmbeddings.forEachIndexed { sourceIndex, sourceEmbedding ->
+                                    val row = JSONArray()
+                                    targetEmbeddings.forEachIndexed { targetIndex, targetEmbedding ->
+                                        row.put(JSONObject().apply {
+                                            put("sourceIndex", sourceIndex)
+                                            put("targetIndex", targetIndex)
+                                            put("cosineSimilarity", FaceIdentityMatcher.cosineSimilarity(sourceEmbedding, targetEmbedding).toDouble())
+                                        })
+                                    }
+                                    matrix.put(row)
+                                }
+                                result.put("arcFaceReady", true)
+                                result.put("identitySimilarities", matrix)
+                            }
+                        } else {
+                            result.put("arcFaceReady", false)
+                        }
                         post("onFaceSwapDetectionResult", result.toString())
-                        post("onFaceSwapStatus", "Đã nhận diện: nguồn " + sourceFaces.size + " khuôn mặt, đích " + targetFaces.size + ". Đây mới là phát hiện, chưa hoán đổi.")
+                        val statusText = when {
+                            sourceFaces.isEmpty() || targetFaces.isEmpty() ->
+                                "SCRFD tìm thấy nguồn " + sourceFaces.size + ", đích " + targetFaces.size + " khuôn mặt. Cần có ít nhất một mặt ở mỗi ảnh."
+                            !arcFaceModelStore.isReady() ->
+                                "Đã phát hiện " + sourceFaces.size + " mặt nguồn và " + targetFaces.size + " mặt đích. Hãy tải ArcFace để so sánh danh tính."
+                            else ->
+                                "ArcFace đã tạo embedding và tính độ tương đồng giữa các khuôn mặt. Chưa chọn người và chưa hoán đổi ảnh."
+                        }
+                        post("onFaceSwapStatus", statusText)
                     }
-                } catch (e: Exception) { post("onFaceSwapStatus", "Nhận diện SCRFD thất bại: " + (e.message ?: "lỗi không rõ")) }
-                finally { sourceBitmap?.recycle(); targetBitmap?.recycle() }
+                } catch (e: Exception) { post("onFaceSwapStatus", "Phân tích khuôn mặt thất bại: " + (e.message ?: "lỗi không rõ")) }
+                finally {
+                    sourceRgba?.release(); targetRgba?.release()
+                    sourceBgr?.release(); targetBgr?.release()
+                    sourceBitmap?.recycle(); targetBitmap?.recycle()
+                }
             }
         }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
