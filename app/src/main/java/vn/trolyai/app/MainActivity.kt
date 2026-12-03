@@ -66,6 +66,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapMode: FaceSwapSession.Mode = FaceSwapSession.Mode.AUTO
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
+    private val scrfdModelStore by lazy { ScrfdModelStore(applicationContext) }
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
@@ -828,17 +829,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         @JavascriptInterface fun downloadFaceSwapLandmarkerModel() {
-            post("onFaceSwapModelStatus", "Đang tải mô hình nhận diện khuôn mặt (khoảng 3,8 MB)...")
+            post("onFaceSwapModelStatus", "Đang tải SCRFD 2.5G để nhận diện khuôn mặt (3,3 MB)...")
             mediaExecutor.execute {
                 try {
-                    faceLandmarkerModelStore.download { received, total ->
-                        if (received == total || received % (256L * 1024L) < 32L * 1024L) {
-                            post("onFaceSwapModelStatus", "Đang tải mô hình: ${(received * 100 / total).toInt()}%")
+                    scrfdModelStore.download { received, total ->
+                        if (received == total || received % (128L * 1024L) < 16L * 1024L) {
+                            post("onFaceSwapModelStatus", "Đang tải SCRFD: ${(received * 100 / total).toInt()}%")
                         }
                     }
-                    post("onFaceSwapModelStatus", "Đã tải và xác minh SHA-256 mô hình. Có thể phân tích hai ảnh.")
+                    post("onFaceSwapModelStatus", "Đã tải và xác minh SHA-256 SCRFD. Có thể nhận diện hai ảnh.")
                 } catch (e: Exception) {
-                    post("onFaceSwapModelStatus", "Không tải được mô hình: " + (e.message ?: "lỗi không rõ"))
+                    post("onFaceSwapModelStatus", "Không tải được SCRFD: " + (e.message ?: "lỗi không rõ"))
                 }
             }
         }
@@ -879,12 +880,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         @JavascriptInterface fun analyzeFaceSwapImages() {
-            // Fail closed: the old OpenCV landmark warp is a geometric demo, not
-            // identity-conditioned AI. Never present its output as a Face Swap.
             latestFaceSwapOutputPath = null
-            val unavailable = FaceSwapSession.engineUnavailable()
-            post("onFaceSwapStatus", unavailable.message +
-                " Hiện chưa tạo ảnh kết quả; chỉ bật chức năng khi mô hình hoán đổi AI đã được tích hợp và kiểm thử.")
+            val request = faceSwapRequest
+            if (request == null) { post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích trước."); return }
+            if (!scrfdModelStore.isReady()) { post("onFaceSwapStatus", "Hãy tải mô hình SCRFD trước khi nhận diện."); return }
+            post("onFaceSwapStatus", "Đang nhận diện hai ảnh bằng SCRFD 2.5G trên CPU...")
+            mediaExecutor.execute {
+                var sourceBitmap: android.graphics.Bitmap? = null
+                var targetBitmap: android.graphics.Bitmap? = null
+                try {
+                    sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
+                    targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
+                    ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
+                        val sourceFaces = detector.detect(sourceBitmap!!)
+                        val targetFaces = detector.detect(targetBitmap!!)
+                        val result = JSONObject().apply {
+                            put("sourceWidth", sourceBitmap!!.width); put("sourceHeight", sourceBitmap!!.height)
+                            put("targetWidth", targetBitmap!!.width); put("targetHeight", targetBitmap!!.height)
+                            put("sourceFaces", detectionsToJson(sourceFaces)); put("targetFaces", detectionsToJson(targetFaces))
+                        }
+                        post("onFaceSwapDetectionResult", result.toString())
+                        post("onFaceSwapStatus", "Đã nhận diện: nguồn " + sourceFaces.size + " khuôn mặt, đích " + targetFaces.size + ". Đây mới là phát hiện, chưa hoán đổi.")
+                    }
+                } catch (e: Exception) { post("onFaceSwapStatus", "Nhận diện SCRFD thất bại: " + (e.message ?: "lỗi không rõ")) }
+                finally { sourceBitmap?.recycle(); targetBitmap?.recycle() }
+            }
         }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
@@ -1362,6 +1382,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun decodeFaceSwapDetectionBitmap(file: File): android.graphics.Bitmap {
+        require(file.isFile && file.canRead()) { "Không đọc được ảnh đã nhập." }
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ." }
+        var sample = 1
+        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
+        return android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        }) ?: throw java.io.IOException("Không giải mã được ảnh để nhận diện.")
+    }
+
+    private fun detectionsToJson(detections: List<ScrfdDecoder.Detection>): JSONArray = JSONArray().apply {
+        detections.forEachIndexed { index, detection ->
+            put(JSONObject().apply {
+                put("index", index); put("score", detection.score.toDouble())
+                put("box", JSONArray(detection.box.map { it.toDouble() }))
+                put("landmarks", JSONArray().apply { detection.landmarks.forEach { p -> put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble())) } })
+            })
+        }
+    }
     private fun faceSwapPreviewDataUri(uri: android.net.Uri): String {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
