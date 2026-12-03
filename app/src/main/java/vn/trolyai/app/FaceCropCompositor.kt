@@ -123,12 +123,14 @@ internal object FaceCropCompositor {
             }
 
             // Only one full-frame copy is retained; all temporary pixel buffers are ROI-sized.
-            output = targetFrameBgr.clone()
-            outputRoi = output.submat(roi)
+            val resultOutput = targetFrameBgr.clone()
+            output = resultOutput
+            outputRoi = resultOutput.submat(roi)
             require(outputRoi.put(0, 0, blended) == blended.size) {
                 "Không ghi đủ dữ liệu vùng ảnh đã ghép."
             }
-            return output.also { output = null }
+            output = null
+            return resultOutput
         } catch (error: Throwable) {
             throw error
         } finally {
