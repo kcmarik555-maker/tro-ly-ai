@@ -51,12 +51,24 @@ internal object FaceCropCompositor {
             ))
             Imgproc.invertAffineTransform(forward, inverse)
 
-            // Keep the blend inside the central facial oval; feather the edge to hide seams.
-            Imgproc.ellipse(
-                cropMask, Point(128.0, 130.0), Size(108.0, 116.0),
-                0.0, 0.0, 360.0, Scalar(255.0), -1
-            )
-            Imgproc.GaussianBlur(cropMask, cropMask, Size(31.0, 31.0), 0.0)
+            // Match FaceFusion's default box-mask construction for a 256px crop:
+            // keep a soft central region and feather the crop boundary. This is
+            // not an occlusion mask; hands/hair crossing the face still need a
+            // dedicated occluder model before they can be preserved reliably.
+            val blurAmount = (256 * 0.5 * 0.3).toInt()
+            val blurArea = (blurAmount / 2).coerceAtLeast(1)
+            cropMask.create(256, 256, CvType.CV_32FC1)
+            cropMask.setTo(Scalar(1.0))
+            cropMask.rowRange(0, blurArea).setTo(Scalar(0.0))
+            cropMask.rowRange(256 - blurArea, 256).setTo(Scalar(0.0))
+            cropMask.colRange(0, blurArea).setTo(Scalar(0.0))
+            cropMask.colRange(256 - blurArea, 256).setTo(Scalar(0.0))
+            if (blurAmount > 0) {
+                Imgproc.GaussianBlur(
+                    cropMask, cropMask, Size(0.0, 0.0),
+                    blurAmount * 0.25, blurAmount * 0.25
+                )
+            }
 
             // Map the aligned crop corners into the target frame to find the smallest
             // destination rectangle needed for both affine warps.
@@ -103,14 +115,14 @@ internal object FaceCropCompositor {
             val pixelCount = Math.multiplyExact(roi.width, roi.height)
             val targetBytes = ByteArray(Math.multiplyExact(pixelCount, 3))
             val faceBytes = ByteArray(targetBytes.size)
-            val maskBytes = ByteArray(pixelCount)
+            val maskValues = FloatArray(pixelCount)
             require(targetRoi.get(0, 0, targetBytes) == targetBytes.size)
             require(warpedFace.get(0, 0, faceBytes) == faceBytes.size)
-            require(warpedMask.get(0, 0, maskBytes) == maskBytes.size)
+            require(warpedMask.get(0, 0, maskValues) == maskValues.size)
 
             val blended = ByteArray(targetBytes.size)
-            for (pixel in maskBytes.indices) {
-                val alpha = (maskBytes[pixel].toInt() and 0xff) / 255f
+            for (pixel in maskValues.indices) {
+                val alpha = maskValues[pixel].coerceIn(0f, 1f)
                 val offset = pixel * 3
                 for (channel in 0..2) {
                     val original = targetBytes[offset + channel].toInt() and 0xff
