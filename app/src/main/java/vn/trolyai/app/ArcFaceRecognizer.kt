@@ -28,8 +28,12 @@ internal class ArcFaceRecognizer(
         }
     }
 
+    /**
+     * Raw ArcFace output for processors such as AlphaFace that explicitly
+     * consume the unnormalized W600K-R50 feature vector.
+     */
     @Synchronized
-    fun embed(frameBgr: Mat, landmarks: List<FaceAlignment.Point>): FloatArray {
+    fun embedRaw(frameBgr: Mat, landmarks: List<FaceAlignment.Point>): FloatArray {
         val prepared = ArcFacePreprocessor.prepare(frameBgr, landmarks)
         val output = model.runSingleFloatInput(
             inputName = INPUT_NAME,
@@ -40,8 +44,16 @@ internal class ArcFaceRecognizer(
         require(output.size == ArcFacePreprocessor.EMBEDDING_SIZE) {
             "ArcFace trả ${output.size} phần tử, cần 512."
         }
-        return ArcFacePreprocessor.normalizeEmbedding(output)
+        require(output.all { it.isFinite() }) {
+            "Embedding ArcFace chứa giá trị không hữu hạn."
+        }
+        return output
     }
+
+    /** Unit-length vector for cosine similarity and identity matching. */
+    @Synchronized
+    fun embed(frameBgr: Mat, landmarks: List<FaceAlignment.Point>): FloatArray =
+        ArcFacePreprocessor.normalizeEmbedding(embedRaw(frameBgr, landmarks))
 
     fun describeModel(): String =
         "ArcFace W600K-R50 CPU | input=$INPUT_NAME [1,3,112,112] | output=$OUTPUT_NAME [1,512]"
