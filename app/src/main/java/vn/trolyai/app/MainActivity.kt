@@ -1010,6 +1010,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        @JavascriptInterface fun runFaceSwap() {
+            val request = faceSwapRequest
+            if (request == null) { post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích."); return }
+            if (!scrfdModelStore.isReady() || !arcFaceModelStore.isReady() || !alphaFaceModelStore.isReady()) {
+                post("onFaceSwapStatus", "Cần tải đủ SCRFD, ArcFace và AlphaFace trước khi hoán đổi.")
+                return
+            }
+            val sourceIndex = selectedFaceSwapSourceIndex
+            val targetIndex = selectedFaceSwapTargetIndex
+            post("onFaceSwapStatus", "Đang chạy hoán đổi AlphaFace trên CPU; vui lòng chờ...")
+            mediaExecutor.execute {
+                var sourceBitmap: android.graphics.Bitmap? = null
+                var targetBitmap: android.graphics.Bitmap? = null
+                var sourceRgba: Mat? = null
+                var targetRgba: Mat? = null
+                var sourceBgr: Mat? = null
+                var targetBgr: Mat? = null
+                var targetCrop: Mat? = null
+                var swappedCrop: Mat? = null
+                var compositeBgr: Mat? = null
+                var outputRgba: Mat? = null
+                var outputBitmap: android.graphics.Bitmap? = null
+                try {
+                    check(openCvInitialized) { "OpenCV chưa khởi tạo được trên thiết bị." }
+                    sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
+                    targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
+                    val detector = ScrfdFaceDetector(scrfdModelStore.modelFile)
+                    val sourceFaces: List<ScrfdDecoder.Detection>
+                    val targetFaces: List<ScrfdDecoder.Detection>
+                    detector.use {
+                        sourceFaces = it.detect(sourceBitmap!!)
+                        targetFaces = it.detect(targetBitmap!!)
+                    }
+                    require(sourceIndex in sourceFaces.indices) { "Chỉ số khuôn mặt nguồn đã thay đổi; hãy phân tích ảnh lại." }
+                    require(targetIndex in targetFaces.indices) { "Chỉ số khuôn mặt đích đã thay đổi; hãy phân tích ảnh lại." }
+                    sourceRgba = Mat(); targetRgba = Mat(); sourceBgr = Mat(); targetBgr = Mat()
+                    Utils.bitmapToMat(sourceBitmap!!, sourceRgba!!)
+                    Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
+                    Imgproc.cvtColor(sourceRgba!!, sourceBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    val sourceLandmarks = sourceFaces[sourceIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
+                    val targetLandmarks = targetFaces[targetIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
+                    val rawEmbedding = ArcFaceRecognizer(arcFaceModelStore.modelFile).use {
+                        it.embedRaw(sourceBgr!!, sourceLandmarks)
+                    }
+                    targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, targetLandmarks)
+                    swappedCrop = AlphaFaceSwapper(alphaFaceModelStore.modelFile).use {
+                        it.swapAlignedCrop(targetCrop!!, rawEmbedding)
+                    }
+                    compositeBgr = FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, targetLandmarks)
+                    outputRgba = Mat()
+                    Imgproc.cvtColor(compositeBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
+                    outputBitmap = android.graphics.Bitmap.createBitmap(
+                        compositeBgr!!.cols(), compositeBgr!!.rows(), android.graphics.Bitmap.Config.ARGB_8888
+                    )
+                    Utils.matToBitmap(outputRgba!!, outputBitmap!!)
+                    val outputDir = File(filesDir, "face_swap/output")
+                    if (!outputDir.exists() && !outputDir.mkdirs()) {
+                        throw java.io.IOException("Không tạo được thư mục lưu ảnh kết quả.")
+                    }
+                    val outputFile = File(outputDir, "faceswap_${System.currentTimeMillis()}.jpg")
+                    java.io.FileOutputStream(outputFile).use { stream ->
+                        if (!outputBitmap!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, stream)) {
+                            throw java.io.IOException("Không mã hóa được ảnh kết quả.")
+                        }
+                        stream.flush()
+                        stream.fd.sync()
+                    }
+                    latestFaceSwapOutputPath = outputFile.absolutePath
+                    val payload = JSONObject().apply {
+                        put("previewData", faceSwapPreviewDataUri(outputFile))
+                        put("triangleCount", 0)
+                        put("message", "Đã chạy AlphaFace và ghép ảnh; cần kiểm tra chất lượng thực tế.")
+                    }
+                    post("onFaceSwapComplete", payload.toString())
+                    post("onFaceSwapStatus", "Đã tạo ảnh hoán đổi và lưu trong vùng riêng của ứng dụng. Hãy kiểm tra kỹ đường viền và độ tự nhiên.")
+                } catch (e: Exception) {
+                    latestFaceSwapOutputPath = null
+                    post("onFaceSwapStatus", "Hoán đổi thất bại: " + (e.message ?: "lỗi không rõ"))
+                } finally {
+                    sourceRgba?.release(); targetRgba?.release()
+                    sourceBgr?.release(); targetBgr?.release()
+                    targetCrop?.release(); swappedCrop?.release()
+                    compositeBgr?.release(); outputRgba?.release()
+                    outputBitmap?.recycle()
+                    sourceBitmap?.recycle(); targetBitmap?.recycle()
+                }
+            }
+        }
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
         @JavascriptInterface fun previewFaceSwapVideo() {
