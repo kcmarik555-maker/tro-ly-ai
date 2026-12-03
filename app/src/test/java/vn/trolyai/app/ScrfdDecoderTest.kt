@@ -63,6 +63,28 @@ class ScrfdDecoderTest {
     }
 
     @Test
+    fun decodesNonOriginAnchorUsingFaceFusionXyGridOrder() {
+        val outputs = emptyOutputs()
+        // On a 32x32 canvas, stride 8 has a 4x4 grid. FaceFusion's
+        // mgrid[:width,:height] + stack(y,x) maps row=1,col=2 to x=16,y=8.
+        val anchorIndex = ((1 * 4) + 2) * 2
+        outputs[0][anchorIndex] = 0.95f
+        val boxOffset = anchorIndex * 4
+        outputs[3][boxOffset] = 1f
+        outputs[3][boxOffset + 1] = 1f
+        outputs[3][boxOffset + 2] = 1f
+        outputs[3][boxOffset + 3] = 1f
+
+        val result = ScrfdDecoder.decode(outputs, 32, 32, 32, 32, 32, 32)
+
+        assertEquals(1, result.size)
+        assertEquals(8f, result.single().box[0], 0.0001f)
+        assertEquals(0f, result.single().box[1], 0.0001f)
+        assertEquals(24f, result.single().box[2], 0.0001f)
+        assertEquals(16f, result.single().box[3], 0.0001f)
+    }
+
+    @Test
     fun rejectsUnexpectedTensorContract() {
         val outputs = emptyOutputs()
         outputs[0] = FloatArray(3)
