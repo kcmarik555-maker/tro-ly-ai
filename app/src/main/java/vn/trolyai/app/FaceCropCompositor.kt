@@ -3,7 +3,6 @@ package vn.trolyai.app
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.Point
 import org.opencv.core.Rect
 import org.opencv.core.Scalar
 import org.opencv.core.Size
@@ -18,8 +17,9 @@ import kotlin.math.floor
  * Blends in place and returns the same target Mat, retaining its dimensions without
  * allocating a second full-frame copy. The caller must treat the input as consumed.
  *
- * The feathered ellipse is still a basic mask: real-photo edge/occlusion quality
- * requires visual validation and may need semantic masks and color matching.
+ * Uses a feathered box mask aligned to FaceFusion's default mask construction.
+ * This is not semantic segmentation: occlusions and color mismatch still need
+ * real-photo validation and may require dedicated models or color correction.
  */
 internal object FaceCropCompositor {
     private fun clearMaskRegion(mask: Mat, rect: Rect) {
