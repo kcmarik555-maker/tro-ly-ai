@@ -253,13 +253,15 @@ internal class OnnxModelSession(
         }
         validate(firstData, firstShape, firstName)
         validate(secondData, secondShape, secondName)
-        val first = ai.onnxruntime.OnnxTensor.createTensor(
-            environment, FloatBuffer.wrap(firstData), firstShape
-        )
-        val second = ai.onnxruntime.OnnxTensor.createTensor(
-            environment, FloatBuffer.wrap(secondData), secondShape
-        )
+        var first: ai.onnxruntime.OnnxTensor? = null
+        var second: ai.onnxruntime.OnnxTensor? = null
         try {
+            first = ai.onnxruntime.OnnxTensor.createTensor(
+                environment, FloatBuffer.wrap(firstData), firstShape
+            )
+            second = ai.onnxruntime.OnnxTensor.createTensor(
+                environment, FloatBuffer.wrap(secondData), secondShape
+            )
             session.run(mapOf(firstName to first, secondName to second)).use { result ->
                 val value = result.get(outputName).orElseThrow {
                     IllegalStateException("Không có đầu ra '$outputName'.")
@@ -288,8 +290,8 @@ internal class OnnxModelSession(
                 return shape.copyOf() to values
             }
         } finally {
-            first.close()
-            second.close()
+            second?.close()
+            first?.close()
         }
     }
 
