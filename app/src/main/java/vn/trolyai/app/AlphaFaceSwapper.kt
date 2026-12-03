@@ -3,7 +3,6 @@ package vn.trolyai.app
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import java.io.File
-import kotlin.math.roundToInt
 
 /**
  * CPU AlphaFace 256 inference.
