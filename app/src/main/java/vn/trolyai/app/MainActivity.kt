@@ -1638,12 +1638,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ." }
-        var sample = 1
-        while (bounds.outWidth / sample > maxDimension ||
-            bounds.outHeight / sample > maxDimension ||
-            (maxPixels != null &&
-                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > maxPixels)
-        ) sample *= 2
+        val sample = FaceSwapImageSampling.chooseInSampleSize(
+            bounds.outWidth,
+            bounds.outHeight,
+            maxDimension,
+            maxPixels
+        )
         val decoded = android.graphics.BitmapFactory.decodeFile(
             file.absolutePath,
             android.graphics.BitmapFactory.Options().apply {
