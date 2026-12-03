@@ -1052,6 +1052,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
                     Imgproc.cvtColor(sourceRgba!!, sourceBgr!!, Imgproc.COLOR_RGBA2BGR)
                     Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    // RGBA intermediates are no longer needed after BGR conversion.
+                    sourceRgba?.release(); sourceRgba = null
+                    targetRgba?.release(); targetRgba = null
                     val sourceLandmarks = sourceFaces[sourceIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
                     val targetLandmarks = targetFaces[targetIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
                     val embeddingStartedNs = System.nanoTime()
@@ -1059,6 +1062,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         it.embedRaw(sourceBgr!!, sourceLandmarks)
                     }
                     embeddingMillis = (System.nanoTime() - embeddingStartedNs) / 1_000_000L
+                    // The source embedding is self-contained; release the full source frame now.
+                    sourceBgr?.release(); sourceBgr = null
+                    sourceBitmap?.recycle(); sourceBitmap = null
                     targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, targetLandmarks)
                     val alphaStartedNs = System.nanoTime()
                     swappedCrop = AlphaFaceSwapper(alphaFaceModelStore.modelFile).use {
@@ -1070,6 +1076,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     compositingMillis = (System.nanoTime() - compositingStartedNs) / 1_000_000L
                     outputRgba = Mat()
                     Imgproc.cvtColor(targetBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
+                    // Keep only the RGBA output while encoding the final bitmap.
+                    targetBgr?.release(); targetBgr = null
+                    targetBitmap?.recycle(); targetBitmap = null
                     outputBitmap = android.graphics.Bitmap.createBitmap(
                         targetBgr!!.cols(), targetBgr!!.rows(), android.graphics.Bitmap.Config.ARGB_8888
                     )
