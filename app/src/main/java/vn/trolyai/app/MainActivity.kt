@@ -1021,6 +1021,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val targetIndex = selectedFaceSwapTargetIndex
             post("onFaceSwapStatus", "Đang chạy hoán đổi AlphaFace trên CPU; vui lòng chờ...")
             mediaExecutor.execute {
+                val pipelineStartedNs = System.nanoTime()
+                var detectionMillis = 0L
+                var embeddingMillis = 0L
+                var alphaFaceMillis = 0L
+                var compositingMillis = 0L
                 var sourceBitmap: android.graphics.Bitmap? = null
                 var targetBitmap: android.graphics.Bitmap? = null
                 var sourceRgba: Mat? = null
@@ -1036,9 +1041,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     check(openCvInitialized) { "OpenCV chưa khởi tạo được trên thiết bị." }
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
                     targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
+                    val detectionStartedNs = System.nanoTime()
                     val (sourceFaces, targetFaces) = ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
                         detector.detect(sourceBitmap!!) to detector.detect(targetBitmap!!)
                     }
+                    detectionMillis = (System.nanoTime() - detectionStartedNs) / 1_000_000L
                     require(sourceIndex in sourceFaces.indices) { "Chỉ số khuôn mặt nguồn đã thay đổi; hãy phân tích ảnh lại." }
                     require(targetIndex in targetFaces.indices) { "Chỉ số khuôn mặt đích đã thay đổi; hãy phân tích ảnh lại." }
                     sourceRgba = Mat(); targetRgba = Mat(); sourceBgr = Mat(); targetBgr = Mat()
@@ -1048,14 +1055,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
                     val sourceLandmarks = sourceFaces[sourceIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
                     val targetLandmarks = targetFaces[targetIndex].landmarks.map { FaceAlignment.Point(it.x, it.y) }
+                    val embeddingStartedNs = System.nanoTime()
                     val rawEmbedding = ArcFaceRecognizer(arcFaceModelStore.modelFile).use {
                         it.embedRaw(sourceBgr!!, sourceLandmarks)
                     }
+                    embeddingMillis = (System.nanoTime() - embeddingStartedNs) / 1_000_000L
                     targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, targetLandmarks)
+                    val alphaStartedNs = System.nanoTime()
                     swappedCrop = AlphaFaceSwapper(alphaFaceModelStore.modelFile).use {
                         it.swapAlignedCrop(targetCrop!!, rawEmbedding)
                     }
+                    alphaFaceMillis = (System.nanoTime() - alphaStartedNs) / 1_000_000L
+                    val compositingStartedNs = System.nanoTime()
                     compositeBgr = FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, targetLandmarks)
+                    compositingMillis = (System.nanoTime() - compositingStartedNs) / 1_000_000L
                     outputRgba = Mat()
                     Imgproc.cvtColor(compositeBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
                     outputBitmap = android.graphics.Bitmap.createBitmap(
@@ -1075,13 +1088,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         stream.fd.sync()
                     }
                     latestFaceSwapOutputPath = outputFile.absolutePath
+                    val totalMillis = (System.nanoTime() - pipelineStartedNs) / 1_000_000L
+                    val timings = JSONObject().apply {
+                        put("scrfdMs", detectionMillis)
+                        put("arcFaceMs", embeddingMillis)
+                        put("alphaFaceMs", alphaFaceMillis)
+                        put("compositingMs", compositingMillis)
+                        put("totalMs", totalMillis)
+                    }
                     val payload = JSONObject().apply {
                         put("previewData", faceSwapPreviewDataUri(outputFile))
                         put("triangleCount", 0)
+                        put("timings", timings)
                         put("message", "Đã chạy AlphaFace và ghép ảnh; cần kiểm tra chất lượng thực tế.")
                     }
                     post("onFaceSwapComplete", payload.toString())
-                    post("onFaceSwapStatus", "Đã tạo ảnh hoán đổi và lưu trong vùng riêng của ứng dụng. Hãy kiểm tra kỹ đường viền và độ tự nhiên.")
+                    post("onFaceSwapStatus", "Đã tạo ảnh. Thời gian: SCRFD ${detectionMillis} ms, ArcFace ${embeddingMillis} ms, AlphaFace ${alphaFaceMillis} ms, ghép ${compositingMillis} ms, tổng ${totalMillis} ms. Hãy kiểm tra đường viền và độ tự nhiên.")
                 } catch (e: Exception) {
                     latestFaceSwapOutputPath = null
                     post("onFaceSwapStatus", "Hoán đổi thất bại: " + (e.message ?: "lỗi không rõ"))
