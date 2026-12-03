@@ -35,14 +35,13 @@ internal object FaceCropCompositor {
         val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
         val fullMask = Mat()
         val warpedFace = Mat()
-        val blurredMask = Mat()
         val output = Mat()
         try {
             forward.put(0, 0, *doubleArrayOf(
                 transform.m00.toDouble(), transform.m01.toDouble(), transform.m02.toDouble(),
                 transform.m10.toDouble(), transform.m11.toDouble(), transform.m12.toDouble()
             ))
-            Core.invertAffineTransform(forward, inverse)
+            Imgproc.invertAffineTransform(forward, inverse)
             // Keep the blend inside the central facial oval; feather the edge to hide seams.
             Imgproc.ellipse(
                 cropMask, Point(128.0, 130.0), Size(108.0, 116.0),
@@ -87,7 +86,6 @@ internal object FaceCropCompositor {
             cropMask.release()
             fullMask.release()
             warpedFace.release()
-            blurredMask.release()
         }
     }
 }
