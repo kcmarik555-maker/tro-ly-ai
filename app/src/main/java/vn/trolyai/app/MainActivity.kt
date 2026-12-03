@@ -1036,12 +1036,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     check(openCvInitialized) { "OpenCV chưa khởi tạo được trên thiết bị." }
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
                     targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
-                    val detector = ScrfdFaceDetector(scrfdModelStore.modelFile)
-                    val sourceFaces: List<ScrfdDecoder.Detection>
-                    val targetFaces: List<ScrfdDecoder.Detection>
-                    detector.use {
-                        sourceFaces = it.detect(sourceBitmap!!)
-                        targetFaces = it.detect(targetBitmap!!)
+                    val (sourceFaces, targetFaces) = ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
+                        detector.detect(sourceBitmap!!) to detector.detect(targetBitmap!!)
                     }
                     require(sourceIndex in sourceFaces.indices) { "Chỉ số khuôn mặt nguồn đã thay đổi; hãy phân tích ảnh lại." }
                     require(targetIndex in targetFaces.indices) { "Chỉ số khuôn mặt đích đã thay đổi; hãy phân tích ảnh lại." }
