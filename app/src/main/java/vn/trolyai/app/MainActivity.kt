@@ -887,7 +887,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace: ${(received * 100 / total).toInt()}%")
                         }
                     }
-                    post("onFaceSwapAlphaFaceStatus", "Đã tải và xác minh SHA-256 AlphaFace. Bộ suy luận đã được thêm; bước ghép và kiểm thử ảnh vẫn đang hoàn thiện.")
+                    post("onFaceSwapAlphaFaceStatus", "Đã tải và xác minh SHA-256 AlphaFace. Pipeline hoán đổi ảnh tĩnh đã được tích hợp; cần kiểm thử ảnh thực tế trên thiết bị.")
                 } catch (e: Exception) {
                     post("onFaceSwapAlphaFaceStatus", "Không tải được AlphaFace: " + (e.message ?: "lỗi không rõ"))
                 }
