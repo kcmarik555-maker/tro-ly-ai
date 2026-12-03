@@ -1065,14 +1065,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // The source embedding is self-contained; release the full source frame now.
                     sourceBgr?.release(); sourceBgr = null
                     sourceBitmap?.recycle(); sourceBitmap = null
-                    targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, targetLandmarks)
+
+                    // Detection stays at <=1280 px. Re-decode the target at a bounded
+                    // 4 MP for a sharper result without risking an unbounded full-resolution
+                    // Bitmap/Mat allocation on memory-constrained phones.
+                    val detectionWidth = targetBitmap!!.width
+                    val detectionHeight = targetBitmap!!.height
+                    targetBgr?.release(); targetBgr = null
+                    targetBitmap?.recycle(); targetBitmap = null
+                    targetBitmap = decodeFaceSwapDetectionBitmap(
+                        File(request.targetImagePath),
+                        maxDimension = 4096,
+                        maxPixels = 4_000_000L
+                    )
+                    targetRgba = Mat()
+                    targetBgr = Mat()
+                    Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
+                    Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
+                    targetRgba?.release(); targetRgba = null
+                    val outputLandmarks = targetLandmarks.map { point ->
+                        FaceAlignment.Point(
+                            point.x * targetBitmap!!.width / detectionWidth,
+                            point.y * targetBitmap!!.height / detectionHeight
+                        )
+                    }
+                    targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, outputLandmarks)
                     val alphaStartedNs = System.nanoTime()
                     swappedCrop = AlphaFaceSwapper(alphaFaceModelStore.modelFile).use {
                         it.swapAlignedCrop(targetCrop!!, rawEmbedding)
                     }
                     alphaFaceMillis = (System.nanoTime() - alphaStartedNs) / 1_000_000L
                     val compositingStartedNs = System.nanoTime()
-                    FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, targetLandmarks)
+                    FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, outputLandmarks)
                     compositingMillis = (System.nanoTime() - compositingStartedNs) / 1_000_000L
                     outputRgba = Mat()
                     val outputWidth = targetBgr!!.cols()
@@ -1603,13 +1627,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun decodeFaceSwapDetectionBitmap(file: File): android.graphics.Bitmap {
+    private fun decodeFaceSwapDetectionBitmap(
+        file: File,
+        maxDimension: Int = 1280,
+        maxPixels: Long? = null
+    ): android.graphics.Bitmap {
         require(file.isFile && file.canRead()) { "Không đọc được ảnh đã nhập." }
+        require(maxDimension > 0 && (maxPixels == null || maxPixels > 0L))
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ." }
         var sample = 1
-        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
+        while (bounds.outWidth / sample > maxDimension ||
+            bounds.outHeight / sample > maxDimension ||
+            (maxPixels != null &&
+                (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > maxPixels)
+        ) sample *= 2
         val decoded = android.graphics.BitmapFactory.decodeFile(
             file.absolutePath,
             android.graphics.BitmapFactory.Options().apply {
