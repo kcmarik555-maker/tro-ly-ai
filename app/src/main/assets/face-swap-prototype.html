@@ -84,7 +84,8 @@ start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)And
 window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
 window.onFaceSwapDetectionResult=function(raw){
  try{const d=JSON.parse(raw);const fmt=faces=>faces.length?faces.map((f,i)=>"Khuôn mặt "+(i+1)+": "+(f.score*100).toFixed(1)+"% · hộp ["+f.box.map(v=>Math.round(v)).join(", ")+"]").join("\n"):"Không phát hiện khuôn mặt."; 
- document.getElementById("detectionResult").textContent="Ảnh nguồn ("+d.sourceWidth+"×"+d.sourceHeight+"):\n"+fmt(d.sourceFaces)+"\n\nẢnh đích ("+d.targetWidth+"×"+d.targetHeight+"):\n"+fmt(d.targetFaces)+"\n\nChưa chọn danh tính và chưa tạo ảnh hoán đổi.";
+ const similarityText=d.arcFaceReady&&d.identitySimilarities?"\n\nĐộ tương đồng cosine ArcFace (không phải xác suất):\n"+d.identitySimilarities.map((row,i)=>"Nguồn "+(i+1)+": "+row.map(v=>"đích "+(v.targetIndex+1)+" "+(v.cosineSimilarity*100).toFixed(1)+"%").join(" · ")).join("\n"):"\n\nChưa chạy ArcFace. Hãy tải mô hình ArcFace để so sánh danh tính.";
+ document.getElementById("detectionResult").textContent="Ảnh nguồn ("+d.sourceWidth+"×"+d.sourceHeight+"):\n"+fmt(d.sourceFaces)+"\n\nẢnh đích ("+d.targetWidth+"×"+d.targetHeight+"):\n"+fmt(d.targetFaces)+similarityText+"\n\nChưa chọn danh tính và chưa tạo ảnh hoán đổi.";
  }catch(_){document.getElementById("detectionResult").textContent="Không đọc được kết quả nhận diện.";}
 };
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
