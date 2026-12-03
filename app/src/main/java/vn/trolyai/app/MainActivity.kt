@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
     private val scrfdModelStore by lazy { ScrfdModelStore(applicationContext) }
     private val arcFaceModelStore by lazy { ArcFaceModelStore(applicationContext) }
+    private val alphaFaceModelStore by lazy { AlphaFaceModelStore(applicationContext) }
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
@@ -874,6 +875,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onFaceSwapArcFaceStatus", "Đã tải và xác minh SHA-256 ArcFace. Mô hình nhận dạng danh tính đã sẵn sàng; bước tạo embedding và ghép ảnh vẫn đang tích hợp.")
                 } catch (e: Exception) {
                     post("onFaceSwapArcFaceStatus", "Không tải được ArcFace: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
+        @JavascriptInterface fun downloadFaceSwapAlphaFaceModel() {
+            post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace 256 (khoảng 556 MB)...")
+            mediaExecutor.execute {
+                try {
+                    alphaFaceModelStore.download { received, total ->
+                        if (received == total || received % (4L * 1024L * 1024L) < 256L * 1024L) {
+                            post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace: ${(received * 100 / total).toInt()}%")
+                        }
+                    }
+                    post("onFaceSwapAlphaFaceStatus", "Đã tải và xác minh SHA-256 AlphaFace. Bộ suy luận đã được thêm; bước ghép và kiểm thử ảnh vẫn đang hoàn thiện.")
+                } catch (e: Exception) {
+                    post("onFaceSwapAlphaFaceStatus", "Không tải được AlphaFace: " + (e.message ?: "lỗi không rõ"))
                 }
             }
         }
