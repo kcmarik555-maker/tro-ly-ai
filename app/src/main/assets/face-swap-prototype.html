@@ -57,7 +57,14 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <button id="downloadArcFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình ArcFace nhận dạng danh tính (174 MB)</button>
 <p id="arcFaceStatus" class="status" aria-live="polite">ArcFace dùng để tạo embedding danh tính; chưa chạy suy luận trên ảnh.</p>
 <button id="start" class="btn" disabled>Kiểm tra trạng thái bộ máy AI</button>
-<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
+<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="identitySelection" class="status" style="margin-top:10px">
+<label for="sourceFaceChoice">Chọn khuôn mặt nguồn</label>
+<select id="sourceFaceChoice" disabled><option>Chưa nhận diện</option></select>
+<label for="targetFaceChoice" style="display:block;margin-top:8px">Chọn khuôn mặt đích</label>
+<select id="targetFaceChoice" disabled><option>Chưa nhận diện</option></select>
+<p class="filemeta">Lựa chọn này chỉ xác định người cần xử lý; chưa tạo ảnh hoán đổi.</p>
+</div>
+<div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
 <p class="foot">Ảnh được nhập vào vùng lưu trữ riêng của ứng dụng. SCRFD hiện chỉ phát hiện khuôn mặt. Hoán đổi danh tính bằng AI cho ảnh và video chưa được triển khai. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
@@ -82,8 +89,24 @@ document.getElementById('downloadArcFaceModel').addEventListener('click',()=>{if
 window.onFaceSwapArcFaceStatus=function(message){document.getElementById('arcFaceStatus').textContent=String(message||'');};
 start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)Android.analyzeFaceSwapImages();else status.textContent='Hãy mở trong ứng dụng Android và chọn đủ hai ảnh.';});
 window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
+function fillFaceChoice(id,label,count,selectedIndex){
+ const select=document.getElementById(id);select.replaceChildren();
+ for(let i=0;i<count;i++){const option=document.createElement('option');option.value=String(i);option.textContent=label+" "+(i+1);select.appendChild(option);}
+ select.disabled=count===0;if(count>0)select.value=String(Math.max(0,Math.min(selectedIndex,count-1)));
+}
+function sendFaceChoice(){
+ const sourceIndex=Number(document.getElementById('sourceFaceChoice').value);
+ const targetIndex=Number(document.getElementById('targetFaceChoice').value);
+ if(Number.isInteger(sourceIndex)&&Number.isInteger(targetIndex)&&window.Android?.setFaceSwapIdentitySelection)
+  Android.setFaceSwapIdentitySelection(sourceIndex,targetIndex);
+}
+document.getElementById('sourceFaceChoice').addEventListener('change',sendFaceChoice);
+document.getElementById('targetFaceChoice').addEventListener('change',sendFaceChoice);
 window.onFaceSwapDetectionResult=function(raw){
- try{const d=JSON.parse(raw);const fmt=faces=>faces.length?faces.map((f,i)=>"Khuôn mặt "+(i+1)+": "+(f.score*100).toFixed(1)+"% · hộp ["+f.box.map(v=>Math.round(v)).join(", ")+"]").join("\n"):"Không phát hiện khuôn mặt."; 
+ try{const d=JSON.parse(raw);const fmt=faces=>faces.length?faces.map((f,i)=>"Khuôn mặt "+(i+1)+": "+(f.score*100).toFixed(1)+"% · hộp ["+f.box.map(v=>Math.round(v)).join(", ")+"]").join("\n"):"Không phát hiện khuôn mặt.";
+ fillFaceChoice('sourceFaceChoice','Nguồn',d.sourceFaces.length,d.selectedSourceIndex??0);
+ fillFaceChoice('targetFaceChoice','Đích',d.targetFaces.length,d.selectedTargetIndex??0);
+ sendFaceChoice(); 
  const similarityText=d.arcFaceReady&&d.identitySimilarities?"\n\nĐộ tương đồng cosine ArcFace (không phải xác suất):\n"+d.identitySimilarities.map((row,i)=>"Nguồn "+(i+1)+": "+row.map(v=>"đích "+(v.targetIndex+1)+" "+(v.cosineSimilarity*100).toFixed(1)+"%").join(" · ")).join("\n"):"\n\nChưa chạy ArcFace. Hãy tải mô hình ArcFace để so sánh danh tính.";
  document.getElementById("detectionResult").textContent="Ảnh nguồn ("+d.sourceWidth+"×"+d.sourceHeight+"):\n"+fmt(d.sourceFaces)+"\n\nẢnh đích ("+d.targetWidth+"×"+d.targetHeight+"):\n"+fmt(d.targetFaces)+similarityText+"\n\nChưa chọn danh tính và chưa tạo ảnh hoán đổi.";
  }catch(_){document.getElementById("detectionResult").textContent="Không đọc được kết quả nhận diện.";}
