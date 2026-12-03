@@ -50,9 +50,11 @@ internal class AlphaFaceSwapper(
             secondShape = longArrayOf(1, 512),
             outputName = OUTPUT_NAME
         )
-        require(shape.size == 4 && shape[0] == 1L && shape[1] == 3L &&
-            shape.drop(2).fold(1L) { acc, dim -> Math.multiplyExact(acc, dim) } == 256L * 256L) {
-            "AlphaFace trả shape ${shape.contentToString()}, cần tensor NCHW có 3 kênh và 256×256 pixel."
+        require(shape.contentEquals(longArrayOf(1L, 3L, 256L, 256L))) {
+            "AlphaFace trả shape ${shape.contentToString()}, cần đúng [1, 3, 256, 256]."
+        }
+        require(output.size == 3 * 256 * 256 && output.all { it.isFinite() }) {
+            "AlphaFace trả số lượng phần tử sai hoặc chứa NaN/Infinity."
         }
         val plane = 256 * 256
         val bgr = ByteArray(plane * 3)
