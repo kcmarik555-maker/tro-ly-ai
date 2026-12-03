@@ -56,6 +56,8 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p id="modelStatus" class="status" aria-live="polite">SCRFD chỉ phát hiện khuôn mặt; chưa tự hoán đổi danh tính.</p>
 <button id="downloadArcFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình ArcFace nhận dạng danh tính (174 MB)</button>
 <p id="arcFaceStatus" class="status" aria-live="polite">ArcFace dùng để tạo embedding danh tính; chưa chạy suy luận trên ảnh.</p>
+<button id="downloadAlphaFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình AlphaFace hoán đổi khuôn mặt (556 MB)</button>
+<p id="alphaFaceStatus" class="status" aria-live="polite">AlphaFace là mô hình sinh ảnh hoán đổi; chưa ghép ảnh trở lại khung hình.</p>
 <button id="start" class="btn" disabled>Kiểm tra trạng thái bộ máy AI</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="identitySelection" class="status" style="margin-top:10px">
 <label for="sourceFaceChoice">Chọn khuôn mặt nguồn</label>
@@ -87,6 +89,8 @@ window.onFaceSwapOnnxStatus=function(message){document.getElementById('onnxStatu
 document.getElementById('downloadModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapLandmarkerModel)Android.downloadFaceSwapLandmarkerModel();else document.getElementById('modelStatus').textContent='Chức năng tải mô hình cần ứng dụng Android.';});
 document.getElementById('downloadArcFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapArcFaceModel)Android.downloadFaceSwapArcFaceModel();else document.getElementById('arcFaceStatus').textContent='Chức năng tải ArcFace cần ứng dụng Android.';});
 window.onFaceSwapArcFaceStatus=function(message){document.getElementById('arcFaceStatus').textContent=String(message||'');};
+document.getElementById('downloadAlphaFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapAlphaFaceModel)Android.downloadFaceSwapAlphaFaceModel();else document.getElementById('alphaFaceStatus').textContent='Chức năng tải AlphaFace cần ứng dụng Android.';});
+window.onFaceSwapAlphaFaceStatus=function(message){document.getElementById('alphaFaceStatus').textContent=String(message||'');};
 start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)Android.analyzeFaceSwapImages();else status.textContent='Hãy mở trong ứng dụng Android và chọn đủ hai ảnh.';});
 window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
 function fillFaceChoice(id,label,count,selectedIndex){
