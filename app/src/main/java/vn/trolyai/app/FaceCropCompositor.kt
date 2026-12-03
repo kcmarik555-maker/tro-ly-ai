@@ -15,7 +15,8 @@ import kotlin.math.floor
  * Pastes an AlphaFace aligned crop back into the target BGR frame.
  * Warping and blending are restricted to the transformed crop's ROI so large
  * target images do not require several additional full-frame Mats and arrays.
- * The returned image retains the target frame's original dimensions.
+ * Blends in place and returns the same target Mat, retaining its dimensions without
+ * allocating a second full-frame copy. The caller must treat the input as consumed.
  *
  * The feathered ellipse is still a basic mask: real-photo edge/occlusion quality
  * requires visual validation and may need semantic masks and color matching.
@@ -43,8 +44,6 @@ internal object FaceCropCompositor {
         val warpedFace = Mat()
         val warpedMask = Mat()
         var targetRoi: Mat? = null
-        var outputRoi: Mat? = null
-        var output: Mat? = null
         try {
             forward.put(0, 0, *doubleArrayOf(
                 transform.m00.toDouble(), transform.m01.toDouble(), transform.m02.toDouble(),
@@ -122,21 +121,15 @@ internal object FaceCropCompositor {
                 }
             }
 
-            // Only one full-frame copy is retained; all temporary pixel buffers are ROI-sized.
-            val resultOutput = targetFrameBgr.clone()
-            output = resultOutput
-            outputRoi = resultOutput.submat(roi)
-            require(outputRoi.put(0, 0, blended) == blended.size) {
+            // Mutate only the face ROI; avoid another full-frame clone on memory-limited phones.
+            require(targetRoi.put(0, 0, blended) == blended.size) {
                 "Không ghi đủ dữ liệu vùng ảnh đã ghép."
             }
-            output = null
-            return resultOutput
+            return targetFrameBgr
         } catch (error: Throwable) {
             throw error
         } finally {
             targetRoi?.release()
-            outputRoi?.release()
-            output?.release()
             forward.release()
             inverse.release()
             localInverse.release()
