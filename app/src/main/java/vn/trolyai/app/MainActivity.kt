@@ -67,6 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val faceSwapImporter by lazy { FaceSwapImageImporter(applicationContext) }
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
     private val scrfdModelStore by lazy { ScrfdModelStore(applicationContext) }
+    private val arcFaceModelStore by lazy { ArcFaceModelStore(applicationContext) }
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
@@ -840,6 +841,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onFaceSwapModelStatus", "Đã tải và xác minh SHA-256 SCRFD. Có thể nhận diện hai ảnh.")
                 } catch (e: Exception) {
                     post("onFaceSwapModelStatus", "Không tải được SCRFD: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
+        @JavascriptInterface fun downloadFaceSwapArcFaceModel() {
+            post("onFaceSwapArcFaceStatus", "Đang tải ArcFace W600K-R50 (khoảng 174 MB)...")
+            mediaExecutor.execute {
+                try {
+                    arcFaceModelStore.download { received, total ->
+                        if (received == total || received % (2L * 1024L * 1024L) < 128L * 1024L) {
+                            post("onFaceSwapArcFaceStatus", "Đang tải ArcFace: ${(received * 100 / total).toInt()}%")
+                        }
+                    }
+                    post("onFaceSwapArcFaceStatus", "Đã tải và xác minh SHA-256 ArcFace. Mô hình nhận dạng danh tính đã sẵn sàng; bước tạo embedding và ghép ảnh vẫn đang tích hợp.")
+                } catch (e: Exception) {
+                    post("onFaceSwapArcFaceStatus", "Không tải được ArcFace: " + (e.message ?: "lỗi không rõ"))
                 }
             }
         }
