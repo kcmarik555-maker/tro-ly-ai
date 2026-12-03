@@ -1075,12 +1075,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, targetLandmarks)
                     compositingMillis = (System.nanoTime() - compositingStartedNs) / 1_000_000L
                     outputRgba = Mat()
+                    val outputWidth = targetBgr!!.cols()
+                    val outputHeight = targetBgr!!.rows()
                     Imgproc.cvtColor(targetBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
                     // Keep only the RGBA output while encoding the final bitmap.
                     targetBgr?.release(); targetBgr = null
                     targetBitmap?.recycle(); targetBitmap = null
                     outputBitmap = android.graphics.Bitmap.createBitmap(
-                        targetBgr!!.cols(), targetBgr!!.rows(), android.graphics.Bitmap.Config.ARGB_8888
+                        outputWidth, outputHeight, android.graphics.Bitmap.Config.ARGB_8888
                     )
                     Utils.matToBitmap(outputRgba!!, outputBitmap!!)
                     val outputDir = File(filesDir, "face_swap/output")
