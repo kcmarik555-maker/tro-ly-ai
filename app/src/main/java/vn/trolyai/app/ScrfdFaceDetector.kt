@@ -26,12 +26,17 @@ internal class ScrfdFaceDetector(
             "Kích thước SCRFD phải chia hết cho 32."
         }
         require(scoreThreshold in 0f..1f && nmsThreshold in 0f..1f)
-        val expectedOutputs = OUTPUT_NAMES.toSet()
-        require(model.inputNames() == setOf(INPUT_NAME)) {
-            "Không đúng mô hình SCRFD: đầu vào phải là '$INPUT_NAME'."
-        }
-        require(model.outputNames() == expectedOutputs) {
-            "Không đúng mô hình SCRFD 2.5G: cần 9 đầu ra 0..8, nhận: ${model.outputNames().joinToString()}."
+        try {
+            val expectedOutputs = OUTPUT_NAMES.toSet()
+            require(model.inputNames() == setOf(INPUT_NAME)) {
+                "Không đúng mô hình SCRFD: đầu vào phải là '$INPUT_NAME'."
+            }
+            require(model.outputNames() == expectedOutputs) {
+                "Không đúng mô hình SCRFD 2.5G: cần 9 đầu ra 0..8, nhận: ${model.outputNames().joinToString()}."
+            }
+        } catch (error: Exception) {
+            model.close()
+            throw error
         }
     }
 
