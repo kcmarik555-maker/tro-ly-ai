@@ -256,13 +256,15 @@ internal class OnnxModelSession(
         var first: ai.onnxruntime.OnnxTensor? = null
         var second: ai.onnxruntime.OnnxTensor? = null
         try {
-            first = ai.onnxruntime.OnnxTensor.createTensor(
+            val firstTensor = ai.onnxruntime.OnnxTensor.createTensor(
                 environment, FloatBuffer.wrap(firstData), firstShape
             )
-            second = ai.onnxruntime.OnnxTensor.createTensor(
+            first = firstTensor
+            val secondTensor = ai.onnxruntime.OnnxTensor.createTensor(
                 environment, FloatBuffer.wrap(secondData), secondShape
             )
-            session.run(mapOf(firstName to first, secondName to second)).use { result ->
+            second = secondTensor
+            session.run(mapOf(firstName to firstTensor, secondName to secondTensor)).use { result ->
                 val value = result.get(outputName).orElseThrow {
                     IllegalStateException("Không có đầu ra '$outputName'.")
                 } as? ai.onnxruntime.OnnxTensor
