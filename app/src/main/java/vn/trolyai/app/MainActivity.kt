@@ -931,8 +931,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             sourceRgba = Mat(); targetRgba = Mat(); sourceBgr = Mat(); targetBgr = Mat()
                             Utils.bitmapToMat(sourceBitmap!!, sourceRgba!!)
                             Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
-                            Imgproc.cvtColor(sourceRgba, sourceBgr, Imgproc.COLOR_RGBA2BGR)
-                            Imgproc.cvtColor(targetRgba, targetBgr, Imgproc.COLOR_RGBA2BGR)
+                            Imgproc.cvtColor(sourceRgba!!, sourceBgr!!, Imgproc.COLOR_RGBA2BGR)
+                            Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
                             ArcFaceRecognizer(arcFaceModelStore.modelFile).use { recognizer ->
                                 val sourceEmbeddings = sourceFaces.map { face ->
                                     recognizer.embed(sourceBgr!!, face.landmarks.map { FaceAlignment.Point(it.x, it.y) })
