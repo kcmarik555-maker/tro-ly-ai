@@ -22,6 +22,15 @@ import kotlin.math.floor
  * requires visual validation and may need semantic masks and color matching.
  */
 internal object FaceCropCompositor {
+    private fun clearMaskRegion(mask: Mat, rect: Rect) {
+        val region = mask.submat(rect)
+        try {
+            region.setTo(Scalar(0.0))
+        } finally {
+            region.release()
+        }
+    }
+
     fun composite(
         targetFrameBgr: Mat,
         swappedCropBgr: Mat,
@@ -59,10 +68,10 @@ internal object FaceCropCompositor {
             val blurArea = (blurAmount / 2).coerceAtLeast(1)
             cropMask.create(256, 256, CvType.CV_32FC1)
             cropMask.setTo(Scalar(1.0))
-            cropMask.rowRange(0, blurArea).setTo(Scalar(0.0))
-            cropMask.rowRange(256 - blurArea, 256).setTo(Scalar(0.0))
-            cropMask.colRange(0, blurArea).setTo(Scalar(0.0))
-            cropMask.colRange(256 - blurArea, 256).setTo(Scalar(0.0))
+            clearMaskRegion(cropMask, Rect(0, 0, 256, blurArea))
+            clearMaskRegion(cropMask, Rect(0, 256 - blurArea, 256, blurArea))
+            clearMaskRegion(cropMask, Rect(0, 0, blurArea, 256))
+            clearMaskRegion(cropMask, Rect(256 - blurArea, 0, blurArea, 256))
             if (blurAmount > 0) {
                 Imgproc.GaussianBlur(
                     cropMask, cropMask, Size(0.0, 0.0),
