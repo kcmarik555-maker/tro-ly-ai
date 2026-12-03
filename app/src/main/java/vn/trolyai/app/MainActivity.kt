@@ -1034,7 +1034,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var targetBgr: Mat? = null
                 var targetCrop: Mat? = null
                 var swappedCrop: Mat? = null
-                var compositeBgr: Mat? = null
                 var outputRgba: Mat? = null
                 var outputBitmap: android.graphics.Bitmap? = null
                 try {
@@ -1067,12 +1066,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     alphaFaceMillis = (System.nanoTime() - alphaStartedNs) / 1_000_000L
                     val compositingStartedNs = System.nanoTime()
-                    compositeBgr = FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, targetLandmarks)
+                    FaceCropCompositor.composite(targetBgr!!, swappedCrop!!, targetLandmarks)
                     compositingMillis = (System.nanoTime() - compositingStartedNs) / 1_000_000L
                     outputRgba = Mat()
-                    Imgproc.cvtColor(compositeBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
+                    Imgproc.cvtColor(targetBgr!!, outputRgba!!, Imgproc.COLOR_BGR2RGBA)
                     outputBitmap = android.graphics.Bitmap.createBitmap(
-                        compositeBgr!!.cols(), compositeBgr!!.rows(), android.graphics.Bitmap.Config.ARGB_8888
+                        targetBgr!!.cols(), targetBgr!!.rows(), android.graphics.Bitmap.Config.ARGB_8888
                     )
                     Utils.matToBitmap(outputRgba!!, outputBitmap!!)
                     val outputDir = File(filesDir, "face_swap/output")
@@ -1111,7 +1110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     sourceRgba?.release(); targetRgba?.release()
                     sourceBgr?.release(); targetBgr?.release()
                     targetCrop?.release(); swappedCrop?.release()
-                    compositeBgr?.release(); outputRgba?.release()
+                    outputRgba?.release()
                     outputBitmap?.recycle()
                     sourceBitmap?.recycle(); targetBitmap?.recycle()
                 }
