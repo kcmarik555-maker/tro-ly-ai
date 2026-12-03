@@ -83,6 +83,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val selfDevelopment by lazy { SelfDevelopmentStore(applicationContext) }
     private val knowledgeStore by lazy { KnowledgeStore(applicationContext) }
     @Volatile private var openCvInitialized = false
+    @Volatile private var selectedFaceSwapSourceIndex = -1
+    @Volatile private var selectedFaceSwapTargetIndex = -1
     @Volatile private var nativeBackendInitialized = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var activeChatCancelled = false
@@ -851,6 +853,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        @JavascriptInterface fun setFaceSwapIdentitySelection(sourceIndex: Int, targetIndex: Int) {
+            if (sourceIndex < 0 || targetIndex < 0) {
+                post("onFaceSwapStatus", "Lựa chọn khuôn mặt không hợp lệ.")
+                return
+            }
+            selectedFaceSwapSourceIndex = sourceIndex
+            selectedFaceSwapTargetIndex = targetIndex
+            post("onFaceSwapStatus", "Đã chọn khuôn mặt nguồn số ${sourceIndex + 1} và khuôn mặt đích số ${targetIndex + 1}. Đây là lựa chọn trước bước hoán đổi.")
+        }
         @JavascriptInterface fun downloadFaceSwapArcFaceModel() {
             post("onFaceSwapArcFaceStatus", "Đang tải ArcFace W600K-R50 (khoảng 174 MB)...")
             mediaExecutor.execute {
@@ -921,7 +932,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
                         val sourceFaces = detector.detect(sourceBitmap!!)
                         val targetFaces = detector.detect(targetBitmap!!)
+                        selectedFaceSwapSourceIndex = selectedFaceSwapSourceIndex.takeIf { it in sourceFaces.indices }
+                            ?: if (sourceFaces.isNotEmpty()) 0 else -1
+                        selectedFaceSwapTargetIndex = selectedFaceSwapTargetIndex.takeIf { it in targetFaces.indices }
+                            ?: if (targetFaces.isNotEmpty()) 0 else -1
                         val result = JSONObject().apply {
+                            put("selectedSourceIndex", selectedFaceSwapSourceIndex)
+                            put("selectedTargetIndex", selectedFaceSwapTargetIndex)
                             put("sourceWidth", sourceBitmap!!.width); put("sourceHeight", sourceBitmap!!.height)
                             put("targetWidth", targetBitmap!!.width); put("targetHeight", targetBitmap!!.height)
                             put("sourceFaces", detectionsToJson(sourceFaces)); put("targetFaces", detectionsToJson(targetFaces))
