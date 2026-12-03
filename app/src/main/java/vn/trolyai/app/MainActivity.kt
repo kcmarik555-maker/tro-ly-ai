@@ -1083,12 +1083,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
                     Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
                     targetRgba?.release(); targetRgba = null
-                    val outputLandmarks = targetLandmarks.map { point ->
-                        FaceAlignment.Point(
-                            point.x * targetBitmap!!.width / detectionWidth,
-                            point.y * targetBitmap!!.height / detectionHeight
-                        )
-                    }
+                    val outputLandmarks = FaceLandmarkScaler.scale(
+                        targetLandmarks,
+                        detectionWidth,
+                        detectionHeight,
+                        targetBitmap!!.width,
+                        targetBitmap!!.height
+                    )
                     targetCrop = FaceCropWarper.warpAlphaFaceBgr(targetBgr!!, outputLandmarks)
                     val alphaStartedNs = System.nanoTime()
                     swappedCrop = AlphaFaceSwapper(alphaFaceModelStore.modelFile).use {
