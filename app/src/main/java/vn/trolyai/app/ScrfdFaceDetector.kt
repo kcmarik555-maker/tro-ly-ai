@@ -73,6 +73,6 @@ internal class ScrfdFaceDetector(
 
     companion object {
         private const val INPUT_NAME = "input"
-        private val OUTPUT_NAMES = (0..8).map(Int::toString)
+        private val OUTPUT_NAMES = (0..8).map { it.toString() }
     }
 }
