@@ -21,12 +21,12 @@ internal class ScrfdFaceDetector(
     private val model = OnnxModelSession(modelFile, intraOpThreads)
 
     init {
-        require(canvasWidth > 0 && canvasHeight > 0 &&
-            canvasWidth % 32 == 0 && canvasHeight % 32 == 0) {
-            "Kích thước SCRFD phải chia hết cho 32."
-        }
-        require(scoreThreshold in 0f..1f && nmsThreshold in 0f..1f)
         try {
+            require(canvasWidth > 0 && canvasHeight > 0 &&
+                canvasWidth % 32 == 0 && canvasHeight % 32 == 0) {
+                "Kích thước SCRFD phải chia hết cho 32."
+            }
+            require(scoreThreshold in 0f..1f && nmsThreshold in 0f..1f)
             val expectedOutputs = OUTPUT_NAMES.toSet()
             require(model.inputNames() == setOf(INPUT_NAME)) {
                 "Không đúng mô hình SCRFD: đầu vào phải là '$INPUT_NAME'."
