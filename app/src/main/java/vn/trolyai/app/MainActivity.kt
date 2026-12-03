@@ -872,7 +872,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             post("onFaceSwapArcFaceStatus", "Đang tải ArcFace: ${(received * 100 / total).toInt()}%")
                         }
                     }
-                    post("onFaceSwapArcFaceStatus", "Đã tải và xác minh SHA-256 ArcFace. Mô hình nhận dạng danh tính đã sẵn sàng; bước tạo embedding và ghép ảnh vẫn đang tích hợp.")
+                    post("onFaceSwapArcFaceStatus", "Đã tải và xác minh SHA-256 ArcFace. Mô hình nhận dạng danh tính đã sẵn sàng cho pipeline hoán đổi.")
                 } catch (e: Exception) {
                     post("onFaceSwapArcFaceStatus", "Không tải được ArcFace: " + (e.message ?: "lỗi không rõ"))
                 }
