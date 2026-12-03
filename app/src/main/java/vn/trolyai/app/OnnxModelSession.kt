@@ -4,6 +4,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import java.io.File
+import java.nio.FloatBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
