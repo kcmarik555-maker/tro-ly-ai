@@ -69,11 +69,13 @@ internal object ScrfdDecoder {
                     "scores=${scores.size}, boxes=${boxDistances.size}, landmarks=${landmarkDistances.size}."
             }
 
-            // Matches FaceFusion create_static_anchors(): numpy.mgrid[:width, :height],
-            // stack(y, x), then duplicate each grid point consecutively.
+            // FaceFusion create_static_anchors() uses:
+            // x, y = numpy.mgrid[:width, :height]; stack((y, x)).
+            // In row-major order, the second grid index is image X and the
+            // first grid index is image Y. Keep that axis swap explicit.
             var anchorIndex = 0
-            for (gridX in 0 until gridWidth) {
-                for (gridY in 0 until gridHeight) {
+            for (gridY in 0 until gridWidth) {
+                for (gridX in 0 until gridHeight) {
                     val centerX = (gridX * stride).toFloat()
                     val centerY = (gridY * stride).toFloat()
                     repeat(ANCHORS_PER_LOCATION) {
