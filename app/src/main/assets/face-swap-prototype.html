@@ -54,6 +54,8 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p class="status">SCRFD 2.5G đang được dùng để tìm khuôn mặt và 5 điểm mốc trên CPU. Đây chưa phải hoán đổi danh tính; ArcFace và AlphaFace vẫn cần được nối vào luồng xử lý.</p>
 <button id="downloadModel" class="pick" type="button">Tải mô hình SCRFD nhận diện khuôn mặt (3,3 MB)</button>
 <p id="modelStatus" class="status" aria-live="polite">SCRFD chỉ phát hiện khuôn mặt; chưa tự hoán đổi danh tính.</p>
+<button id="downloadArcFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình ArcFace nhận dạng danh tính (174 MB)</button>
+<p id="arcFaceStatus" class="status" aria-live="polite">ArcFace dùng để tạo embedding danh tính; chưa chạy suy luận trên ảnh.</p>
 <button id="start" class="btn" disabled>Kiểm tra trạng thái bộ máy AI</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh để tiếp tục.</p><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
@@ -76,6 +78,8 @@ document.getElementById('pickOnnxModel').addEventListener('click',()=>{if(window
 document.getElementById('benchmarkOnnxModel').addEventListener('click',()=>{if(window.Android?.benchmarkFaceSwapOnnxModel)Android.benchmarkFaceSwapOnnxModel();else document.getElementById('onnxStatus').textContent='Chức năng kiểm tra ONNX cần ứng dụng Android.';});
 window.onFaceSwapOnnxStatus=function(message){document.getElementById('onnxStatus').textContent=String(message||'');};
 document.getElementById('downloadModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapLandmarkerModel)Android.downloadFaceSwapLandmarkerModel();else document.getElementById('modelStatus').textContent='Chức năng tải mô hình cần ứng dụng Android.';});
+document.getElementById('downloadArcFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapArcFaceModel)Android.downloadFaceSwapArcFaceModel();else document.getElementById('arcFaceStatus').textContent='Chức năng tải ArcFace cần ứng dụng Android.';});
+window.onFaceSwapArcFaceStatus=function(message){document.getElementById('arcFaceStatus').textContent=String(message||'');};
 start.addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapImages)Android.analyzeFaceSwapImages();else status.textContent='Hãy mở trong ứng dụng Android và chọn đủ hai ảnh.';});
 window.onFaceSwapModelStatus=function(message){document.getElementById('modelStatus').textContent=String(message||'');};
 window.onFaceSwapDetectionResult=function(raw){
