@@ -97,7 +97,7 @@ function fillFaceChoice(id,label,count,selectedIndex){
 function sendFaceChoice(){
  const sourceIndex=Number(document.getElementById('sourceFaceChoice').value);
  const targetIndex=Number(document.getElementById('targetFaceChoice').value);
- if(Number.isInteger(sourceIndex)&&Number.isInteger(targetIndex)&&window.Android?.setFaceSwapIdentitySelection)
+ if(!document.getElementById('sourceFaceChoice').disabled&&!document.getElementById('targetFaceChoice').disabled&&Number.isInteger(sourceIndex)&&Number.isInteger(targetIndex)&&window.Android?.setFaceSwapIdentitySelection)
   Android.setFaceSwapIdentitySelection(sourceIndex,targetIndex);
 }
 document.getElementById('sourceFaceChoice').addEventListener('change',sendFaceChoice);
