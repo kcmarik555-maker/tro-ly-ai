@@ -1600,9 +1600,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ." }
         var sample = 1
         while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
-        return android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply {
-            inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
-        }) ?: throw java.io.IOException("Không giải mã được ảnh để nhận diện.")
+        val decoded = android.graphics.BitmapFactory.decodeFile(
+            file.absolutePath,
+            android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+        ) ?: throw java.io.IOException("Không giải mã được ảnh để nhận diện.")
+
+        // BitmapFactory does not apply EXIF orientation. Normalize it before SCRFD,
+        // landmark alignment and compositing so all three stages use the same axes.
+        return try {
+            val exif = androidx.exifinterface.media.ExifInterface(file.absolutePath)
+            val rotation = exif.rotationDegrees
+            val mirrored = exif.isFlipped
+            if (rotation == 0 && !mirrored) {
+                decoded
+            } else {
+                val transform = android.graphics.Matrix().apply {
+                    if (rotation != 0) postRotate(rotation.toFloat())
+                    if (mirrored) postScale(-1f, 1f)
+                }
+                android.graphics.Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, transform, true
+                ).also { oriented ->
+                    if (oriented !== decoded) decoded.recycle()
+                }
+            }
+        } catch (failure: Throwable) {
+            decoded.recycle()
+            throw failure
+        }
     }
 
     private fun detectionsToJson(detections: List<ScrfdDecoder.Detection>): JSONArray = JSONArray().apply {
