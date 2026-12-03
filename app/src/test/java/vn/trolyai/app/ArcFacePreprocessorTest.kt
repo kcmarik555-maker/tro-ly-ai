@@ -15,6 +15,24 @@ class ArcFacePreprocessorTest {
         assertTrue(normalized.all { it > 0f })
     }
 
+    @Test
+    fun keepsRawEmbeddingForAlphaFaceWithoutNormalization() {
+        val raw = FloatArray(512) { index -> (index + 1) / 100f }
+        val alphaFaceInput = AlphaFacePreprocessor.sourceEmbedding512(raw)
+        assertEquals(512, alphaFaceInput.size)
+        assertEquals(raw.toList(), alphaFaceInput.toList())
+        assertTrue(alphaFaceInput !== raw)
+        val normalized = ArcFacePreprocessor.normalizeEmbedding(raw)
+        assertTrue(kotlin.math.abs(normalized[0] - alphaFaceInput[0]) > 1e-4f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonFiniteRawAlphaFaceEmbedding() {
+        val raw = FloatArray(512) { 1f }
+        raw[13] = Float.POSITIVE_INFINITY
+        AlphaFacePreprocessor.sourceEmbedding512(raw)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsWrongEmbeddingLength() {
         ArcFacePreprocessor.normalizeEmbedding(FloatArray(511) { 1f })
