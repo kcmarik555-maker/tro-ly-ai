@@ -50,23 +50,7 @@ internal class AlphaFaceSwapper(
             secondShape = longArrayOf(1, 512),
             outputName = OUTPUT_NAME
         )
-        require(shape.contentEquals(longArrayOf(1L, 3L, 256L, 256L))) {
-            "AlphaFace trả shape ${shape.contentToString()}, cần đúng [1, 3, 256, 256]."
-        }
-        require(output.size == 3 * 256 * 256 && output.all { it.isFinite() }) {
-            "AlphaFace trả số lượng phần tử sai hoặc chứa NaN/Infinity."
-        }
-        val plane = 256 * 256
-        val bgr = ByteArray(plane * 3)
-        for (pixel in 0 until plane) {
-            val red = (output[pixel].coerceIn(0f, 1f) * 255f).roundToInt()
-            val green = (output[plane + pixel].coerceIn(0f, 1f) * 255f).roundToInt()
-            val blue = (output[2 * plane + pixel].coerceIn(0f, 1f) * 255f).roundToInt()
-            val offset = pixel * 3
-            bgr[offset] = blue.toByte()
-            bgr[offset + 1] = green.toByte()
-            bgr[offset + 2] = red.toByte()
-        }
+        val bgr = AlphaFacePostprocessor.toBgrBytes(shape, output)
         val result = Mat(256, 256, CvType.CV_8UC3)
         try {
             result.put(0, 0, bgr)
