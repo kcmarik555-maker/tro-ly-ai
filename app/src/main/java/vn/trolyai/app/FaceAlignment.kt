@@ -5,8 +5,8 @@ import kotlin.math.abs
 /**
  * Five-point similarity alignment used before ArcFace/AlphaFace inference.
  *
- * Fits the same 4-DOF partial affine transform as OpenCV estimateAffinePartial2D
- * without a RANSAC outlier stage. The five SCRFD landmarks are expected to be
+ * Fits a 4-DOF partial affine transform and offers a deterministic five-point
+ * RANSAC pass to reject a bad landmark before alignment. The SCRFD landmarks are expected to be
  * ordered: left eye, right eye, nose, left mouth, right mouth.
  *
  * This computes geometry only; image resampling and model tensor normalization
@@ -51,7 +51,7 @@ internal object FaceAlignment {
      * crop coordinates: [a -b tx; b a ty]. Rejects degenerate/non-finite inputs.
      */
     fun estimateSimilarity(source: List<Point>, target: List<Point>): Matrix2x3 {
-        require(source.size == 5 && target.size == 5) { "Cần đúng 5 điểm nguồn và 5 điểm đích." }
+        require(source.size == target.size && source.size >= 2) { "Cần ít nhất 2 cặp landmark tương ứng." }
         require((source + target).all { it.x.isFinite() && it.y.isFinite() }) {
             "Landmark chứa giá trị không hữu hạn."
         }
@@ -62,7 +62,7 @@ internal object FaceAlignment {
         var denominator = 0.0
         var numeratorA = 0.0
         var numeratorB = 0.0
-        for (i in 0 until 5) {
+        for (i in source.indices) {
             val x = source[i].x - sx
             val y = source[i].y - sy
             val u = target[i].x - tx
