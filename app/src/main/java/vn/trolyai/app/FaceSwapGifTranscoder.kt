@@ -128,7 +128,7 @@ internal class FaceSwapGifTranscoder(
                 movie.draw(canvas, 0f, 0f)
                 canvas.restore()
                 Utils.bitmapToMat(bitmap!!, rgba!!)
-                Imgproc.cvtColor(rgba, bgr, Imgproc.COLOR_RGBA2BGR)
+                Imgproc.cvtColor(rgba!!, bgr!!, Imgproc.COLOR_RGBA2BGR)
                 val ptsUs = index.toLong() * 1_000_000L / FRAME_RATE
                 renderer.renderBgr(bgr!!, ptsUs)
                 encoder.drain(endOfStream = false)
