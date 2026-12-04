@@ -1967,13 +1967,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 val previous = faceSwapVideoRequest
                 faceSwapVideoRequest = request
-                faceSwapVideoUri = uri
+                faceSwapVideoUri = null // GIF is transcoded to an app-private MP4; do not launch the original GIF as video/*.
                 previous?.let {
                     if (it.sourceFaceImagePath != request.sourceFaceImagePath) File(it.sourceFaceImagePath).delete()
                     if (it.targetVideoPath != request.targetVideoPath) File(it.targetVideoPath).delete()
                 }
                 val info = JSONObject().apply {
                     put("ready", true)
+                    put("isGif", true)
                     put("previewData", faceSwapPreviewDataUri(result.mp4File, video = true))
                     put("fileName", displayName(uri, "GIF động") + " → MP4")
                     put("durationMs", result.durationMs)
