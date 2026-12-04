@@ -76,6 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     @Volatile private var latestFaceSwapVideoOutputPath: String? = null
+    @Volatile private var activeFaceSwapVideoPipeline: FaceSwapVideoPipeline? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -1170,6 +1171,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         frameRate = fps,
                         bitrate = estimatedBitrate
                     )
+                    activeFaceSwapVideoPipeline = pipeline
                     val result = pipeline!!.process(request, processor!!, targetIndices)
                     processor = null
                     latestFaceSwapVideoOutputPath = result.outputFile.absolutePath
@@ -1186,10 +1188,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onFaceSwapVideoStatus", "Face Swap video thất bại: " + (e.message ?: "lỗi không rõ"))
                 } finally {
                     try { processor?.close() } catch (_: Exception) { }
+                    if (activeFaceSwapVideoPipeline === pipeline) activeFaceSwapVideoPipeline = null
                     try { pipeline?.close() } catch (_: Exception) { }
                     sourceBitmap?.recycle()
                 }
             }
+        }
+
+        @JavascriptInterface fun cancelFaceSwapVideoSwap() {
+            val active = activeFaceSwapVideoPipeline
+            if (active == null) {
+                post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
+                return
+            }
+            active.cancel()
+            post("onFaceSwapVideoStatus", "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ...")
         }
 
         @JavascriptInterface fun saveFaceSwapVideoToGallery() {
@@ -1257,6 +1270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapRequest = null
             faceSwapVideoRequest = null
             faceSwapVideoUri = null
+            latestFaceSwapVideoOutputPath = null
             faceSwapMode = FaceSwapSession.Mode.AUTO
             mediaExecutor.execute {
                 faceSwapImporter.clearImportedImages()
