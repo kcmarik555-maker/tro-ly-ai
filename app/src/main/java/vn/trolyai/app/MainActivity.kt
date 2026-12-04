@@ -1269,6 +1269,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}. Bộ phân tích mốc hiện chạy CPU; GPU chưa được bật.")
         }
         @JavascriptInterface fun clearFaceSwapSession() {
+            activeFaceSwapGifTranscoder?.cancel()
+            activeFaceSwapVideoPipeline?.cancel()
             faceSwapSourceUri = null
             faceSwapTargetUri = null
             faceSwapRequest = null
