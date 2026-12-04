@@ -1,6 +1,6 @@
 # Face Swap video pipeline — implementation contract
 
-Status: input selection/private-cache validation, prototype decode → EGL render → AVC/MP4 output, and initial optional AAC passthrough wiring are present. Frame-level face replacement, UI integration, and gallery export are NOT implemented. AAC passthrough and A/V synchronization are not yet validated on target devices.
+Status: input selection/private-cache validation, prototype decode → EGL render → AVC/MP4 output, and initial optional AAC passthrough wiring are present. A reusable AlphaFace frame processor now performs first-frame target selection and box-based face tracking across later BGR frames. It is NOT yet connected to the decoder/renderer, video UI, or gallery export. AAC passthrough and A/V synchronization are not yet validated on target devices.
 
 ## Supported input in the current preparation stage
 
@@ -17,6 +17,12 @@ Status: input selection/private-cache validation, prototype decode → EGL rende
 - Temporary video is deleted on any copy/probe/validation failure.
 
 These are intake limits, not a promise that every 4K/10-minute video can be processed on the device. Actual limits must be tightened after memory, thermal, and sustained-performance tests on Dimensity 1200.
+
+## Reusable AlphaFace frame processor (not yet connected)
+
+`AlphaFaceVideoFrameProcessor` opens SCRFD, ArcFace, and AlphaFace sessions once per job, computes the source identity embedding once, and exposes a BGR-Mat frame API. The caller selects 1–5 target detections on the first decoded frame; those selections become stable internal track IDs. Later frames run SCRFD and associate detections to tracks using bounding-box IoU plus a center-displacement gate, rather than assuming detector list indices remain stable. Matched faces are aligned, passed through AlphaFace, inverse-warped, and composited. Missing tracks are skipped and retained for at most eight frames before being retired.
+
+This class is a processing component only. The current decoder provides YUV_420_888 `Image` objects and the current EGL renderer draws directly to the encoder Surface; an explicit stride-aware YUV→BGR conversion and a modified-frame render path are still required to connect them. There is no video target-face selection UI or end-to-end video export using this processor yet. Per-frame SCRFD plus AlphaFace inference is computationally expensive; throughput, thermal behavior, face identity stability during crossings/occlusions, and visual quality require device testing on Dimensity 1200. The simple box tracker is a first association method, not a biometric identity guarantee.
 
 ## Decoder prototype now present
 
