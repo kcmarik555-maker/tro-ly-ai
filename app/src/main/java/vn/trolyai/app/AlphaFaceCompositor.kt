@@ -29,10 +29,6 @@ internal object AlphaFaceCompositor {
         val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
         val frameMask = Mat()
         try {
-            cropToFrame.put(0, 0, *doubleArrayOf(
-                transform.m00.toDouble(), -transform.m01.toDouble(), 0.0,
-                transform.m10.toDouble(), transform.m11.toDouble(), 0.0
-            ))
             // Use the exact inverse of the source-frame -> aligned-crop matrix.
             val frameToCrop = Mat(2, 3, CvType.CV_64F)
             try {
