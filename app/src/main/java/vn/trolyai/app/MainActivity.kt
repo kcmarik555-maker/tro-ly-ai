@@ -1000,10 +1000,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích trước.")
                 return
             }
-            if (!scrfdModelStore.isReady() || !arcFaceModelStore.isReady() || !alphaFaceModelStore.isReady()) {
-                post("onFaceSwapStatus", "Cần tải và xác minh đủ SCRFD, ArcFace và AlphaFace trước khi hoán đổi.")
-                return
-            }
             val targetIndices = try {
                 val array = JSONArray(targetIndicesJson)
                 require(array.length() in 1..5) { "Chọn từ 1 đến 5 khuôn mặt đích." }
@@ -1022,6 +1018,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var sourceBitmap: android.graphics.Bitmap? = null
                 var targetBitmap: android.graphics.Bitmap? = null
                 try {
+                    if (!scrfdModelStore.isReady() || !arcFaceModelStore.isReady() || !alphaFaceModelStore.isReady()) {
+                        throw IllegalStateException("Cần tải và xác minh đủ SCRFD, ArcFace và AlphaFace trước khi hoán đổi.")
+                    }
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
                     targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
                     val pipeline = AlphaFaceImagePipeline(
