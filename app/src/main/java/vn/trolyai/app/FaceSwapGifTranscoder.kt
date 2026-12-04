@@ -1,0 +1,157 @@
+package vn.trolyai.app
+
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Movie
+import android.net.Uri
+import org.opencv.android.Utils
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Converts an animated GIF to a bounded, silent MP4 sequence so the existing
+ * AlphaFace video pipeline can process GIFs exactly like ordinary video.
+ *
+ * Movie.setTime() supplies composited GIF frames (including disposal handling)
+ * while the transcoder samples them at a fixed 20 fps. This preserves animation
+ * timing approximately; it does not preserve GIF palette/transparency metadata.
+ */
+internal class FaceSwapGifTranscoder(
+    private val contentResolver: ContentResolver,
+    private val cacheDirectory: File,
+    private val outputDirectory: File
+) {
+    data class Result(
+        val mp4File: File,
+        val width: Int,
+        val height: Int,
+        val durationMs: Long,
+        val frameRate: Int,
+        val frameCount: Int
+    )
+
+    companion object {
+        const val FRAME_RATE = 20
+        private const val MAX_GIF_BYTES = 100L * 1024L * 1024L
+        private const val MAX_DURATION_MS = 60_000L
+        private const val MAX_FRAMES = MAX_DURATION_MS * FRAME_RATE / 1_000L
+        private const val MAX_DIMENSION = 1280
+    }
+
+    @Volatile private var cancelRequested = false
+
+    fun cancel() {
+        cancelRequested = true
+    }
+
+    @Throws(IOException::class)
+    fun transcode(uri: Uri, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result {
+        cancelRequested = false
+        if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
+            throw IOException("Không tạo được vùng cache GIF.")
+        }
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
+            throw IOException("Không tạo được thư mục video GIF.")
+        }
+        val inputFile = File(cacheDirectory, "source_${UUID.randomUUID()}.gif")
+        var outputFile: File? = null
+        var encoder: FaceSwapSurfaceVideoEncoder? = null
+        var renderer: FaceSwapEglRenderer? = null
+        var bitmap: Bitmap? = null
+        var rgba: Mat? = null
+        var bgr: Mat? = null
+        var completed = false
+        try {
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IOException("Không mở được tệp GIF.")
+            input.use { stream ->
+                FileOutputStream(inputFile).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        if (cancelRequested) throw IOException("Đã hủy nhập GIF.")
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_GIF_BYTES) throw IOException("GIF vượt giới hạn 100 MB.")
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            if (inputFile.length() <= 0L) throw IOException("Tệp GIF rỗng.")
+            val movie = inputFile.inputStream().use { stream ->
+                Movie.decodeStream(stream)
+            } ?: throw IOException("Không giải mã được GIF. Hãy chọn tệp GIF hợp lệ.")
+            val sourceWidth = movie.width()
+            val sourceHeight = movie.height()
+            val durationMs = movie.duration().toLong()
+            if (sourceWidth !in 2..8192 || sourceHeight !in 2..8192) {
+                throw IOException("Kích thước GIF không hợp lệ hoặc quá lớn.")
+            }
+            if (durationMs !in 1..MAX_DURATION_MS) {
+                throw IOException("GIF phải có thời lượng từ 1 ms đến tối đa 60 giây.")
+            }
+            val scale = minOf(1f, MAX_DIMENSION.toFloat() / maxOf(sourceWidth, sourceHeight))
+            val width = ((sourceWidth * scale).toInt() / 2) * 2
+            val height = ((sourceHeight * scale).toInt() / 2) * 2
+            if (width < 16 || height < 16) throw IOException("GIF có độ phân giải quá nhỏ.")
+            val frameCount = ((durationMs * FRAME_RATE + 999L) / 1_000L)
+                .toInt().coerceIn(1, MAX_FRAMES.toInt())
+            val bitrate = FaceSwapSurfaceVideoEncoder.recommendedBitrate(width, height, FRAME_RATE)
+            encoder = FaceSwapSurfaceVideoEncoder(
+                outputDirectory = outputDirectory,
+                width = width,
+                height = height,
+                frameRate = FRAME_RATE,
+                bitrate = bitrate
+            )
+            val inputSurface = encoder.start()
+            renderer = FaceSwapEglRenderer(inputSurface, width, height)
+            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            rgba = Mat()
+            bgr = Mat()
+            val canvas = Canvas(bitmap!!)
+            for (index in 0 until frameCount) {
+                if (cancelRequested) throw IOException("Đã hủy chuyển GIF thành video.")
+                val timeMs = minOf(durationMs - 1L, index.toLong() * 1_000L / FRAME_RATE)
+                canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+                movie.setTime(timeMs.toInt())
+                canvas.save()
+                canvas.scale(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
+                movie.draw(canvas, 0f, 0f)
+                canvas.restore()
+                Utils.bitmapToMat(bitmap!!, rgba!!)
+                Imgproc.cvtColor(rgba, bgr, Imgproc.COLOR_RGBA2BGR)
+                val ptsUs = index.toLong() * 1_000_000L / FRAME_RATE
+                renderer.renderBgr(bgr!!, ptsUs)
+                encoder.drain(endOfStream = false)
+                onProgress(index + 1, frameCount)
+            }
+            renderer.closeEgl()
+            outputFile = encoder.finish()
+            renderer.close()
+            renderer = null
+            completed = true
+            return Result(outputFile!!, width, height, durationMs, FRAME_RATE, frameCount)
+        } catch (failure: IOException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw IOException("Không thể chuyển GIF thành MP4: ${failure.message ?: "lỗi xử lý"}", failure)
+        } finally {
+            try { renderer?.close() } catch (_: Exception) { }
+            if (!completed) try { encoder?.close() } catch (_: Exception) { }
+            bitmap?.recycle()
+            rgba?.release()
+            bgr?.release()
+            if (inputFile.exists()) inputFile.delete()
+            if (!completed) outputFile?.let { if (it.exists()) it.delete() }
+        }
+    }
+}
