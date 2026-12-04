@@ -1894,7 +1894,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     put("videoMime", request.videoMime)
                     put("audioMime", request.audioMime ?: JSONObject.NULL)
                     put("mode", request.mode.name.lowercase())
-                    put("message", "Đã nhập video MP4 và kiểm tra thông số. Engine thay mặt theo từng khung hình chưa được tích hợp.")
+                    put("message", "Đã nhập video MP4 và kiểm tra thông số. Có thể nhận diện mặt ở khung hình đầu, chọn người và chạy hoán đổi toàn video.")
                 }
                 post("onFaceSwapVideoReady", info.toString())
                 post("onFaceSwapVideoStatus", info.getString("message"))
