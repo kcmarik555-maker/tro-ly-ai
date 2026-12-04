@@ -44,7 +44,13 @@ internal class AlphaFaceVideoFrameProcessor(
     private data class Track(
         val id: Int,
         var box: FloatArray,
+        var embedding: FloatArray,
         var missedFrames: Int = 0
+    )
+
+    private data class TrackMatch(
+        val assignments: Map<Int, Int>,
+        val detectionEmbeddings: List<FloatArray>
     )
 
     private val detector: ScrfdFaceDetector
@@ -115,7 +121,9 @@ internal class AlphaFaceVideoFrameProcessor(
             "Chỉ số khuôn mặt đích không hợp lệ: ${invalid.joinToString()}."
         }
         selectedTargetIndices.sorted().forEach { index ->
-            tracks[nextTrackId] = Track(nextTrackId, detections[index].box.copyOf())
+            val detection = detections[index]
+            val embedding = recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
+            tracks[nextTrackId] = Track(nextTrackId, detection.box.copyOf(), embedding)
             nextTrackId++
         }
         initialized = true
@@ -136,7 +144,8 @@ internal class AlphaFaceVideoFrameProcessor(
         frameBgr: Mat,
         detections: List<ScrfdDecoder.Detection>
     ): FrameResult {
-        val assignments = matchTracks(detections)
+        val match = matchTracks(frameBgr, detections)
+        val assignments = match.assignments
         val swapped = mutableListOf<Int>()
         val lost = mutableListOf<Int>()
         for ((trackId, track) in tracks) {
@@ -148,6 +157,7 @@ internal class AlphaFaceVideoFrameProcessor(
             }
             val detection = detections[detectionIndex]
             track.box = detection.box.copyOf()
+            track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
             track.missedFrames = 0
             val landmarks = detection.landmarks.toAlignmentPoints()
             val crop = FaceCropWarper.warpAlphaFaceBgr(frameBgr, landmarks)
@@ -174,15 +184,19 @@ internal class AlphaFaceVideoFrameProcessor(
     }
 
     private fun matchTracks(
+        frameBgr: Mat,
         detections: List<ScrfdDecoder.Detection>
-    ): Map<Int, Int> {
-        val available = detections.indices.toMutableSet()
-        val result = linkedMapOf<Int, Int>()
-        // Greedy best match per track; track order is stable from initial selection.
+    ): TrackMatch {
+        // ArcFace identity features complement geometry. This prevents a track
+        // from switching to a nearby face merely because detector ordering or
+        // bounding-box overlap changed between adjacent frames.
+        val embeddings = detections.map { detection ->
+            recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
+        }
+        data class Candidate(val trackId: Int, val detectionIndex: Int, val score: Float)
+        val candidates = mutableListOf<Candidate>()
         for ((trackId, track) in tracks) {
-            var bestIndex = -1
-            var bestScore = Float.NEGATIVE_INFINITY
-            for (index in available) {
+            for (index in detections.indices) {
                 val candidate = detections[index].box
                 val overlap = iou(track.box, candidate)
                 val oldCx = (track.box[0] + track.box[2]) * 0.5f
@@ -193,20 +207,49 @@ internal class AlphaFaceVideoFrameProcessor(
                     (track.box[2] - track.box[0]).toDouble(),
                     (track.box[3] - track.box[1]).toDouble()
                 ).toFloat().coerceAtLeast(1f)
-                val distance = hypot((oldCx - newCx).toDouble(), (oldCy - newCy).toDouble()).toFloat()
-                if (overlap < MIN_TRACK_IOU && distance > oldDiag * MAX_CENTER_SHIFT) continue
-                val score = overlap - 0.15f * (distance / oldDiag)
-                if (score > bestScore) {
-                    bestScore = score
-                    bestIndex = index
-                }
-            }
-            if (bestIndex >= 0) {
-                result[trackId] = bestIndex
-                available.remove(bestIndex)
+                val distance = hypot(
+                    (oldCx - newCx).toDouble(),
+                    (oldCy - newCy).toDouble()
+                ).toFloat()
+                val similarity = FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
+                if (similarity < MIN_IDENTITY_SIMILARITY && overlap < STRONG_GEOMETRY_IOU) continue
+                if (overlap < MIN_TRACK_IOU &&
+                    distance > oldDiag * MAX_CENTER_SHIFT &&
+                    similarity < STRONG_IDENTITY_SIMILARITY
+                ) continue
+                val motionScore = (1f - distance / (oldDiag * 2f)).coerceIn(0f, 1f)
+                val identityScore = ((similarity + 1f) * 0.5f).coerceIn(0f, 1f)
+                val score = overlap * IOU_WEIGHT +
+                    motionScore * MOTION_WEIGHT +
+                    identityScore * IDENTITY_WEIGHT
+                candidates += Candidate(trackId, index, score)
             }
         }
-        return result
+
+        // Global greedy assignment ensures a detection cannot be claimed by
+        // two selected tracks, and the strongest identity/geometric pair wins.
+        val assignments = linkedMapOf<Int, Int>()
+        val usedDetections = mutableSetOf<Int>()
+        for (candidate in candidates.sortedByDescending { it.score }) {
+            if (candidate.trackId in assignments || candidate.detectionIndex in usedDetections) continue
+            assignments[candidate.trackId] = candidate.detectionIndex
+            usedDetections += candidate.detectionIndex
+        }
+        return TrackMatch(assignments, embeddings)
+    }
+
+    private fun blendEmbedding(previous: FloatArray, current: FloatArray): FloatArray {
+        require(previous.size == current.size && previous.isNotEmpty())
+        val blended = FloatArray(previous.size) { index ->
+            previous[index] * EMBEDDING_SMOOTHING + current[index] * (1f - EMBEDDING_SMOOTHING)
+        }
+        var normSquared = 0.0
+        for (value in blended) normSquared += value.toDouble() * value.toDouble()
+        if (normSquared <= 1e-20) return current.copyOf()
+        val norm = kotlin.math.sqrt(normSquared).toFloat()
+        for (index in blended.indices) blended[index] /= norm
+        previous.fill(0f)
+        return blended
     }
 
     private fun detect(frameBgr: Mat): List<ScrfdDecoder.Detection> {
@@ -260,6 +303,7 @@ internal class AlphaFaceVideoFrameProcessor(
         recognizer.close()
         detector.close()
         sourceEmbedding.fill(0f)
+        tracks.values.forEach { it.embedding.fill(0f) }
         tracks.clear()
     }
 
@@ -272,6 +316,13 @@ internal class AlphaFaceVideoFrameProcessor(
         private const val MAX_MISSED_FRAMES = 8
         private const val MIN_TRACK_IOU = 0.015f
         private const val MAX_CENTER_SHIFT = 0.65f
+        private const val MIN_IDENTITY_SIMILARITY = 0.18f
+        private const val STRONG_IDENTITY_SIMILARITY = 0.48f
+        private const val STRONG_GEOMETRY_IOU = 0.20f
+        private const val IOU_WEIGHT = 0.40f
+        private const val MOTION_WEIGHT = 0.15f
+        private const val IDENTITY_WEIGHT = 0.45f
+        private const val EMBEDDING_SMOOTHING = 0.80f
         private const val MAX_FRAME_PIXELS = 8_000_000L
     }
 }
