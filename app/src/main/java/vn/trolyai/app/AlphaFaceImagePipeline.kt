@@ -169,54 +169,7 @@ internal class AlphaFaceImagePipeline(
         landmarks: List<FaceAlignment.Point>,
         box: FloatArray
     ) {
-        val transform = FaceAlignment.estimateSimilarity(
-            landmarks, FaceAlignment.arcFace128Template(256, 256)
-        )
-        val forward = Mat(2, 3, CvType.CV_64F)
-        val inverse = Mat()
-        val warpedFace = Mat.zeros(targetBgr.rows(), targetBgr.cols(), CvType.CV_8UC3)
-        val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
-        val fullMask = Mat.zeros(targetBgr.rows(), targetBgr.cols(), CvType.CV_8UC1)
-        val blended = Mat()
-        try {
-            forward.put(0, 0, *doubleArrayOf(
-                transform.m00.toDouble(), transform.m01.toDouble(), transform.m02.toDouble(),
-                transform.m10.toDouble(), transform.m11.toDouble(), transform.m12.toDouble()
-            ))
-            Imgproc.invertAffineTransform(forward, inverse)
-            Imgproc.warpAffine(
-                swappedCrop, warpedFace, inverse,
-                Size(targetBgr.cols().toDouble(), targetBgr.rows().toDouble()),
-                Imgproc.INTER_LINEAR, Core.BORDER_CONSTANT, Scalar(0.0, 0.0, 0.0)
-            )
-
-            // Keep the blend region inside the facial oval; feathering is left
-            // to seamlessClone, which also adapts luminance to the target frame.
-            Imgproc.ellipse(
-                cropMask, Point(128.0, 135.0), Size(91.0, 113.0),
-                0.0, 0.0, 360.0, Scalar(255.0), -1
-            )
-            Imgproc.warpAffine(
-                cropMask, fullMask, inverse,
-                Size(targetBgr.cols().toDouble(), targetBgr.rows().toDouble()),
-                Imgproc.INTER_NEAREST, Core.BORDER_CONSTANT, Scalar(0.0)
-            )
-            val center = Point(
-                ((box[0] + box[2]) / 2f).toDouble().coerceIn(1.0, targetBgr.cols() - 2.0),
-                ((box[1] + box[3]) / 2f).toDouble().coerceIn(1.0, targetBgr.rows() - 2.0)
-            )
-            Photo.seamlessClone(
-                warpedFace, targetBgr, fullMask, center, blended, Photo.NORMAL_CLONE
-            )
-            blended.copyTo(targetBgr)
-        } finally {
-            forward.release()
-            inverse.release()
-            warpedFace.release()
-            cropMask.release()
-            fullMask.release()
-            blended.release()
-        }
+        AlphaFaceCompositor.paste(targetBgr, swappedCrop, landmarks)
     }
 
     private fun List<ScrfdDecoder.Point>.toAlignmentPoints(): List<FaceAlignment.Point> {
