@@ -45,6 +45,7 @@ internal class AlphaFaceVideoFrameProcessor(
         val id: Int,
         var box: FloatArray,
         var embedding: FloatArray,
+        var landmarks: List<FaceAlignment.Point>,
         var missedFrames: Int = 0
     )
 
@@ -123,7 +124,10 @@ internal class AlphaFaceVideoFrameProcessor(
         selectedTargetIndices.sorted().forEach { index ->
             val detection = detections[index]
             val embedding = recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
-            tracks[nextTrackId] = Track(nextTrackId, detection.box.copyOf(), embedding)
+            tracks[nextTrackId] = Track(
+                nextTrackId, detection.box.copyOf(), embedding,
+                detection.landmarks.toAlignmentPoints()
+            )
             nextTrackId++
         }
         initialized = true
@@ -159,7 +163,17 @@ internal class AlphaFaceVideoFrameProcessor(
             track.box = detection.box.copyOf()
             track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
             track.missedFrames = 0
-            val landmarks = detection.landmarks.toAlignmentPoints()
+            val rawLandmarks = detection.landmarks.toAlignmentPoints()
+            val faceDiagonal = hypot(
+                (detection.box[2] - detection.box[0]).toDouble(),
+                (detection.box[3] - detection.box[1]).toDouble()
+            ).toFloat().coerceAtLeast(1f)
+            val landmarks = FaceLandmarkSmoother.smooth(
+                track.landmarks, rawLandmarks,
+                currentWeight = LANDMARK_CURRENT_WEIGHT,
+                resetThresholdPx = faceDiagonal * LANDMARK_RESET_DIAGONAL_RATIO
+            )
+            track.landmarks = landmarks
             val crop = FaceCropWarper.warpAlphaFaceBgr(frameBgr, landmarks)
             try {
                 val inference = swapper.swapAlignedCrop(crop, sourceEmbedding)
@@ -313,6 +327,8 @@ internal class AlphaFaceVideoFrameProcessor(
         private const val MOTION_WEIGHT = 0.15f
         private const val IDENTITY_WEIGHT = 0.45f
         private const val EMBEDDING_SMOOTHING = 0.80f
+        private const val LANDMARK_CURRENT_WEIGHT = 0.65f
+        private const val LANDMARK_RESET_DIAGONAL_RATIO = 0.45f
         private const val MAX_FRAME_PIXELS = 8_000_000L
     }
 }
