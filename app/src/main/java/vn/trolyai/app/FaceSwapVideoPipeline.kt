@@ -13,8 +13,8 @@ import java.io.IOException
  *
  * Run process() on a dedicated worker thread. cancel() is safe from another
  * thread; it requests decoder cancellation and the worker performs cleanup.
- * Face detection/replacement, UI integration, and gallery publication are not
- * implemented here.
+ * The optional AI overload performs AlphaFace replacement before EGL encoding.
+ * UI integration, GIF decoding, and gallery publication remain separate work.
  */
 internal class FaceSwapVideoPipeline(
     private val outputDirectory: File,
@@ -57,7 +57,7 @@ internal class FaceSwapVideoPipeline(
      */
     @Throws(IOException::class)
     fun process(request: FaceSwapVideoImporter.Request): Result =
-        process(request, frameProcessor = null, selectedTargetIndices = emptySet())
+        processInternal(request, frameProcessor = null, selectedTargetIndices = emptySet())
 
     /**
      * Full AI path: decode YUV -> BGR -> AlphaFace tracking/swap -> RGB EGL upload
