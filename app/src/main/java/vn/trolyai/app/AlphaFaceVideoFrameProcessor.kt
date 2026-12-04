@@ -235,7 +235,7 @@ internal class AlphaFaceVideoFrameProcessor(
         require(!frame.empty() && frame.channels() == 3 && frame.depth() == CvType.CV_8U) {
             "Khung hình phải là Mat BGR 8-bit có ba kênh."
         }
-        require(frame.cols() in 32..3840 && frame.rows() in 32..2160 &&
+        require(frame.cols() in 32..3840 && frame.rows() in 32..3840 &&
             frame.cols().toLong() * frame.rows() <= MAX_FRAME_PIXELS) {
             "Khung hình vượt giới hạn xử lý hiện tại (tối đa 4K hoặc 8 MP)."
         }
