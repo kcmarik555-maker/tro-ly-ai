@@ -224,6 +224,78 @@ internal class OnnxModelSession(
         }
     }
 
+    /**
+     * Runs a graph with multiple named FLOAT inputs and copies named FLOAT
+     * outputs before closing the native result. Input order is irrelevant:
+     * every tensor is associated with its explicit ONNX input name.
+     */
+    fun runNamedFloatInputs(
+        inputs: Map<String, Pair<FloatBuffer, LongArray>>,
+        expectedOutputNames: List<String>
+    ): Map<String, FloatArray> {
+        check(!closed.get()) { "ONNX session đã đóng." }
+        require(inputs.isNotEmpty()) { "Không có tensor đầu vào." }
+        require(inputs.keys == session.inputNames) {
+            "Tên tensor đầu vào không khớp mô hình. Cần: ${session.inputNames.joinToString()}, nhận: ${inputs.keys.joinToString()}."
+        }
+        require(expectedOutputNames.isNotEmpty() &&
+            expectedOutputNames.toSet().size == expectedOutputNames.size) {
+            "Danh sách tên đầu ra rỗng hoặc trùng lặp."
+        }
+        require(session.outputNames.containsAll(expectedOutputNames)) {
+            "Thiếu đầu ra ONNX. Có: ${session.outputNames.joinToString()}, cần: ${expectedOutputNames.joinToString()}."
+        }
+        val tensors = linkedMapOf<String, ai.onnxruntime.OnnxTensor>()
+        try {
+            inputs.forEach { (name, input) ->
+                val (buffer, shape) = input
+                require(shape.isNotEmpty() && shape.all { it > 0L }) {
+                    "Shape đầu vào '$name' phải có kích thước dương."
+                }
+                val count = shape.fold(1L) { acc, dim -> Math.multiplyExact(acc, dim) }
+                require(buffer.remaining().toLong() == count) {
+                    "Số phần tử đầu vào '$name' không khớp shape."
+                }
+                tensors[name] = ai.onnxruntime.OnnxTensor.createTensor(
+                    environment, buffer.duplicate(), shape
+                )
+            }
+            session.run(tensors).use { result ->
+                val copied = linkedMapOf<String, FloatArray>()
+                expectedOutputNames.forEach { name ->
+                    val value = result.get(name).orElseThrow {
+                        IllegalStateException("Không có tensor đầu ra '$name'.")
+                    }
+                    val output = value as? ai.onnxruntime.OnnxTensor
+                        ?: throw IllegalStateException("Đầu ra '$name' không phải tensor.")
+                    val info = output.info as? TensorInfo
+                        ?: throw IllegalStateException("Không đọc được metadata đầu ra '$name'.")
+                    require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
+                        "Đầu ra '$name' phải là FLOAT, nhận ${info.type}."
+                    }
+                    require(info.shape.isNotEmpty() && info.shape.all { it > 0L }) {
+                        "Đầu ra '$name' có shape động hoặc không hợp lệ: ${info.shape.contentToString()}."
+                    }
+                    val buffer = output.floatBuffer
+                        ?: throw IllegalStateException("Không đọc được dữ liệu FLOAT của '$name'.")
+                    val values = FloatArray(buffer.remaining())
+                    buffer.get(values)
+                    val count = info.shape.fold(1L) { acc, dim -> Math.multiplyExact(acc, dim) }
+                    require(values.size.toLong() == count) {
+                        "Kích thước dữ liệu đầu ra '$name' không khớp shape."
+                    }
+                    require(values.all { it.isFinite() }) {
+                        "Đầu ra '$name' chứa giá trị không hữu hạn."
+                    }
+                    copied[name] = values
+                }
+                return copied
+            }
+        } finally {
+            tensors.values.forEach { runCatching { it.close() } }
+        }
+    }
+
     override fun close() {
         if (closed.compareAndSet(false, true)) {
             try {
