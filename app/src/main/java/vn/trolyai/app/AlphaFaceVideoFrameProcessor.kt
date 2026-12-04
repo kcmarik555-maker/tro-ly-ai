@@ -252,18 +252,8 @@ internal class AlphaFaceVideoFrameProcessor(
         return blended
     }
 
-    private fun detect(frameBgr: Mat): List<ScrfdDecoder.Detection> {
-        val rgba = Mat()
-        val bitmap = Bitmap.createBitmap(frameBgr.cols(), frameBgr.rows(), Bitmap.Config.ARGB_8888)
-        try {
-            Imgproc.cvtColor(frameBgr, rgba, Imgproc.COLOR_BGR2RGBA)
-            Utils.matToBitmap(rgba, bitmap)
-            return detector.detect(bitmap)
-        } finally {
-            bitmap.recycle()
-            rgba.release()
-        }
-    }
+    private fun detect(frameBgr: Mat): List<ScrfdDecoder.Detection> =
+        detector.detect(frameBgr)
 
     private fun compositeCrop(
         targetBgr: Mat,
