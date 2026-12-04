@@ -1987,7 +1987,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     put("videoMime", android.media.MediaFormat.MIMETYPE_VIDEO_AVC)
                     put("audioMime", JSONObject.NULL)
                     put("mode", faceSwapMode.name.lowercase())
-                    put("message", "Đã chuyển GIF thành MP4 không âm thanh ở 20 fps (\${result.frameCount} khung hình). Có thể nhận diện, chọn khuôn mặt và chạy AlphaFace.")
+                    put("message", "Đã chuyển GIF thành MP4 không âm thanh ở 20 fps (${result.frameCount} khung hình). Có thể nhận diện, chọn khuôn mặt và chạy AlphaFace.")
                 }
                 post("onFaceSwapVideoReady", info.toString())
                 post("onFaceSwapVideoStatus", info.getString("message"))
