@@ -92,18 +92,21 @@ internal object AlphaFaceCompositor {
             if (right <= left || bottom <= top) return
 
             val roi = Rect(left, top, right - left, bottom - top)
-            targetRoi = targetBgr.submat(roi)
+            val destinationRoi = targetBgr.submat(roi)
+            targetRoi = destinationRoi
 
             // Convert crop -> full-frame coordinates into crop -> ROI coordinates.
             adjustedCropToRoi.put(0, 0, *doubleArrayOf(
                 matrix[0], matrix[1], matrix[2] - left,
                 matrix[3], matrix[4], matrix[5] - top
             ))
-            frameFaceRoi = Mat()
-            frameMaskRoi = Mat()
+            val faceRoi = Mat()
+            val maskRoi = Mat()
+            frameFaceRoi = faceRoi
+            frameMaskRoi = maskRoi
 
             Imgproc.warpAffine(
-                swappedCropBgr, frameFaceRoi, adjustedCropToRoi,
+                swappedCropBgr, faceRoi, adjustedCropToRoi,
                 Size(roi.width.toDouble(), roi.height.toDouble()),
                 Imgproc.INTER_LINEAR, org.opencv.core.Core.BORDER_REPLICATE
             )
@@ -116,7 +119,7 @@ internal object AlphaFaceCompositor {
             )
             Imgproc.GaussianBlur(cropMask, cropMask, Size(0.0, 0.0), 9.0)
             Imgproc.warpAffine(
-                cropMask, frameMaskRoi, adjustedCropToRoi,
+                cropMask, maskRoi, adjustedCropToRoi,
                 Size(roi.width.toDouble(), roi.height.toDouble()),
                 Imgproc.INTER_LINEAR, org.opencv.core.Core.BORDER_CONSTANT, Scalar(0.0)
             )
@@ -125,13 +128,13 @@ internal object AlphaFaceCompositor {
             val target = ByteArray(Math.multiplyExact(pixelCount, 3))
             val face = ByteArray(target.size)
             val alpha = ByteArray(pixelCount)
-            check(targetRoi.get(0, 0, target) == target.size) {
+            check(destinationRoi.get(0, 0, target) == target.size) {
                 "Không đọc đủ vùng ảnh đích."
             }
-            check(frameFaceRoi.get(0, 0, face) == face.size) {
+            check(faceRoi.get(0, 0, face) == face.size) {
                 "Không đọc đủ vùng ảnh đã hoán đổi."
             }
-            check(frameMaskRoi.get(0, 0, alpha) == alpha.size) {
+            check(maskRoi.get(0, 0, alpha) == alpha.size) {
                 "Không đọc đủ mặt nạ ghép."
             }
 
@@ -148,7 +151,7 @@ internal object AlphaFaceCompositor {
                     ).toByte()
                 }
             }
-            check(targetRoi.put(0, 0, target) == target.size) {
+            check(destinationRoi.put(0, 0, target) == target.size) {
                 "Không ghi đủ vùng ảnh sau khi ghép khuôn mặt."
             }
         } finally {
