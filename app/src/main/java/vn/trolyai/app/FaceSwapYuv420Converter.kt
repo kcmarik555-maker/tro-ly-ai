@@ -1,5 +1,6 @@
 package vn.trolyai.app
 
+import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.Image
 import org.opencv.core.CvType
@@ -21,7 +22,7 @@ internal object FaceSwapYuv420Converter {
 
     @Throws(IOException::class)
     fun toBgr(image: Image): Mat {
-        if (image.format != 35) {
+        if (image.format != ImageFormat.YUV_420_888) {
             throw IOException("Decoder phải cung cấp ảnh YUV_420_888.")
         }
         if (image.planes.size != 3) {
@@ -93,7 +94,10 @@ internal object FaceSwapYuv420Converter {
         val packed = Mat(height + height / 2, width, CvType.CV_8UC1)
         val bgr = Mat()
         try {
-            packed.put(0, 0, nv21)
+            val copied = packed.put(0, 0, nv21)
+            if (copied != nv21.size) {
+                throw IOException("Không sao chép đủ dữ liệu YUV vào bộ đệm OpenCV.")
+            }
             Imgproc.cvtColor(packed, bgr, Imgproc.COLOR_YUV2BGR_NV21)
             if (bgr.empty() || bgr.cols() != width || bgr.rows() != height || bgr.channels() != 3) {
                 throw IOException("Không chuyển được khung hình YUV sang BGR.")
