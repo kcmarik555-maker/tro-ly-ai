@@ -21,7 +21,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <body>
 <main>
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h1>Face Swap</h1><button type="button" class="pick" id="backHome" style="width:auto;padding:10px 13px">← Trở về</button></div>
- <p class="status" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">Lưu ý: đã nối pipeline AlphaFace thử nghiệm cho ảnh tĩnh. Video chưa được hoán đổi.</p>
+ <p class="status" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">Ảnh tĩnh có pipeline AlphaFace thử nghiệm. Video mới có các thành phần xử lý khung hình; chưa tích hợp xuất video hoán đổi hoàn chỉnh.</p>
 <p class="sub">Thay khuôn mặt · nhận diện cục bộ, đang phát triển</p>
 <section class="card">
 <label>1. Ảnh khuôn mặt nguồn</label>
@@ -43,14 +43,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p id="videoStatus" class="status" aria-live="polite">Chưa chọn video.</p>
 </section>
 <section class="card">
-<label>4. Kiểm tra mô hình ONNX cá nhân (thử nghiệm)</label>
-<p class="status">Chọn tệp .onnx từ nguồn bạn có quyền sử dụng. Tệp được sao chép vào vùng riêng của ứng dụng (tối đa 1 GB). Bài thử chỉ kiểm tra metadata và chạy tensor FLOAT toàn số 0 trên CPU; nó không tự nhận diện vai trò mô hình, không tạo ảnh và không hoán đổi danh tính.</p>
-<button id="pickOnnxModel" class="pick" type="button">Chọn tệp mô hình ONNX</button>
-<button id="benchmarkOnnxModel" class="pick" type="button" style="margin-top:8px">Kiểm tra và chạy thử ONNX trên CPU</button>
-<pre id="onnxStatus" class="status" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px" aria-live="polite">Chưa chọn mô hình.</pre>
-</section>
-<section class="card">
-<label>5. Kết quả nhận diện khuôn mặt</label>
+<label>4. Mô hình và nhận diện khuôn mặt</label>
 <p class="status">SCRFD tìm khuôn mặt, ArcFace tạo embedding danh tính và AlphaFace tạo khuôn mặt thay thế. Xử lý cục bộ trên CPU.</p>
 <button id="downloadModel" class="pick" type="button">Tải mô hình SCRFD nhận diện khuôn mặt (3,3 MB)</button>
 <p id="modelStatus" class="status" aria-live="polite">SCRFD chỉ phát hiện khuôn mặt; chưa tự hoán đổi danh tính.</p>
@@ -76,9 +69,6 @@ document.getElementById('pickVideo').addEventListener('click',()=>{if(window.And
 videoFile.addEventListener('change',()=>{const f=videoFile.files?.[0];if(f)videoStatus.textContent='Đã chọn '+f.name+' ('+(f.size/1024/1024).toFixed(1)+' MB). Cần ứng dụng Android để kiểm tra và nhập video.';});
 
 document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Auto: GPU chỉ dùng khi backend được kiểm tra; nếu không sẽ chuyển CPU.':m==='cpu'?'CPU: chế độ dự phòng ổn định.':'GPU: chỉ dùng khi đã xác minh tương thích.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
-document.getElementById('pickOnnxModel').addEventListener('click',()=>{if(window.Android?.pickFaceSwapOnnxModel)Android.pickFaceSwapOnnxModel();else document.getElementById('onnxStatus').textContent='Chức năng nhập ONNX cần ứng dụng Android.';});
-document.getElementById('benchmarkOnnxModel').addEventListener('click',()=>{if(window.Android?.benchmarkFaceSwapOnnxModel)Android.benchmarkFaceSwapOnnxModel();else document.getElementById('onnxStatus').textContent='Chức năng kiểm tra ONNX cần ứng dụng Android.';});
-window.onFaceSwapOnnxStatus=function(message){document.getElementById('onnxStatus').textContent=String(message||'');};
 document.getElementById('downloadModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapLandmarkerModel)Android.downloadFaceSwapLandmarkerModel();else document.getElementById('modelStatus').textContent='Chức năng tải mô hình cần ứng dụng Android.';});
 document.getElementById('downloadArcFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapArcFaceModel)Android.downloadFaceSwapArcFaceModel();else document.getElementById('arcFaceStatus').textContent='Chức năng tải ArcFace cần ứng dụng Android.';});
 document.getElementById('downloadAlphaFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapAlphaFaceModel)Android.downloadFaceSwapAlphaFaceModel();else document.getElementById('alphaFaceStatus').textContent='Chức năng tải AlphaFace cần ứng dụng Android.';});
