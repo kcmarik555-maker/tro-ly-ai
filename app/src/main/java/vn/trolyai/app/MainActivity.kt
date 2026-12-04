@@ -1204,7 +1204,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
                 return
             }
-            active.cancel()
+            active?.cancel()
             post("onFaceSwapVideoStatus", "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ...")
         }
 
