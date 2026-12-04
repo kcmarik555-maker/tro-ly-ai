@@ -83,9 +83,9 @@ internal class AlphaFaceVideoFrameProcessor(
             sourceEmbedding = openedRecognizer.embedRaw(
                 sourceBgr, sourceFaces[sourceFaceIndex].landmarks.toAlignmentPoints()
             )
-            detector = openedDetector
-            recognizer = openedRecognizer
-            swapper = openedSwapper
+            detector = openedDetector ?: error("SCRFD chưa khởi tạo.")
+            recognizer = openedRecognizer ?: error("ArcFace chưa khởi tạo.")
+            swapper = openedSwapper ?: error("AlphaFace chưa khởi tạo.")
         } catch (failure: Exception) {
             openedSwapper?.close()
             openedRecognizer?.close()
