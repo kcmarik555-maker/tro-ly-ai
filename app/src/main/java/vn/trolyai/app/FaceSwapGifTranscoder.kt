@@ -12,6 +12,7 @@ import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
@@ -42,6 +43,7 @@ internal class FaceSwapGifTranscoder(
         private const val MAX_DURATION_MS = 60_000L
         private const val MAX_FRAMES = MAX_DURATION_MS * FRAME_RATE / 1_000L
         private const val MAX_DIMENSION = 1280
+        private const val MAX_SOURCE_PIXELS = 16_000_000L
     }
 
     @Volatile private var cancelRequested = false
@@ -88,14 +90,28 @@ internal class FaceSwapGifTranscoder(
                     output.fd.sync()
                 }
             }
-            if (inputFile.length() <= 0L) throw IOException("Tệp GIF rỗng.")
+            if (inputFile.length() < 10L) throw IOException("Tệp GIF quá ngắn hoặc không hợp lệ.")
+            val header = RandomAccessFile(inputFile, "r").use { file ->
+                val bytes = ByteArray(10)
+                file.readFully(bytes)
+                val signature = String(bytes, 0, 6, Charsets.US_ASCII)
+                if (signature != "GIF87a" && signature != "GIF89a") {
+                    throw IOException("Tệp không có chữ ký GIF87a/GIF89a hợp lệ.")
+                }
+                val width = (bytes[6].toInt() and 0xff) or ((bytes[7].toInt() and 0xff) shl 8)
+                val height = (bytes[8].toInt() and 0xff) or ((bytes[9].toInt() and 0xff) shl 8)
+                if (width !in 2..8192 || height !in 2..8192 ||
+                    width.toLong() * height.toLong() > MAX_SOURCE_PIXELS
+                ) throw IOException("Kích thước GIF vượt giới hạn 16 MP.")
+                width to height
+            }
             val movie = inputFile.inputStream().use { stream ->
                 Movie.decodeStream(stream)
             } ?: throw IOException("Không giải mã được GIF. Hãy chọn tệp GIF hợp lệ.")
             val sourceWidth = movie.width()
             val sourceHeight = movie.height()
             val durationMs = movie.duration().toLong()
-            if (sourceWidth !in 2..8192 || sourceHeight !in 2..8192) {
+            if (sourceWidth != header.first || sourceHeight != header.second || sourceWidth !in 2..8192 || sourceHeight !in 2..8192) {
                 throw IOException("Kích thước GIF không hợp lệ hoặc quá lớn.")
             }
             if (durationMs !in 1..MAX_DURATION_MS) {
