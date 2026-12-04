@@ -974,6 +974,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } else {
                             result.put("arcFaceReady", false)
                         }
+                        result.put("alphaFaceReady", alphaFaceModelStore.isReady())
                         post("onFaceSwapDetectionResult", result.toString())
                         val statusText = when {
                             sourceFaces.isEmpty() || targetFaces.isEmpty() ->
@@ -1011,8 +1012,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapStatus", "Danh sách khuôn mặt đích không hợp lệ: " + (e.message ?: ""))
                 return
             }
-            if (sourceFaceIndex !in 0..4 || targetIndices.any { it !in 0..4 }) {
-                post("onFaceSwapStatus", "Lựa chọn khuôn mặt nằm ngoài phạm vi hỗ trợ.")
+            if (sourceFaceIndex < 0 || targetIndices.any { it < 0 }) {
+                post("onFaceSwapStatus", "Lựa chọn khuôn mặt không hợp lệ.")
                 return
             }
             latestFaceSwapOutputPath = null
