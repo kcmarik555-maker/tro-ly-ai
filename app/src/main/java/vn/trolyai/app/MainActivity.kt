@@ -1533,9 +1533,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ." }
         var sample = 1
         while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
-        return android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply {
+        val decoded = android.graphics.BitmapFactory.decodeFile(file.absolutePath, android.graphics.BitmapFactory.Options().apply {
             inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
         }) ?: throw java.io.IOException("Không giải mã được ảnh để nhận diện.")
+        val orientation = try {
+            androidx.exifinterface.media.ExifInterface(file.absolutePath).getAttributeInt(
+                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+            )
+        } catch (_: Exception) {
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+        }
+        val matrix = android.graphics.Matrix()
+        when (orientation) {
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(270f); matrix.postScale(-1f, 1f) }
+            androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+        }
+        if (matrix.isIdentity) return decoded
+        val oriented = android.graphics.Bitmap.createBitmap(
+            decoded, 0, 0, decoded.width, decoded.height, matrix, true
+        )
+        if (oriented !== decoded) decoded.recycle()
+        return oriented
     }
 
     private fun detectionsToJson(detections: List<ScrfdDecoder.Detection>): JSONArray = JSONArray().apply {
