@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val faceLandmarkerModelStore by lazy { FaceLandmarkerModelStore(applicationContext) }
     private val scrfdModelStore by lazy { ScrfdModelStore(applicationContext) }
     private val arcFaceModelStore by lazy { ArcFaceModelStore(applicationContext) }
+    private val alphaFaceModelStore by lazy { AlphaFaceModelStore(applicationContext) }
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
@@ -866,6 +867,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        @JavascriptInterface fun downloadFaceSwapAlphaFaceModel() {
+            post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace 256 (khoảng 556 MB). Tệp chỉ lưu trong bộ nhớ riêng của ứng dụng...")
+            mediaExecutor.execute {
+                try {
+                    alphaFaceModelStore.download { received, total ->
+                        if (received == total || received % (4L * 1024L * 1024L) < 256L * 1024L) {
+                            post("onFaceSwapAlphaFaceStatus", "Đang tải AlphaFace: ${(received * 100 / total).toInt()}%")
+                        }
+                    }
+                    post("onFaceSwapAlphaFaceStatus", "AlphaFace đã tải và xác minh SHA-256. Có thể chạy hoán đổi ảnh.")
+                } catch (e: Exception) {
+                    post("onFaceSwapAlphaFaceStatus", "Không tải được AlphaFace: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
         @JavascriptInterface fun saveFaceSwapToGallery() {
             val path = latestFaceSwapOutputPath
             if (path.isNullOrBlank()) {
@@ -974,6 +990,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     sourceRgba?.release(); targetRgba?.release()
                     sourceBgr?.release(); targetBgr?.release()
                     sourceBitmap?.recycle(); targetBitmap?.recycle()
+                }
+            }
+        }
+        @JavascriptInterface fun runAlphaFaceSwap(sourceFaceIndex: Int, targetIndicesJson: String) {
+            val request = faceSwapRequest
+            if (request == null) {
+                post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích trước.")
+                return
+            }
+            if (!scrfdModelStore.isReady() || !arcFaceModelStore.isReady() || !alphaFaceModelStore.isReady()) {
+                post("onFaceSwapStatus", "Cần tải và xác minh đủ SCRFD, ArcFace và AlphaFace trước khi hoán đổi.")
+                return
+            }
+            val targetIndices = try {
+                val array = JSONArray(targetIndicesJson)
+                require(array.length() in 1..5) { "Chọn từ 1 đến 5 khuôn mặt đích." }
+                (0 until array.length()).map { array.getInt(it) }.toSet()
+            } catch (e: Exception) {
+                post("onFaceSwapStatus", "Danh sách khuôn mặt đích không hợp lệ: " + (e.message ?: ""))
+                return
+            }
+            if (sourceFaceIndex !in 0..4 || targetIndices.any { it !in 0..4 }) {
+                post("onFaceSwapStatus", "Lựa chọn khuôn mặt nằm ngoài phạm vi hỗ trợ.")
+                return
+            }
+            latestFaceSwapOutputPath = null
+            post("onFaceSwapStatus", "Đang chạy SCRFD → ArcFace → AlphaFace → inverse warp/composite trên thiết bị...")
+            mediaExecutor.execute {
+                var sourceBitmap: android.graphics.Bitmap? = null
+                var targetBitmap: android.graphics.Bitmap? = null
+                try {
+                    sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
+                    targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
+                    val pipeline = AlphaFaceImagePipeline(
+                        scrfdModelStore.modelFile,
+                        arcFaceModelStore.modelFile,
+                        alphaFaceModelStore.modelFile,
+                        File(filesDir, "face_swap/results")
+                    )
+                    val result = pipeline.process(
+                        sourceBitmap!!, targetBitmap!!, sourceFaceIndex, targetIndices
+                    )
+                    latestFaceSwapOutputPath = result.outputFile.absolutePath
+                    val payload = JSONObject().apply {
+                        put("previewData", faceSwapPreviewDataUri(result.outputFile))
+                        put("fileName", result.outputFile.name)
+                        put("sourceFaceIndex", sourceFaceIndex)
+                        put("targetFaceIndices", JSONArray(result.swappedTargetIndices))
+                        put("message", "AlphaFace đã xử lý ${result.swappedTargetIndices.size} khuôn mặt đích.")
+                    }
+                    post("onFaceSwapComplete", payload.toString())
+                    post("onFaceSwapStatus", "Hoàn tất hoán đổi ảnh bằng AlphaFace. Hãy kiểm tra kỹ kết quả trước khi lưu.")
+                } catch (e: Exception) {
+                    post("onFaceSwapStatus", "Face Swap thất bại: " + (e.message ?: "lỗi không rõ"))
+                } finally {
+                    sourceBitmap?.recycle()
+                    targetBitmap?.recycle()
                 }
             }
         }
