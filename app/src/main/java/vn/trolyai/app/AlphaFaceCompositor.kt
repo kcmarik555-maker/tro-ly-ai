@@ -35,7 +35,7 @@ internal object AlphaFaceCompositor {
         require(!swappedCropBgr.empty() && swappedCropBgr.type() == CvType.CV_8UC3)
         require(swappedCropBgr.cols() == 256 && swappedCropBgr.rows() == 256)
 
-        val transform = FaceAlignment.estimateSimilarity(
+        val transform = FaceAlignment.estimateSimilarityRobust(
             landmarks, FaceAlignment.arcFace128Template(256, 256)
         )
         val cropToFrame = Mat(2, 3, CvType.CV_64F)
