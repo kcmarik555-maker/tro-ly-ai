@@ -53,6 +53,9 @@ internal class FaceSwapGifTranscoder(
     @Throws(IOException::class)
     fun transcode(uri: Uri, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result {
         cancelRequested = false
+        if (!org.opencv.android.OpenCVLoader.initLocal()) {
+            throw IOException("Không khởi tạo được OpenCV để chuyển khung hình GIF.")
+        }
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
             throw IOException("Không tạo được vùng cache GIF.")
         }
