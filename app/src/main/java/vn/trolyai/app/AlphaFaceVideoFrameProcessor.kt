@@ -261,8 +261,15 @@ internal class AlphaFaceVideoFrameProcessor(
                 ((box[0] + box[2]) / 2f).toDouble().coerceIn(1.0, targetBgr.cols() - 2.0),
                 ((box[1] + box[3]) / 2f).toDouble().coerceIn(1.0, targetBgr.rows() - 2.0)
             )
-            Photo.seamlessClone(warpedFace, targetBgr, fullMask, center, blended, Photo.NORMAL_CLONE)
-            blended.copyTo(targetBgr)
+            try {
+                Photo.seamlessClone(warpedFace, targetBgr, fullMask, center, blended, Photo.NORMAL_CLONE)
+                blended.copyTo(targetBgr)
+            } catch (_: org.opencv.core.CvException) {
+                // seamlessClone can reject masks near frame boundaries or with
+                // degenerate geometry. Keep the processed face rather than
+                // aborting the entire video; masked copy avoids black warp borders.
+                warpedFace.copyTo(targetBgr, fullMask)
+            }
         } finally {
             forward.release()
             inverse.release()
