@@ -18,7 +18,7 @@ internal object FaceCropWarper {
         require(frameBgr.type() == CvType.CV_8UC3) {
             "Ảnh căn chỉnh phải là BGR 8-bit, 3 kênh."
         }
-        val transform = FaceAlignment.estimateSimilarity(
+        val transform = FaceAlignment.estimateSimilarityRobust(
             landmarks,
             FaceAlignment.arcFace128Template(256, 256)
         )
