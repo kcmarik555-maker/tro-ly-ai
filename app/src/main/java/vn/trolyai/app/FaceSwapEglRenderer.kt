@@ -6,6 +6,8 @@ import android.opengl.EGL14
 import android.opengl.EGLExt
 import android.opengl.GLES20
 import android.view.Surface
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -42,6 +44,12 @@ internal class FaceSwapEglRenderer(
                 vTexCoord = aTexCoord;
             }
         """
+        private const val RGB_FRAGMENT_SHADER = """
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform sampler2D uRgb;
+            void main() { gl_FragColor = texture2D(uRgb, vTexCoord); }
+        """
         private const val FRAGMENT_SHADER = """
             precision mediump float;
             varying vec2 vTexCoord;
@@ -70,6 +78,14 @@ internal class FaceSwapEglRenderer(
     private var context = EGL14.EGL_NO_CONTEXT
     private var eglSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
+    private var rgbProgram = 0
+    private var rgbTexture = 0
+    private var rgbSamplerLocation = -1
+    private var rgbPositionLocation = -1
+    private var rgbTexCoordLocation = -1
+    private var rgbTextureWidth = 0
+    private var rgbTextureHeight = 0
+    private var rgbStaging = ByteBuffer.allocateDirect(0)
     private var maxTextureSize = 0
     private var positionAttributeLocation = -1
     private var textureAttributeLocation = -1
@@ -222,6 +238,88 @@ internal class FaceSwapEglRenderer(
     }
 
     /**
+     * Render an already processed BGR frame to the encoder.
+     * The input Mat is borrowed and is never retained or released by this renderer.
+     */
+    @Throws(IOException::class)
+    fun renderBgr(frameBgr: Mat, presentationTimeUs: Long, rotationDegrees: Int = 0) {
+        checkThread()
+        check(!eglClosed && !closed) { "EGL renderer đã đóng." }
+        if (frameBgr.empty() || frameBgr.channels() != 3 || frameBgr.depth() != org.opencv.core.CvType.CV_8U ||
+            frameBgr.cols() !in 2..3840 || frameBgr.rows() !in 2..3840 ||
+            frameBgr.cols().toLong() * frameBgr.rows().toLong() > 8_000_000L
+        ) throw IOException("Khung hình BGR đầu vào không hợp lệ hoặc vượt 8 MP.")
+        if (presentationTimeUs < 0L || rotationDegrees !in setOf(0, 90, 180, 270) ||
+            presentationTimeUs <= lastPresentationTimeUs
+        ) throw IOException("Timestamp hoặc góc xoay khung hình không hợp lệ.")
+        val presentationTimeNs = try { Math.multiplyExact(presentationTimeUs, 1_000L) }
+            catch (_: ArithmeticException) { throw IOException("Timestamp EGL vượt giới hạn.") }
+        val width = frameBgr.cols()
+        val height = frameBgr.rows()
+        if (width > maxTextureSize || height > maxTextureSize) throw IOException("Khung hình vượt giới hạn texture GLES.")
+        val rgb = Mat()
+        try {
+            Imgproc.cvtColor(frameBgr, rgb, Imgproc.COLOR_BGR2RGB)
+            val byteCount = try { Math.multiplyExact(Math.multiplyExact(width, height), 3) }
+                catch (_: ArithmeticException) { throw IOException("Kích thước RGB vượt giới hạn.") }
+            val bytes = ByteArray(byteCount)
+            if (rgb.get(0, 0, bytes) != byteCount) throw IOException("Không đọc đủ dữ liệu RGB từ khung hình.")
+            if (rgbStaging.capacity() < byteCount) rgbStaging = ByteBuffer.allocateDirect(byteCount)
+            rgbStaging.clear()
+            rgbStaging.put(bytes)
+            rgbStaging.flip()
+            bytes.fill(0)
+            GLES20.glViewport(0, 0, outputWidth, outputHeight)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            GLES20.glUseProgram(rgbProgram)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rgbTexture)
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            if (rgbTextureWidth != width || rgbTextureHeight != height) {
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGB, width, height, 0, GLES20.GL_RGB, GLES20.GL_UNSIGNED_BYTE, null)
+                checkGl("Cấp phát texture RGB")
+                rgbTextureWidth = width
+                rgbTextureHeight = height
+            }
+            GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height, GLES20.GL_RGB, GLES20.GL_UNSIGNED_BYTE, rgbStaging)
+            checkGl("Tải khung hình RGB")
+            GLES20.glUniform1i(rgbSamplerLocation, 0)
+            positionBuffer.position(0)
+            textureBuffer.position(0)
+            GLES20.glEnableVertexAttribArray(rgbPositionLocation)
+            GLES20.glVertexAttribPointer(rgbPositionLocation, 2, GLES20.GL_FLOAT, false, 0, positionBuffer)
+            GLES20.glEnableVertexAttribArray(rgbTexCoordLocation)
+            GLES20.glVertexAttribPointer(rgbTexCoordLocation, 2, GLES20.GL_FLOAT, false, 0, textureBuffer)
+            val sourceWidth = if (rotationDegrees == 90 || rotationDegrees == 270) height else width
+            val sourceHeight = if (rotationDegrees == 90 || rotationDegrees == 270) width else height
+            val sourceAspect = sourceWidth.toFloat() / sourceHeight.toFloat()
+            val outputAspect = outputWidth.toFloat() / outputHeight.toFloat()
+            val scaleX = if (sourceAspect > outputAspect) 1f else sourceAspect / outputAspect
+            val scaleY = if (sourceAspect > outputAspect) outputAspect / sourceAspect else 1f
+            rotatedTextureCoords(rotationDegrees, rotatedCoords)
+            transformedPositionBuffer.clear()
+            transformedPositionBuffer.put(floatArrayOf(-scaleX, -scaleY, scaleX, -scaleY, -scaleX, scaleY, scaleX, scaleY))
+            transformedPositionBuffer.position(0)
+            transformedTextureBuffer.clear()
+            transformedTextureBuffer.put(rotatedCoords)
+            transformedTextureBuffer.position(0)
+            GLES20.glVertexAttribPointer(rgbPositionLocation, 2, GLES20.GL_FLOAT, false, 0, transformedPositionBuffer)
+            GLES20.glVertexAttribPointer(rgbTexCoordLocation, 2, GLES20.GL_FLOAT, false, 0, transformedTextureBuffer)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            checkGl("Vẽ khung hình đã hoán đổi")
+            if (!EGLExt.eglPresentationTimeANDROID(display, eglSurface, presentationTimeNs)) throw IOException("Không đặt được timestamp khung hình đã hoán đổi.")
+            if (!EGL14.eglSwapBuffers(display, eglSurface)) throw IOException("Không gửi được khung hình đã hoán đổi tới encoder.")
+            lastPresentationTimeUs = presentationTimeUs
+        } catch (failure: Exception) {
+            if (failure is IOException) throw failure
+            throw IOException("Render khung hình BGR đã xử lý thất bại.", failure)
+        } finally {
+            rgb.release()
+        }
+    }
+
+    /**
      * Destroy EGL resources but keep the Java encoder input Surface alive.
      * Call this after the last eglSwapBuffers() and before signaling encoder EOS.
      */
@@ -285,6 +383,20 @@ internal class FaceSwapEglRenderer(
         maxTextureSize = maxTexture[0]
         if (maxTextureSize <= 0) throw IOException("Không đọc được giới hạn kích thước texture GLES.")
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        rgbProgram = createProgram(VERTEX_SHADER, RGB_FRAGMENT_SHADER)
+        rgbPositionLocation = GLES20.glGetAttribLocation(rgbProgram, "aPosition")
+        rgbTexCoordLocation = GLES20.glGetAttribLocation(rgbProgram, "aTexCoord")
+        rgbSamplerLocation = GLES20.glGetUniformLocation(rgbProgram, "uRgb")
+        if (rgbPositionLocation < 0 || rgbTexCoordLocation < 0 || rgbSamplerLocation < 0) throw IOException("Shader RGB thiếu thuộc tính hoặc sampler.")
+        val rgbTextureIds = IntArray(1)
+        GLES20.glGenTextures(1, rgbTextureIds, 0)
+        rgbTexture = rgbTextureIds[0]
+        if (rgbTexture == 0) throw IOException("Không cấp phát được texture RGB.")
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rgbTexture)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         positionAttributeLocation = GLES20.glGetAttribLocation(program, "aPosition")
         textureAttributeLocation = GLES20.glGetAttribLocation(program, "aTexCoord")
         if (positionAttributeLocation < 0 || textureAttributeLocation < 0) {
@@ -481,7 +593,9 @@ internal class FaceSwapEglRenderer(
                 EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
             ) {
                 if (textures.any { it != 0 }) GLES20.glDeleteTextures(textures.size, textures, 0)
+                if (rgbTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(rgbTexture), 0)
                 if (program != 0) GLES20.glDeleteProgram(program)
+                if (rgbProgram != 0) GLES20.glDeleteProgram(rgbProgram)
             }
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, eglSurface)
@@ -490,6 +604,11 @@ internal class FaceSwapEglRenderer(
         }
         textures.fill(0)
         program = 0
+        rgbProgram = 0
+        rgbTexture = 0
+        rgbTextureWidth = 0
+        rgbTextureHeight = 0
+        rgbStaging = ByteBuffer.allocateDirect(0)
         textureWidths.fill(0)
         textureHeights.fill(0)
         display = EGL14.EGL_NO_DISPLAY
