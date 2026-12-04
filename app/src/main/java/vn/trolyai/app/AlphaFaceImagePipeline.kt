@@ -1,13 +1,11 @@
 package vn.trolyai.app
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.MatOfPoint
 import org.opencv.core.Point
 import org.opencv.core.Scalar
 import org.opencv.core.Size
@@ -68,6 +66,12 @@ internal class AlphaFaceImagePipeline(
         }
         require(sourceBitmap.width > 0 && sourceBitmap.height > 0 &&
             targetBitmap.width > 0 && targetBitmap.height > 0) { "Kích thước ảnh không hợp lệ." }
+        val maxPixels = 6_000_000L
+        require(sourceBitmap.width.toLong() * sourceBitmap.height <= maxPixels &&
+            targetBitmap.width.toLong() * targetBitmap.height <= maxPixels &&
+            maxOf(sourceBitmap.width, sourceBitmap.height, targetBitmap.width, targetBitmap.height) <= 2560) {
+            "Ảnh quá lớn cho xử lý an toàn trên điện thoại; hãy giảm cạnh dài xuống tối đa 2560 px và 6 MP."
+        }
         require(targetFaceIndices.isNotEmpty()) { "Chưa chọn khuôn mặt đích cần thay." }
 
         val sourceBgr = Mat()
@@ -80,12 +84,13 @@ internal class AlphaFaceImagePipeline(
             Imgproc.cvtColor(sourceRgba, sourceBgr, Imgproc.COLOR_RGBA2BGR)
             Imgproc.cvtColor(targetRgba, targetBgr, Imgproc.COLOR_RGBA2BGR)
 
-            val sourceDetections: List<ScrfdDecoder.Detection>
-            val targetDetections: List<ScrfdDecoder.Detection>
-            ScrfdFaceDetector(scrfdModel, intraOpThreads = intraOpThreads).use { detector ->
-                sourceDetections = detector.detect(sourceBitmap)
-                targetDetections = detector.detect(targetBitmap)
+            val detections = ScrfdFaceDetector(
+                scrfdModel, intraOpThreads = intraOpThreads
+            ).use { detector ->
+                detector.detect(sourceBitmap) to detector.detect(targetBitmap)
             }
+            val sourceDetections = detections.first
+            val targetDetections = detections.second
             require(sourceFaceIndex in sourceDetections.indices) {
                 "Không tìm thấy khuôn mặt nguồn ở lựa chọn số ${sourceFaceIndex + 1}."
             }
