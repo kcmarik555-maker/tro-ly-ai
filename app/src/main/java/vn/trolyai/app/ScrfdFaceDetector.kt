@@ -2,6 +2,7 @@ package vn.trolyai.app
 
 import android.graphics.Bitmap
 import java.io.File
+import org.opencv.core.Mat
 
 /**
  * CPU SCRFD 2.5G inference adapter.
@@ -41,8 +42,15 @@ internal class ScrfdFaceDetector(
     }
 
     @Synchronized
-    fun detect(bitmap: Bitmap): List<ScrfdDecoder.Detection> {
-        val prepared = ScrfdPreprocessor.prepare(bitmap, canvasWidth, canvasHeight)
+    fun detect(bitmap: Bitmap): List<ScrfdDecoder.Detection> =
+        decode(ScrfdPreprocessor.prepare(bitmap, canvasWidth, canvasHeight))
+
+    /** Avoids allocating an Android Bitmap for each decoded video frame. */
+    @Synchronized
+    fun detect(frameBgr: Mat): List<ScrfdDecoder.Detection> =
+        decode(ScrfdPreprocessor.prepare(frameBgr, canvasWidth, canvasHeight))
+
+    private fun decode(prepared: ScrfdPreprocessor.PreparedInput): List<ScrfdDecoder.Detection> {
         val outputsByName = model.runSingleFloatInput(
             inputName = INPUT_NAME,
             data = prepared.nchw,
