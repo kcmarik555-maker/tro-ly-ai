@@ -3,15 +3,29 @@ package vn.trolyai.app
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Point
+import org.opencv.core.Rect
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * FaceFusion-style inverse warp and feathered alpha paste.
- * Avoids Poisson cloning, which can shift skin tones and create halos.
+ * Compositing is restricted to the transformed face-mask ROI so 1080p/4K
+ * frames do not allocate and scan several full-frame buffers per face.
  */
 internal object AlphaFaceCompositor {
+    private const val MASK_CENTER_X = 128.0
+    private const val MASK_CENTER_Y = 132.0
+    private const val MASK_RADIUS_X = 91.0
+    private const val MASK_RADIUS_Y = 112.0
+    // Gaussian sigma 9 has useful support of roughly three standard deviations.
+    private const val MASK_BLUR_SUPPORT = 27.0
+    private const val ROI_PADDING = 2.0
+
     fun paste(
         targetBgr: Mat,
         swappedCropBgr: Mat,
@@ -25,11 +39,13 @@ internal object AlphaFaceCompositor {
             landmarks, FaceAlignment.arcFace128Template(256, 256)
         )
         val cropToFrame = Mat(2, 3, CvType.CV_64F)
-        val frameFace = Mat()
+        val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
         val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
-        val frameMask = Mat()
+        var frameFaceRoi: Mat? = null
+        var frameMaskRoi: Mat? = null
+        var targetRoi: Mat? = null
         try {
-            // Use the exact inverse of the source-frame -> aligned-crop matrix.
+            // Invert the exact source-frame -> aligned-crop transform.
             val frameToCrop = Mat(2, 3, CvType.CV_64F)
             try {
                 frameToCrop.put(0, 0, *doubleArrayOf(
@@ -41,32 +57,83 @@ internal object AlphaFaceCompositor {
                 frameToCrop.release()
             }
 
+            // The feathered oval, including Gaussian support, bounds all pixels
+            // that can contribute to the composite. Transform its four corners.
+            val marginX = MASK_RADIUS_X + MASK_BLUR_SUPPORT
+            val marginY = MASK_RADIUS_Y + MASK_BLUR_SUPPORT
+            val leftCrop = MASK_CENTER_X - marginX
+            val rightCrop = MASK_CENTER_X + marginX
+            val topCrop = MASK_CENTER_Y - marginY
+            val bottomCrop = MASK_CENTER_Y + marginY
+            val matrix = cropToFrame.get(0, 0)
+                ?: error("Không đọc được ma trận biến đổi khuôn mặt.")
+            val corners = arrayOf(
+                leftCrop to topCrop,
+                rightCrop to topCrop,
+                rightCrop to bottomCrop,
+                leftCrop to bottomCrop
+            )
+            var minX = Double.POSITIVE_INFINITY
+            var minY = Double.POSITIVE_INFINITY
+            var maxX = Double.NEGATIVE_INFINITY
+            var maxY = Double.NEGATIVE_INFINITY
+            for ((x, y) in corners) {
+                val mappedX = matrix[0] * x + matrix[1] * y + matrix[2]
+                val mappedY = matrix[3] * x + matrix[4] * y + matrix[5]
+                minX = min(minX, mappedX)
+                minY = min(minY, mappedY)
+                maxX = max(maxX, mappedX)
+                maxY = max(maxY, mappedY)
+            }
+            val left = floor(minX - ROI_PADDING).toInt().coerceIn(0, targetBgr.cols())
+            val top = floor(minY - ROI_PADDING).toInt().coerceIn(0, targetBgr.rows())
+            val right = ceil(maxX + ROI_PADDING).toInt().coerceIn(0, targetBgr.cols())
+            val bottom = ceil(maxY + ROI_PADDING).toInt().coerceIn(0, targetBgr.rows())
+            if (right <= left || bottom <= top) return
+
+            val roi = Rect(left, top, right - left, bottom - top)
+            targetRoi = targetBgr.submat(roi)
+
+            // Convert crop -> full-frame coordinates into crop -> ROI coordinates.
+            adjustedCropToRoi.put(0, 0, *doubleArrayOf(
+                matrix[0], matrix[1], matrix[2] - left,
+                matrix[3], matrix[4], matrix[5] - top
+            ))
+            frameFaceRoi = Mat()
+            frameMaskRoi = Mat()
+
             Imgproc.warpAffine(
-                swappedCropBgr, frameFace, cropToFrame,
-                Size(targetBgr.cols().toDouble(), targetBgr.rows().toDouble()),
+                swappedCropBgr, frameFaceRoi, adjustedCropToRoi,
+                Size(roi.width.toDouble(), roi.height.toDouble()),
                 Imgproc.INTER_LINEAR, org.opencv.core.Core.BORDER_REPLICATE
             )
 
             // Face oval includes forehead, cheeks and chin; blur softens its edge.
             Imgproc.ellipse(
-                cropMask, Point(128.0, 132.0), Size(91.0, 112.0),
+                cropMask, Point(MASK_CENTER_X, MASK_CENTER_Y),
+                Size(MASK_RADIUS_X, MASK_RADIUS_Y),
                 0.0, 0.0, 360.0, Scalar(255.0), -1
             )
             Imgproc.GaussianBlur(cropMask, cropMask, Size(0.0, 0.0), 9.0)
             Imgproc.warpAffine(
-                cropMask, frameMask, cropToFrame,
-                Size(targetBgr.cols().toDouble(), targetBgr.rows().toDouble()),
+                cropMask, frameMaskRoi, adjustedCropToRoi,
+                Size(roi.width.toDouble(), roi.height.toDouble()),
                 Imgproc.INTER_LINEAR, org.opencv.core.Core.BORDER_CONSTANT, Scalar(0.0)
             )
 
-            val target = ByteArray(Math.multiplyExact(
-                Math.multiplyExact(targetBgr.rows(), targetBgr.cols()), 3
-            ))
+            val pixelCount = Math.multiplyExact(roi.width, roi.height)
+            val target = ByteArray(Math.multiplyExact(pixelCount, 3))
             val face = ByteArray(target.size)
-            val alpha = ByteArray(targetBgr.rows() * targetBgr.cols())
-            check(targetBgr.get(0, 0, target) == target.size) { "Không đọc đủ ảnh đích." }
-            check(frameFace.get(0, 0, face) == face.size) { "Không đọc đủ ảnh đã hoán đổi." }
-            check(frameMask.get(0, 0, alpha) == alpha.size) { "Không đọc đủ mặt nạ ghép." }
+            val alpha = ByteArray(pixelCount)
+            check(targetRoi.get(0, 0, target) == target.size) {
+                "Không đọc đủ vùng ảnh đích."
+            }
+            check(frameFaceRoi.get(0, 0, face) == face.size) {
+                "Không đọc đủ vùng ảnh đã hoán đổi."
+            }
+            check(frameMaskRoi.get(0, 0, alpha) == alpha.size) {
+                "Không đọc đủ mặt nạ ghép."
+            }
 
             for (pixel in alpha.indices) {
                 val a = alpha[pixel].toInt() and 0xff
@@ -81,14 +148,16 @@ internal object AlphaFaceCompositor {
                     ).toByte()
                 }
             }
-            check(targetBgr.put(0, 0, target) == target.size) {
-                "Không ghi đủ ảnh sau khi ghép khuôn mặt."
+            check(targetRoi.put(0, 0, target) == target.size) {
+                "Không ghi đủ vùng ảnh sau khi ghép khuôn mặt."
             }
         } finally {
+            targetRoi?.release()
+            frameFaceRoi?.release()
+            frameMaskRoi?.release()
             cropToFrame.release()
-            frameFace.release()
+            adjustedCropToRoi.release()
             cropMask.release()
-            frameMask.release()
         }
     }
 }
