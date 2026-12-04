@@ -58,7 +58,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p id="arcFaceStatus" class="status" aria-live="polite">ArcFace dùng để tạo embedding danh tính.</p>
 <button id="downloadAlphaFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình AlphaFace (556 MB)</button>
 <p id="alphaFaceStatus" class="status" aria-live="polite">Cần khoảng 560 MB dung lượng trống để tải mô hình tạo khuôn mặt thay thế.</p>
-<button id="start" class="btn" disabled>Kiểm tra trạng thái bộ máy AI</button>
+<button id="start" class="btn" disabled>Nhận diện khuôn mặt và so sánh danh tính</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh, tải mô hình và nhận diện để tiếp tục.</p><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="faceChoices" style="display:none;margin-top:12px"><label for="sourceFaceChoice">Khuôn mặt nguồn muốn dùng</label><select id="sourceFaceChoice" class="pick" style="margin-bottom:10px"></select><label for="targetFaceChoices">Khuôn mặt đích muốn thay (có thể chọn nhiều)</label><select id="targetFaceChoices" class="pick" multiple size="4"></select><button id="runAlphaFace" class="btn" type="button" disabled>Hoán đổi khuôn mặt bằng AlphaFace</button></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
 <p class="foot">Ảnh và mô hình được xử lý trong vùng lưu trữ riêng của ứng dụng. AlphaFace ảnh tĩnh đang ở giai đoạn thử nghiệm; video chưa có pipeline thay mặt. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
@@ -97,7 +97,8 @@ window.onFaceSwapDetectionResult=function(raw){
   d.sourceFaces.forEach((face,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent="Nguồn "+(i+1)+" · "+(face.score*100).toFixed(1)+"%";src.appendChild(o);});
   d.targetFaces.forEach((face,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent="Đích "+(i+1)+" · "+(face.score*100).toFixed(1)+"%";o.selected=i===0;dst.appendChild(o);});
   panel.style.display=d.sourceFaces.length&&d.targetFaces.length?"block":"none";
-  document.getElementById("runAlphaFace").disabled=!(d.arcFaceReady&&d.sourceFaces.length&&d.targetFaces.length);
+  document.getElementById("runAlphaFace").disabled=!(d.arcFaceReady&&d.alphaFaceReady&&d.sourceFaces.length&&d.targetFaces.length);
+  if(!d.alphaFaceReady)document.getElementById("detectionResult").textContent+="\n\nCần tải AlphaFace 556 MB trước khi hoán đổi.";
  }catch(_){document.getElementById("detectionResult").textContent="Không đọc được kết quả nhận diện.";}
 };
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
