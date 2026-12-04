@@ -1937,21 +1937,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var transcoder: FaceSwapGifTranscoder? = null
             var converted: File? = null
             try {
-                sourceFile = faceSwapImporter.importImage(sourceUri)
-                transcoder = FaceSwapGifTranscoder(
+                val importedSource = faceSwapImporter.importImage(sourceUri)
+                sourceFile = importedSource
+                val gifTranscoder = FaceSwapGifTranscoder(
                     contentResolver,
                     File(cacheDir, "face_swap/gif_sources"),
                     File(filesDir, "face_swap/gif_video")
                 )
-                activeFaceSwapGifTranscoder = transcoder
-                val result = transcoder.transcode(uri) { done, total ->
+                transcoder = gifTranscoder
+                activeFaceSwapGifTranscoder = gifTranscoder
+                val result = gifTranscoder.transcode(uri) { done, total ->
                     if (done % 5 == 0 || done == total) {
                         post("onFaceSwapVideoStatus", "Đang chuyển GIF thành video: $done/$total khung hình...")
                     }
                 }
                 converted = result.mp4File
                 val request = FaceSwapVideoImporter.Request(
-                    sourceFaceImagePath = sourceFile.absolutePath,
+                    sourceFaceImagePath = importedSource.absolutePath,
                     targetVideoPath = result.mp4File.absolutePath,
                     mode = faceSwapMode,
                     durationMs = result.durationMs,
