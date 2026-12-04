@@ -48,6 +48,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <label for="videoTargetFaceChoices">Khuôn mặt đích cần thay (có thể chọn nhiều)</label>
 <select id="videoTargetFaceChoices" class="pick" multiple size="4"></select>
 <button id="runVideoSwap" class="btn" type="button">Hoán đổi khuôn mặt toàn video</button>
+<button id="cancelVideoSwap" class="pick" type="button" style="margin-top:8px">Hủy xử lý video</button>
 </div>
 <div id="videoResultPanel" style="display:none;margin-top:14px">
 <label>Video đã xử lý</label><img id="videoResultPreview" class="videopreview" alt="Khung hình video đã hoán đổi" style="display:block">
@@ -123,6 +124,7 @@ window.onFaceSwapSessionCleared=function(){nativeSessionReady=false;updateReady(
 window.onFaceSwapVideoStatus=function(message){videoStatus.textContent=String(message||'');};
 document.getElementById('playVideo').addEventListener('click',()=>{if(window.Android?.previewFaceSwapVideo)Android.previewFaceSwapVideo();else videoStatus.textContent='Chức năng phát video có trong ứng dụng Android.';});
 document.getElementById('analyzeVideo').addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapVideo)Android.analyzeFaceSwapVideo();else videoStatus.textContent='Nhận diện video cần ứng dụng Android.';});
+document.getElementById('cancelVideoSwap').addEventListener('click',()=>{if(window.Android?.cancelFaceSwapVideoSwap)Android.cancelFaceSwapVideoSwap();else videoStatus.textContent='Hủy xử lý video cần ứng dụng Android.';});
 document.getElementById('runVideoSwap').addEventListener('click',()=>{
  const sourceIndex=Number(document.getElementById('videoSourceFaceChoice').value);
  const targets=Array.from(document.getElementById('videoTargetFaceChoices').selectedOptions).map(o=>Number(o.value));
