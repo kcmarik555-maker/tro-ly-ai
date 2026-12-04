@@ -75,6 +75,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val alphaFaceModelStore by lazy { AlphaFaceModelStore(applicationContext) }
     @Volatile private var importedOnnxModelFile: File? = null
     @Volatile private var latestFaceSwapOutputPath: String? = null
+    @Volatile private var latestFaceSwapVideoOutputPath: String? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -1050,6 +1051,185 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        @JavascriptInterface fun analyzeFaceSwapVideo() {
+            val request = faceSwapVideoRequest
+            if (request == null) {
+                post("onFaceSwapVideoStatus", "Hãy chọn ảnh nguồn và video trước.")
+                return
+            }
+            if (!scrfdModelStore.isReady()) {
+                post("onFaceSwapVideoStatus", "Hãy tải mô hình SCRFD trước khi nhận diện video.")
+                return
+            }
+            post("onFaceSwapVideoStatus", "Đang nhận diện ảnh nguồn và khung hình đầu tiên của video...")
+            mediaExecutor.execute {
+                var sourceBitmap: android.graphics.Bitmap? = null
+                var detectedTargetFaces: List<ScrfdDecoder.Detection>? = null
+                try {
+                    check(openCvInitialized) { "OpenCV chưa sẵn sàng." }
+                    sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceFaceImagePath))
+                    ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
+                        val sourceFaces = detector.detect(sourceBitmap!!)
+                        val decoder = FaceSwapVideoDecoder()
+                        val decoded = decoder.decode(
+                            videoPath = request.targetVideoPath,
+                            maxFrames = 1,
+                            rotationDegrees = request.rotationDegrees,
+                            consumer = object : FaceSwapVideoDecoder.FrameConsumer {
+                                override fun onFrame(
+                                    image: android.media.Image,
+                                    info: FaceSwapVideoDecoder.FrameInfo
+                                ): Boolean {
+                                    val bgr = FaceSwapYuv420Converter.toBgr(image)
+                                    val rgba = Mat()
+                                    val bitmap = android.graphics.Bitmap.createBitmap(
+                                        bgr.cols(), bgr.rows(), android.graphics.Bitmap.Config.ARGB_8888
+                                    )
+                                    try {
+                                        Imgproc.cvtColor(bgr, rgba, Imgproc.COLOR_BGR2RGBA)
+                                        Utils.matToBitmap(rgba, bitmap)
+                                        detectedTargetFaces = detector.detect(bitmap)
+                                    } finally {
+                                        bitmap.recycle()
+                                        rgba.release()
+                                        bgr.release()
+                                    }
+                                    return true
+                                }
+                            }
+                        )
+                        if (decoded.decodedFrames != 1 || detectedTargetFaces == null) {
+                            throw java.io.IOException("Không giải mã được khung hình đầu tiên của video.")
+                        }
+                        val targets = detectedTargetFaces!!
+                        val payload = JSONObject().apply {
+                            put("sourceFaces", detectionsToJson(sourceFaces))
+                            put("targetFaces", detectionsToJson(targets))
+                            put("sourceCount", sourceFaces.size)
+                            put("targetCount", targets.size)
+                            put("arcFaceReady", arcFaceModelStore.isReady())
+                            put("alphaFaceReady", alphaFaceModelStore.isReady())
+                        }
+                        post("onFaceSwapVideoDetectionResult", payload.toString())
+                        post("onFaceSwapVideoStatus",
+                            "Đã nhận diện " + sourceFaces.size + " mặt nguồn và " + targets.size + " mặt ở khung hình đầu. Chọn người cần thay rồi chạy video.")
+                    }
+                } catch (e: Exception) {
+                    post("onFaceSwapVideoStatus", "Nhận diện video thất bại: " + (e.message ?: "lỗi không rõ"))
+                } finally {
+                    sourceBitmap?.recycle()
+                }
+            }
+        }
+
+        @JavascriptInterface fun runAlphaFaceVideoSwap(sourceFaceIndex: Int, targetIndicesJson: String) {
+            val request = faceSwapVideoRequest
+            if (request == null) {
+                post("onFaceSwapVideoStatus", "Hãy nhập ảnh nguồn và video trước.")
+                return
+            }
+            val targetIndices = try {
+                val array = JSONArray(targetIndicesJson)
+                require(array.length() in 1..5) { "Chọn từ 1 đến 5 khuôn mặt đích." }
+                (0 until array.length()).map { array.getInt(it) }.toSet()
+            } catch (e: Exception) {
+                post("onFaceSwapVideoStatus", "Danh sách khuôn mặt đích không hợp lệ: " + (e.message ?: ""))
+                return
+            }
+            if (sourceFaceIndex < 0 || targetIndices.any { it < 0 }) {
+                post("onFaceSwapVideoStatus", "Lựa chọn khuôn mặt không hợp lệ.")
+                return
+            }
+            if (!scrfdModelStore.isReady() || !arcFaceModelStore.isReady() || !alphaFaceModelStore.isReady()) {
+                post("onFaceSwapVideoStatus", "Cần tải đủ SCRFD, ArcFace và AlphaFace trước khi xử lý video.")
+                return
+            }
+            latestFaceSwapVideoOutputPath = null
+            post("onFaceSwapVideoStatus", "Đang xử lý video bằng AlphaFace. Thời gian phụ thuộc độ dài video và tốc độ máy...")
+            mediaExecutor.execute {
+                var sourceBitmap: android.graphics.Bitmap? = null
+                var processor: AlphaFaceVideoFrameProcessor? = null
+                var pipeline: FaceSwapVideoPipeline? = null
+                try {
+                    sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceFaceImagePath))
+                    processor = AlphaFaceVideoFrameProcessor(
+                        sourceBitmap!!,
+                        sourceFaceIndex,
+                        scrfdModelStore.modelFile,
+                        arcFaceModelStore.modelFile,
+                        alphaFaceModelStore.modelFile,
+                        intraOpThreads = 2
+                    )
+                    val fps = (request.frameRate ?: 30).coerceIn(1, 60)
+                    val estimatedBitrate = (request.width.toLong() * request.height.toLong() * fps * 0.12)
+                        .toLong().coerceIn(2_500_000L, 20_000_000L).toInt()
+                    pipeline = FaceSwapVideoPipeline(
+                        outputDirectory = File(filesDir, "face_swap/video_results"),
+                        outputWidth = request.width,
+                        outputHeight = request.height,
+                        frameRate = fps,
+                        bitrate = estimatedBitrate
+                    )
+                    val result = pipeline!!.process(request, processor!!, targetIndices)
+                    processor = null
+                    latestFaceSwapVideoOutputPath = result.outputFile.absolutePath
+                    val payload = JSONObject().apply {
+                        put("previewData", faceSwapPreviewDataUri(result.outputFile, video = true))
+                        put("fileName", result.outputFile.name)
+                        put("decodedFrames", result.decodedFrames)
+                        put("lastPresentationTimeUs", result.lastPresentationTimeUs)
+                        put("message", "AlphaFace đã xử lý " + result.decodedFrames + " khung hình video.")
+                    }
+                    post("onFaceSwapVideoComplete", payload.toString())
+                    post("onFaceSwapVideoStatus", "Đã xuất video hoán đổi. Hãy xem lại toàn bộ video trước khi lưu.")
+                } catch (e: Exception) {
+                    post("onFaceSwapVideoStatus", "Face Swap video thất bại: " + (e.message ?: "lỗi không rõ"))
+                } finally {
+                    try { processor?.close() } catch (_: Exception) { }
+                    try { pipeline?.close() } catch (_: Exception) { }
+                    sourceBitmap?.recycle()
+                }
+            }
+        }
+
+        @JavascriptInterface fun saveFaceSwapVideoToGallery() {
+            val path = latestFaceSwapVideoOutputPath
+            if (path.isNullOrBlank()) {
+                post("onFaceSwapVideoGallerySaved", "Chưa có video kết quả để lưu.")
+                return
+            }
+            mediaExecutor.execute {
+                var inserted: android.net.Uri? = null
+                try {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        throw IllegalStateException("Lưu video vào thư viện cần Android 10 trở lên.")
+                    }
+                    val file = File(path)
+                    require(file.isFile && file.canRead()) { "Không tìm thấy video kết quả trong bộ nhớ ứng dụng." }
+                    val values = ContentValues().apply {
+                        put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/TroLyAI")
+                        put(MediaStore.Video.Media.IS_PENDING, 1)
+                    }
+                    inserted = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Không tạo được mục video trong thư viện.")
+                    contentResolver.openOutputStream(inserted!!, "w").use { output ->
+                        requireNotNull(output) { "Không mở được nơi lưu video." }
+                        FileInputStream(file).use { input -> input.copyTo(output) }
+                        output.flush()
+                    }
+                    contentResolver.update(inserted!!, ContentValues().apply {
+                        put(MediaStore.Video.Media.IS_PENDING, 0)
+                    }, null, null)
+                    post("onFaceSwapVideoGallerySaved", "Đã lưu video vào Thư viện > Movies/TroLyAI.")
+                } catch (e: Exception) {
+                    inserted?.let { runCatching { contentResolver.delete(it, null, null) } }
+                    post("onFaceSwapVideoGallerySaved", "Không lưu được video: " + (e.message ?: "lỗi không rõ"))
+                }
+            }
+        }
+
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
         @JavascriptInterface fun previewFaceSwapVideo() {
