@@ -56,7 +56,28 @@ internal class FaceSwapVideoPipeline(
      * audio; this overload deliberately refuses that case.
      */
     @Throws(IOException::class)
-    fun process(request: FaceSwapVideoImporter.Request): Result {
+    fun process(request: FaceSwapVideoImporter.Request): Result =
+        process(request, frameProcessor = null, selectedTargetIndices = emptySet())
+
+    /**
+     * Full AI path: decode YUV -> BGR -> AlphaFace tracking/swap -> RGB EGL upload
+     * -> hardware AVC encoder. The processor is closed by this pipeline.
+     */
+    @Throws(IOException::class)
+    fun process(
+        request: FaceSwapVideoImporter.Request,
+        frameProcessor: AlphaFaceVideoFrameProcessor,
+        selectedTargetIndices: Set<Int>
+    ): Result {
+        require(selectedTargetIndices.isNotEmpty()) { "Cần chọn ít nhất một khuôn mặt đích." }
+        return processInternal(request, frameProcessor, selectedTargetIndices)
+    }
+
+    private fun processInternal(
+        request: FaceSwapVideoImporter.Request,
+        frameProcessor: AlphaFaceVideoFrameProcessor?,
+        selectedTargetIndices: Set<Int>
+    ): Result {
         if (request.audioMime != null && !request.audioPassthroughCandidate) {
             throw IOException(
                 "Video có track âm thanh không thuộc nhóm AAC được hỗ trợ; " +
@@ -77,7 +98,9 @@ internal class FaceSwapVideoPipeline(
             videoPath = request.targetVideoPath,
             sourceRotationDegrees = request.rotationDegrees,
             audioTrackIndex = if (request.audioPassthroughCandidate) request.audioTrackIndex else null,
-            audioDurationUs = audioDurationUs
+            audioDurationUs = audioDurationUs,
+            frameProcessor = frameProcessor,
+            selectedTargetIndices = selectedTargetIndices
         )
     }
 
@@ -93,7 +116,9 @@ internal class FaceSwapVideoPipeline(
         videoPath: String,
         sourceRotationDegrees: Int = 0,
         audioTrackIndex: Int? = null,
-        audioDurationUs: Long? = null
+        audioDurationUs: Long? = null,
+        frameProcessor: AlphaFaceVideoFrameProcessor? = null,
+        selectedTargetIndices: Set<Int> = emptySet()
     ): Result {
         check(!closed && !running) { "Pipeline đã đóng hoặc đang chạy." }
         if (cancelRequested) throw IOException("Tác vụ đã bị hủy trước khi bắt đầu.")
@@ -102,6 +127,12 @@ internal class FaceSwapVideoPipeline(
             "Cần cung cấp đồng thời track âm thanh và thời lượng video."
         }
         require(audioDurationUs == null || audioDurationUs > 0L)
+        require(frameProcessor == null || selectedTargetIndices.isNotEmpty()) {
+            "Cần chọn khuôn mặt đích trước khi chạy AlphaFace video."
+        }
+        require(frameProcessor != null || selectedTargetIndices.isEmpty()) {
+            "Không thể truyền lựa chọn khuôn mặt khi chưa có bộ xử lý AI."
+        }
         running = true
 
         var decoder: FaceSwapVideoDecoder? = null
@@ -110,6 +141,7 @@ internal class FaceSwapVideoPipeline(
         var audioReader: FaceSwapAudioPassthroughReader? = null
         var audioSamplesWritten = 0L
         var decodeFirstFramePending = true
+        var aiFirstFramePending = true
         var completed = false
         try {
             val sourceFile = File(videoPath)
@@ -174,8 +206,25 @@ internal class FaceSwapVideoPipeline(
                             }
                             decodeFirstFramePending = false
                         }
-                        renderer?.render(image, info.presentationTimeUs, info.rotationDegrees)
+                        val activeRenderer = renderer
                             ?: throw IOException("EGL renderer không còn sẵn sàng.")
+                        val activeFrameProcessor = frameProcessor
+                        if (activeFrameProcessor == null) {
+                            activeRenderer.render(image, info.presentationTimeUs, info.rotationDegrees)
+                        } else {
+                            val frameBgr = FaceSwapYuv420Converter.toBgr(image)
+                            try {
+                                if (aiFirstFramePending) {
+                                    activeFrameProcessor.processFirstFrame(frameBgr, selectedTargetIndices)
+                                    aiFirstFramePending = false
+                                } else {
+                                    activeFrameProcessor.processFrame(frameBgr)
+                                }
+                                activeRenderer.renderBgr(frameBgr, info.presentationTimeUs, info.rotationDegrees)
+                            } finally {
+                                frameBgr.release()
+                            }
+                        }
                         val activeEncoder = encoder
                             ?: throw IOException("Encoder không còn sẵn sàng.")
                         activeEncoder.drain(endOfStream = false)
@@ -263,6 +312,7 @@ internal class FaceSwapVideoPipeline(
             activeEncoder = null
             try { audioReader?.close() } catch (_: Exception) { }
             audioReader = null
+            try { frameProcessor?.close() } catch (_: Exception) { }
             try { renderer?.close() } catch (_: Exception) { }
             if (!completed) {
                 try { encoder?.close() } catch (_: Exception) { }
