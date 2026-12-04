@@ -14,8 +14,8 @@ import java.util.UUID
 
 /**
  * Bounded private-cache importer for a user-selected MP4 Face Swap source.
- * It prepares inputs only; frame-level face replacement is performed by a
- * separate native/video pipeline that is not integrated yet.
+ * It validates media tracks and prepares the source/video inputs for the
+ * AlphaFace frame-processing and hardware encoding pipeline.
  */
 internal class FaceSwapVideoImporter(context: Context) {
     private val appContext = context.applicationContext
