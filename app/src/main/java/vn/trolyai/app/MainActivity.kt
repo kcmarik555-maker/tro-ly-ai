@@ -77,6 +77,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var latestFaceSwapOutputPath: String? = null
     @Volatile private var latestFaceSwapVideoOutputPath: String? = null
     @Volatile private var activeFaceSwapVideoPipeline: FaceSwapVideoPipeline? = null
+    @Volatile private var activeFaceSwapGifTranscoder: FaceSwapGifTranscoder? = null
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -1196,8 +1197,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun cancelFaceSwapVideoSwap() {
+            val gif = activeFaceSwapGifTranscoder
+            gif?.cancel()
             val active = activeFaceSwapVideoPipeline
-            if (active == null) {
+            if (active == null && gif == null) {
                 post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
                 return
             }
@@ -1245,6 +1248,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
+        @JavascriptInterface fun pickFaceSwapGif() { openFaceSwapPicker(112, "image/gif") }
         @JavascriptInterface fun previewFaceSwapVideo() {
             val uri = faceSwapVideoUri
             if (uri == null) { post("onFaceSwapVideoStatus", "Chưa có video để xem."); return }
@@ -1713,8 +1717,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 startActivityForResult(intent, requestCode)
             } catch (e: Exception) {
-                post(if (requestCode == 110) "onFaceSwapVideoStatus" else "onFaceSwapStatus",
-                    (if (requestCode == 110) "Không mở được trình chọn video: " else "Không mở được trình chọn ảnh: ") +
+                post(if (requestCode == 110 || requestCode == 112) "onFaceSwapVideoStatus" else "onFaceSwapStatus",
+                    (if (requestCode == 112) "Không mở được trình chọn GIF: " else if (requestCode == 110) "Không mở được trình chọn video: " else "Không mở được trình chọn ảnh: ") +
                         (e.message ?: "lỗi không rõ"))
             }
         }
@@ -1915,6 +1919,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (e: Exception) {
                 newlyImportedSource?.delete()
                 post("onFaceSwapVideoStatus", "Không tạo được phiên video: " + (e.message ?: "lỗi không rõ"))
+            }
+        }
+    }
+
+    private fun acceptFaceSwapGif(uri: android.net.Uri) {
+        val sourceUri = faceSwapSourceUri
+        if (sourceUri == null) {
+            post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập GIF.")
+            return
+        }
+        post("onFaceSwapVideoStatus", "Đang chuyển GIF động thành MP4 20 fps để dùng chung pipeline AlphaFace...")
+        mediaExecutor.execute {
+            var sourceFile: File? = null
+            var transcoder: FaceSwapGifTranscoder? = null
+            var converted: File? = null
+            try {
+                sourceFile = faceSwapImporter.importImage(sourceUri)
+                transcoder = FaceSwapGifTranscoder(
+                    contentResolver,
+                    File(cacheDir, "face_swap/gif_sources"),
+                    File(filesDir, "face_swap/gif_video")
+                )
+                activeFaceSwapGifTranscoder = transcoder
+                val result = transcoder.transcode(uri) { done, total ->
+                    if (done % 5 == 0 || done == total) {
+                        post("onFaceSwapVideoStatus", "Đang chuyển GIF thành video: $done/$total khung hình...")
+                    }
+                }
+                converted = result.mp4File
+                val request = FaceSwapVideoImporter.Request(
+                    sourceFaceImagePath = sourceFile.absolutePath,
+                    targetVideoPath = result.mp4File.absolutePath,
+                    mode = faceSwapMode,
+                    durationMs = result.durationMs,
+                    width = result.width,
+                    height = result.height,
+                    rotationDegrees = 0,
+                    frameRate = result.frameRate,
+                    videoMime = android.media.MediaFormat.MIMETYPE_VIDEO_AVC,
+                    audioMime = null,
+                    audioTrackIndex = null,
+                    audioSampleRate = null,
+                    audioChannelCount = null,
+                    audioProfile = null,
+                    audioPassthroughCandidate = false
+                )
+                val previous = faceSwapVideoRequest
+                faceSwapVideoRequest = request
+                faceSwapVideoUri = uri
+                previous?.let {
+                    if (it.sourceFaceImagePath != request.sourceFaceImagePath) File(it.sourceFaceImagePath).delete()
+                    if (it.targetVideoPath != request.targetVideoPath) File(it.targetVideoPath).delete()
+                }
+                val info = JSONObject().apply {
+                    put("ready", true)
+                    put("previewData", faceSwapPreviewDataUri(result.mp4File, video = true))
+                    put("fileName", displayName(uri, "GIF động") + " → MP4")
+                    put("durationMs", result.durationMs)
+                    put("width", result.width)
+                    put("height", result.height)
+                    put("rotationDegrees", 0)
+                    put("frameRate", result.frameRate)
+                    put("videoMime", android.media.MediaFormat.MIMETYPE_VIDEO_AVC)
+                    put("audioMime", JSONObject.NULL)
+                    put("mode", faceSwapMode.name.lowercase())
+                    put("message", "Đã chuyển GIF thành MP4 không âm thanh ở 20 fps (\${result.frameCount} khung hình). Có thể nhận diện, chọn khuôn mặt và chạy AlphaFace.")
+                }
+                post("onFaceSwapVideoReady", info.toString())
+                post("onFaceSwapVideoStatus", info.getString("message"))
+            } catch (e: Exception) {
+                sourceFile?.delete()
+                converted?.delete()
+                post("onFaceSwapVideoStatus", "Nhập GIF thất bại: " + (e.message ?: "lỗi không rõ"))
+            } finally {
+                if (activeFaceSwapGifTranscoder === transcoder) activeFaceSwapGifTranscoder = null
             }
         }
     }
@@ -2178,6 +2257,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (uri != null) try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             if (uri != null) acceptFaceSwapVideo(uri)
             else post("onFaceSwapVideoStatus", "Không nhận được video đã chọn.")
+        } else if (requestCode == 112 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            if (uri != null) acceptFaceSwapGif(uri)
+            else post("onFaceSwapVideoStatus", "Không nhận được GIF đã chọn.")
+        } else if (requestCode == 112 && resultCode == RESULT_CANCELED) {
+            post("onFaceSwapVideoStatus", "Đã hủy chọn GIF.")
         } else if (requestCode == 111 && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri == null) {
