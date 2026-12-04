@@ -183,7 +183,7 @@ internal class AlphaFaceImagePipeline(
                 transform.m00.toDouble(), transform.m01.toDouble(), transform.m02.toDouble(),
                 transform.m10.toDouble(), transform.m11.toDouble(), transform.m12.toDouble()
             ))
-            Core.invertAffineTransform(forward, inverse)
+            Imgproc.invertAffineTransform(forward, inverse)
             Imgproc.warpAffine(
                 swappedCrop, warpedFace, inverse,
                 Size(targetBgr.cols().toDouble(), targetBgr.rows().toDouble()),
