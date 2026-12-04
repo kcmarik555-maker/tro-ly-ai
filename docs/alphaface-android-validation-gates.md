@@ -1,0 +1,43 @@
+# AlphaFace Android integration audit
+
+Audit date: 2026-12-04
+Branch: `feature/face-swap-dimensity1200`
+Reviewed commit: `e7c2fa00fd33036b17b38f992db14644220253eb`
+
+## What is now present in source
+
+The branch has moved beyond the earlier OpenCV-only prototype. It now contains:
+- A pinned AlphaFace 256 ONNX downloader with exact byte-count and SHA-256 verification.
+- An ONNX adapter expecting named inputs `target` ([1,3,256,256]) and `source` ([1,512]), and output `output` ([1,3,256,256]).
+- RGB/NCHW preprocessing and postprocessing.
+- SCRFD detection and ArcFace raw source-embedding extraction.
+- A stateful per-frame processor with target-face selection, ArcFace-assisted track association, and a feathered inverse-warp compositor.
+- A still-image wrapper that reuses the same frame processor.
+
+These are implementation components, not proof of a correct neural swap. The model has not yet been demonstrated with real consented inputs on the target phone.
+
+## Critical validation gates before enabling the feature
+
+1. **Verify the actual AlphaFace graph.** Run `tools/inspect_alphaface_onnx.py` against the exact downloaded file and retain the complete report. Confirm exact input/output names, tensor element types, shapes, opset requirements, and whether any identity projection is embedded in the graph. Do not infer this from a 512x512 initializer alone.
+2. **Verify preprocessing against upstream.** Compare the Kotlin target crop and source embedding byte-for-byte/numerically with the pinned FaceFusion implementation. AlphaFace uses the raw ArcFace embedding according to FaceFusion's model-specific source-embedding path; do not substitute the normalized vector used for cosine similarity.
+3. **Verify alignment and inverse warp.** The current implementation uses the ArcFace 128 template and a fixed oval feather mask. Compare against the exact AlphaFace model template and upstream mask/compositing behavior across frontal, profile, glasses, facial hair, occlusion, and different face sizes. Do not assume a visually plausible oval is sufficient.
+4. **Run reference inference.** Use a known-good upstream reference output and a small set of consented test pairs. Compare numerical outputs and final crops; reject the integration if outputs are black, saturated, identity-inconsistent, or geometrically misaligned.
+5. **Exercise failure and resource paths.** Test corrupt/truncated model files, interrupted downloads, low storage, missing model files, multiple faces, disappearing/reappearing tracks, overlapping faces, and repeated open/close cycles.
+6. **Benchmark on the actual Redmi K40 Gaming (Dimensity 1200 / Mali-G77).** First establish a CPU correctness baseline. Record model load time, warm-up, per-stage latency, peak memory, thermal behavior, and sustained throughput. Vulkan remains disabled until a device-side self-test and CPU/GPU output comparison pass.
+7. **Validate the end-to-end video pipeline.** Confirm the frame processor is actually connected to decoder and encoder, preserves source FPS/timestamps, audio, rotation and color metadata, handles cancellation, and uses bounded memory. A frame processor alone is not a completed video feature.
+
+## Licensing and distribution
+
+FaceFusion identifies AlphaFace, SCRFD and ArcFace assets as Non-Commercial. This is compatible only with genuinely non-commercial use subject to each asset's full terms; it does not grant permission to sell the app or bundle/rehost weights freely. FaceFusion software has separate OpenRAIL-AS terms. Keep model files opt-in and downloaded from their authoritative source with pinned provenance and hashes. Do not bundle weights in an APK or publish a derivative APK until the source-code and every model/dependency term have been reviewed.
+
+## Release gate
+
+Do not label the feature as AI Face Swap, and do not issue a user-facing APK, until:
+- the real AlphaFace model passes graph and reference-inference checks;
+- a still-image swap produces a natural, identity-correct result on the target device;
+- selected-face tracking remains stable through a representative short video;
+- video export preserves audio and timing;
+- CPU fallback, memory, thermal, cancellation, and privacy checks pass; and
+- the build is reproducible and its APK provenance and SHA-256 are recorded.
+
+The current commit is an advanced implementation draft, not a verified release.
