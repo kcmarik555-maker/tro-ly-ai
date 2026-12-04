@@ -21,7 +21,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <body>
 <main>
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h1>Face Swap</h1><button type="button" class="pick" id="backHome" style="width:auto;padding:10px 13px">← Trở về</button></div>
- <p class="status" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">Ảnh tĩnh có pipeline AlphaFace thử nghiệm. Video mới có các thành phần xử lý khung hình; chưa tích hợp xuất video hoán đổi hoàn chỉnh.</p>
+ <p class="status" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">Ảnh tĩnh và video dùng chung bộ nhận diện, căn chỉnh và mô hình AlphaFace. Video đang được tích hợp xử lý và xuất MP4.</p>
 <p class="sub">Thay khuôn mặt · nhận diện cục bộ, đang phát triển</p>
 <section class="card">
 <label>1. Ảnh khuôn mặt nguồn</label>
@@ -36,11 +36,25 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <img id="targetPreview" class="preview" alt="Xem trước ảnh đích"><p id="targetMeta" class="filemeta">Chưa có ảnh đích.</p>
 </section>
 <section class="card">
-<label>3. Video MP4 (hiện chỉ nhập và xem trước)</label>
+<label>3. Video MP4</label>
 <button class="pick" type="button" id="pickVideo">Chọn video MP4</button>
 <input id="videoFile" type="file" accept="video/mp4">
-<img id="videoPreview" class="videopreview" alt="Khung hình xem trước video"><button id="playVideo" class="play" type="button">▶ Xem video</button><p id="videoFileMeta" class="filemeta">Chưa có video.</p><p id="videoInfo" class="status">Chỉ nhập và xem trước video; xử lý thay mặt video chưa được triển khai.</p>
+<img id="videoPreview" class="videopreview" alt="Khung hình xem trước video"><button id="playVideo" class="play" type="button">▶ Xem video</button><p id="videoFileMeta" class="filemeta">Chưa có video.</p><p id="videoInfo" class="status">Nhập video để nhận diện khuôn mặt ở khung hình đầu tiên.</p>
 <p id="videoStatus" class="status" aria-live="polite">Chưa chọn video.</p>
+<button id="analyzeVideo" class="pick" type="button">Nhận diện khuôn mặt trong video</button>
+<div id="videoFaceChoices" style="display:none;margin-top:12px">
+<label for="videoSourceFaceChoice">Khuôn mặt nguồn</label>
+<select id="videoSourceFaceChoice" class="pick" style="margin-bottom:10px"></select>
+<label for="videoTargetFaceChoices">Khuôn mặt đích cần thay (có thể chọn nhiều)</label>
+<select id="videoTargetFaceChoices" class="pick" multiple size="4"></select>
+<button id="runVideoSwap" class="btn" type="button">Hoán đổi khuôn mặt toàn video</button>
+</div>
+<div id="videoResultPanel" style="display:none;margin-top:14px">
+<label>Video đã xử lý</label><img id="videoResultPreview" class="videopreview" alt="Khung hình video đã hoán đổi" style="display:block">
+<p id="videoResultMeta" class="filemeta"></p>
+<button id="saveVideoResult" class="pick" type="button">Lưu video MP4 vào Thư viện</button>
+<p id="videoGalleryStatus" class="status" aria-live="polite"></p>
+</div>
 </section>
 <section class="card">
 <label>4. Mô hình và nhận diện khuôn mặt</label>
@@ -54,7 +68,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <button id="start" class="btn" disabled>Nhận diện khuôn mặt và so sánh danh tính</button>
 <p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh, tải mô hình và nhận diện để tiếp tục.</p><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="faceChoices" style="display:none;margin-top:12px"><label for="sourceFaceChoice">Khuôn mặt nguồn muốn dùng</label><select id="sourceFaceChoice" class="pick" style="margin-bottom:10px"></select><label for="targetFaceChoices">Khuôn mặt đích muốn thay (có thể chọn nhiều)</label><select id="targetFaceChoices" class="pick" multiple size="4"></select><button id="runAlphaFace" class="btn" type="button" disabled>Hoán đổi khuôn mặt bằng AlphaFace</button></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
-<p class="foot">Ảnh và mô hình được xử lý trong vùng lưu trữ riêng của ứng dụng. AlphaFace ảnh tĩnh đang ở giai đoạn thử nghiệm; video chưa có pipeline thay mặt. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
+<p class="foot">Ảnh, video và mô hình được xử lý trong vùng lưu trữ riêng của ứng dụng. Video được xử lý theo từng khung hình; chất lượng và tốc độ cần được kiểm tra thực tế trên thiết bị. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
 <script>
 const source=document.getElementById('source'),target=document.getElementById('target'),start=document.getElementById('start'),status=document.getElementById('status'),videoFile=document.getElementById('videoFile'),videoStatus=document.getElementById('videoStatus');
@@ -108,9 +122,36 @@ window.onFaceSwapSessionReady=function(raw){try{const data=JSON.parse(raw);nativ
 window.onFaceSwapSessionCleared=function(){nativeSessionReady=false;updateReady();for(const id of ['sourcePreview','targetPreview']){const img=document.getElementById(id);img.removeAttribute('src');img.style.display='none';}document.getElementById('sourceMeta').textContent='Chưa có ảnh nguồn.';document.getElementById('targetMeta').textContent='Chưa có ảnh đích.';status.textContent='Đã xóa phiên ảnh và ảnh tạm.';};
 window.onFaceSwapVideoStatus=function(message){videoStatus.textContent=String(message||'');};
 document.getElementById('playVideo').addEventListener('click',()=>{if(window.Android?.previewFaceSwapVideo)Android.previewFaceSwapVideo();else videoStatus.textContent='Chức năng phát video có trong ứng dụng Android.';});
+document.getElementById('analyzeVideo').addEventListener('click',()=>{if(window.Android?.analyzeFaceSwapVideo)Android.analyzeFaceSwapVideo();else videoStatus.textContent='Nhận diện video cần ứng dụng Android.';});
+document.getElementById('runVideoSwap').addEventListener('click',()=>{
+ const sourceIndex=Number(document.getElementById('videoSourceFaceChoice').value);
+ const targets=Array.from(document.getElementById('videoTargetFaceChoices').selectedOptions).map(o=>Number(o.value));
+ if(!targets.length){videoStatus.textContent='Hãy chọn ít nhất một khuôn mặt đích.';return;}
+ if(window.Android?.runAlphaFaceVideoSwap)Android.runAlphaFaceVideoSwap(sourceIndex,JSON.stringify(targets));
+ else videoStatus.textContent='Hoán đổi video cần ứng dụng Android.';
+});
+document.getElementById('saveVideoResult').addEventListener('click',()=>{if(window.Android?.saveFaceSwapVideoToGallery)Android.saveFaceSwapVideoToGallery();else document.getElementById('videoGalleryStatus').textContent='Lưu video cần ứng dụng Android.';});
+window.onFaceSwapVideoGallerySaved=function(message){document.getElementById('videoGalleryStatus').textContent=String(message||'');};
+window.onFaceSwapVideoDetectionResult=function(raw){
+ try{
+  const d=JSON.parse(raw),src=document.getElementById('videoSourceFaceChoice'),dst=document.getElementById('videoTargetFaceChoices');
+  src.innerHTML='';dst.innerHTML='';
+  d.sourceFaces.forEach((face,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent='Nguồn '+(i+1)+' · '+(face.score*100).toFixed(1)+'%';src.appendChild(o);});
+  d.targetFaces.forEach((face,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent='Video · mặt '+(i+1)+' · '+(face.score*100).toFixed(1)+'%';o.selected=i===0;dst.appendChild(o);});
+  const panel=document.getElementById('videoFaceChoices');panel.style.display=d.sourceFaces.length&&d.targetFaces.length?'block':'none';
+  const ready=d.arcFaceReady&&d.alphaFaceReady;
+  document.getElementById('runVideoSwap').disabled=!ready||!d.sourceFaces.length||!d.targetFaces.length;
+  if(!ready)videoStatus.textContent='Đã nhận diện. Cần tải đủ ArcFace và AlphaFace trước khi chạy video.';
+ }catch(_){videoStatus.textContent='Không đọc được kết quả nhận diện video.';}
+};
+window.onFaceSwapVideoComplete=function(raw){
+ try{const d=JSON.parse(raw),panel=document.getElementById('videoResultPanel'),img=document.getElementById('videoResultPreview');img.src=d.previewData;img.style.display='block';panel.style.display='block';document.getElementById('videoResultMeta').textContent=d.message+' · '+d.fileName+' · '+d.decodedFrames+' khung hình';}
+ catch(_){videoStatus.textContent='Đã xử lý nhưng không hiển thị được video kết quả.';}
+};
+
 window.onFaceSwapVideoPicked=function(raw){try{const d=JSON.parse(raw);if(d.previewData){const img=document.getElementById('videoPreview');img.src=d.previewData;img.style.display='block';document.getElementById('playVideo').style.display='block';}if(d.fileName)document.getElementById('videoFileMeta').textContent=d.fileName+' · Đã chọn';if(d.message)videoStatus.textContent=d.message;}catch(_){videoStatus.textContent='Không hiển thị được video xem trước.';}};
 window.onFaceSwapVideoReady=function(raw){try{const d=JSON.parse(raw);if(d.previewData){const img=document.getElementById('videoPreview');img.src=d.previewData;img.style.display='block';document.getElementById('playVideo').style.display='block';}if(d.fileName)document.getElementById('videoFileMeta').textContent=d.fileName+' · Đã nhập thành công';const audio=d.audioMime?'Có âm thanh ('+d.audioMime+')':'Không có track âm thanh';const fps=d.frameRate?d.frameRate+' fps':'FPS chưa xác định';videoStatus.textContent=d.message+' Video: '+d.width+'×'+d.height+', xoay '+d.rotationDegrees+'°, '+Math.round(d.durationMs/1000)+' giây, '+fps+'. '+audio+'.';}catch(_){videoStatus.textContent='Không đọc được trạng thái video.';}};
-window.onFaceSwapVideoCleared=function(){videoStatus.textContent='Đã xóa phiên video và tệp tạm.';videoFile.value='';document.getElementById('videoInfo').textContent='Chỉ nhập và xem trước video; xử lý thay mặt video chưa được triển khai.';document.getElementById('videoPreview').removeAttribute('src');document.getElementById('videoPreview').style.display='none';document.getElementById('playVideo').style.display='none';document.getElementById('videoFileMeta').textContent='Chưa có video.';};
+window.onFaceSwapVideoCleared=function(){videoStatus.textContent='Đã xóa phiên video và tệp tạm.';videoFile.value='';document.getElementById('videoInfo').textContent='Nhập video để nhận diện khuôn mặt ở khung hình đầu tiên.';document.getElementById('videoFaceChoices').style.display='none';document.getElementById('videoResultPanel').style.display='none';document.getElementById('videoPreview').removeAttribute('src');document.getElementById('videoPreview').style.display='none';document.getElementById('playVideo').style.display='none';document.getElementById('videoFileMeta').textContent='Chưa có video.';};
 
 </script>
 </body>
