@@ -47,6 +47,67 @@ internal object FaceAlignment {
     )
 
     /**
+     * Deterministic RANSAC over all ten two-landmark samples. Each candidate
+     * is scored in 256px crop coordinates; the best set (at least three points)
+     * is refit by least squares so one displaced SCRFD landmark cannot skew
+     * the whole face crop or the inverse-warp composite.
+     */
+    fun estimateSimilarityRobust(
+        source: List<Point>,
+        target: List<Point>,
+        inlierThresholdPx: Double = 5.5
+    ): Matrix2x3 {
+        require(source.size == 5 && target.size == 5) {
+            "RANSAC căn chỉnh cần đúng 5 cặp landmark."
+        }
+        require(inlierThresholdPx.isFinite() && inlierThresholdPx > 0.0)
+        require((source + target).all { it.x.isFinite() && it.y.isFinite() }) {
+            "Landmark chứa giá trị không hữu hạn."
+        }
+
+        var bestInliers = emptyList<Int>()
+        var bestError = Double.POSITIVE_INFINITY
+        val thresholdSquared = inlierThresholdPx * inlierThresholdPx
+        for (i in 0 until 4) {
+            for (j in i + 1 until 5) {
+                val candidate = try {
+                    estimateSimilarity(
+                        listOf(source[i], source[j]),
+                        listOf(target[i], target[j])
+                    )
+                } catch (_: IllegalArgumentException) {
+                    continue
+                }
+                val inliers = ArrayList<Int>(5)
+                var squaredError = 0.0
+                for (k in 0 until 5) {
+                    val mapped = candidate.map(source[k])
+                    val dx = mapped.x - target[k].x
+                    val dy = mapped.y - target[k].y
+                    val error = dx.toDouble() * dx + dy.toDouble() * dy
+                    if (error <= thresholdSquared) {
+                        inliers.add(k)
+                        squaredError += error
+                    }
+                }
+                if (inliers.size > bestInliers.size ||
+                    (inliers.size == bestInliers.size && squaredError < bestError)
+                ) {
+                    bestInliers = inliers
+                    bestError = squaredError
+                }
+            }
+        }
+        require(bestInliers.size >= 3) {
+            "Landmark không nhất quán: RANSAC tìm được dưới 3 điểm tin cậy."
+        }
+        return estimateSimilarity(
+            bestInliers.map { source[it] },
+            bestInliers.map { target[it] }
+        )
+    }
+
+    /**
      * Least-squares similarity transform mapping source landmarks into target
      * crop coordinates: [a -b tx; b a ty]. Rejects degenerate/non-finite inputs.
      */
