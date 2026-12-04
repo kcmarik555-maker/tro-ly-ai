@@ -7,7 +7,6 @@ import android.opengl.EGLExt
 import android.opengl.GLES20
 import android.view.Surface
 import org.opencv.core.Mat
-import org.opencv.imgproc.Imgproc
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -48,7 +47,7 @@ internal class FaceSwapEglRenderer(
             precision mediump float;
             varying vec2 vTexCoord;
             uniform sampler2D uRgb;
-            void main() { gl_FragColor = texture2D(uRgb, vTexCoord); }
+            void main() { vec4 bgr = texture2D(uRgb, vTexCoord); gl_FragColor = vec4(bgr.b, bgr.g, bgr.r, 1.0); }
         """
         private const val FRAGMENT_SHADER = """
             precision mediump float;
@@ -86,6 +85,7 @@ internal class FaceSwapEglRenderer(
     private var rgbTextureWidth = 0
     private var rgbTextureHeight = 0
     private var rgbStaging = ByteBuffer.allocateDirect(0)
+    private var rgbBytes = ByteArray(0)
     private var maxTextureSize = 0
     private var positionAttributeLocation = -1
     private var textureAttributeLocation = -1
@@ -257,18 +257,15 @@ internal class FaceSwapEglRenderer(
         val width = frameBgr.cols()
         val height = frameBgr.rows()
         if (width > maxTextureSize || height > maxTextureSize) throw IOException("Khung hình vượt giới hạn texture GLES.")
-        val rgb = Mat()
         try {
-            Imgproc.cvtColor(frameBgr, rgb, Imgproc.COLOR_BGR2RGB)
             val byteCount = try { Math.multiplyExact(Math.multiplyExact(width, height), 3) }
                 catch (_: ArithmeticException) { throw IOException("Kích thước RGB vượt giới hạn.") }
-            val bytes = ByteArray(byteCount)
-            if (rgb.get(0, 0, bytes) != byteCount) throw IOException("Không đọc đủ dữ liệu RGB từ khung hình.")
+            if (rgbBytes.size != byteCount) rgbBytes = ByteArray(byteCount)
+            if (frameBgr.get(0, 0, rgbBytes) != byteCount) throw IOException("Không đọc đủ dữ liệu BGR từ khung hình.")
             if (rgbStaging.capacity() < byteCount) rgbStaging = ByteBuffer.allocateDirect(byteCount)
             rgbStaging.clear()
-            rgbStaging.put(bytes)
+            rgbStaging.put(rgbBytes)
             rgbStaging.flip()
-            bytes.fill(0)
             GLES20.glViewport(0, 0, outputWidth, outputHeight)
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -315,7 +312,7 @@ internal class FaceSwapEglRenderer(
             if (failure is IOException) throw failure
             throw IOException("Render khung hình BGR đã xử lý thất bại.", failure)
         } finally {
-            rgb.release()
+            // Reuse staging memory across frames; the renderer owns these buffers.
         }
     }
 
@@ -609,6 +606,7 @@ internal class FaceSwapEglRenderer(
         rgbTextureWidth = 0
         rgbTextureHeight = 0
         rgbStaging = ByteBuffer.allocateDirect(0)
+        rgbBytes = ByteArray(0)
         textureWidths.fill(0)
         textureHeights.fill(0)
         display = EGL14.EGL_NO_DISPLAY
