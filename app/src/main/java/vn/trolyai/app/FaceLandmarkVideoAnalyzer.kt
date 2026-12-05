@@ -41,6 +41,13 @@ internal class FaceLandmarkVideoAnalyzer(
     private var lastTimestampMs = -1L
     private var closed = false
 
+    // Reuse native image buffers and the Android bitmap across sequential frames.
+    // analyze() and close() are synchronized, so these buffers are never shared
+    // concurrently with MediaPipe or another decoder thread.
+    private val rgbaScratch = Mat()
+    private val scaledScratch = Mat()
+    private var reusableBitmap: Bitmap? = null
+
     init {
         require(maxFaces in 1..5)
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
@@ -65,22 +72,33 @@ internal class FaceLandmarkVideoAnalyzer(
         }
         lastTimestampMs = timestampMs
 
-        val rgba = Mat()
-        val scaled = Mat()
-        var bitmap: Bitmap? = null
         try {
-            Imgproc.cvtColor(frameBgr, rgba, Imgproc.COLOR_BGR2RGBA)
+            Imgproc.cvtColor(frameBgr, rgbaScratch, Imgproc.COLOR_BGR2RGBA)
             val scale = min(1.0, MAX_ANALYSIS_EDGE.toDouble() / max(frameBgr.cols(), frameBgr.rows()))
             val analysisWidth = max(1, (frameBgr.cols() * scale).toInt())
             val analysisHeight = max(1, (frameBgr.rows() * scale).toInt())
-            val analysisImage = if (analysisWidth == frameBgr.cols() && analysisHeight == frameBgr.rows()) rgba else {
-                Imgproc.resize(rgba, scaled, org.opencv.core.Size(analysisWidth.toDouble(), analysisHeight.toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
-                scaled
+            val analysisImage = if (analysisWidth == frameBgr.cols() && analysisHeight == frameBgr.rows()) {
+                rgbaScratch
+            } else {
+                Imgproc.resize(
+                    rgbaScratch,
+                    scaledScratch,
+                    org.opencv.core.Size(analysisWidth.toDouble(), analysisHeight.toDouble()),
+                    0.0,
+                    0.0,
+                    Imgproc.INTER_AREA
+                )
+                scaledScratch
             }
-            val analysisBitmap = Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888)
-            bitmap = analysisBitmap
-            Utils.matToBitmap(analysisImage, analysisBitmap)
-            val mpImage = BitmapImageBuilder(analysisBitmap).build()
+
+            var bitmap = reusableBitmap
+            if (bitmap == null || bitmap.width != analysisWidth || bitmap.height != analysisHeight || bitmap.isRecycled) {
+                bitmap?.recycle()
+                bitmap = Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888)
+                reusableBitmap = bitmap
+            }
+            Utils.matToBitmap(analysisImage, bitmap)
+            val mpImage = BitmapImageBuilder(bitmap).build()
             val result = try {
                 landmarker.detectForVideo(mpImage, timestampMs)
             } finally {
@@ -104,18 +122,25 @@ internal class FaceLandmarkVideoAnalyzer(
                     maxX * frameBgr.cols(), maxY * frameBgr.rows()
                 ), points)
             }
-        } finally {
-            bitmap?.recycle()
-            scaled.release()
-            rgba.release()
+        } catch (failure: Exception) {
+            // Preserve the original cause for the caller's per-frame fallback.
+            throw failure
         }
     }
 
     companion object { private const val MAX_ANALYSIS_EDGE = 1024 }
 
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
-        landmarker.close()
+        try {
+            landmarker.close()
+        } finally {
+            reusableBitmap?.recycle()
+            reusableBitmap = null
+            scaledScratch.release()
+            rgbaScratch.release()
+        }
     }
 }
