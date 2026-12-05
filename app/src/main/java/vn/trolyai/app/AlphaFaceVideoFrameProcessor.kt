@@ -115,20 +115,21 @@ internal class AlphaFaceVideoFrameProcessor(
             detector = openedDetector ?: error("SCRFD chưa khởi tạo.")
             recognizer = openedRecognizer ?: error("ArcFace chưa khởi tạo.")
             swapper = openedSwapper ?: error("AlphaFace chưa khởi tạo.")
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
             // Face Mesh owns native/task resources too. If model loading or
             // source-face validation fails, close it alongside the ONNX sessions.
-            try { faceMeshAnalyzer?.close() } catch (cleanupFailure: Exception) {
-                failure.addSuppressed(cleanupFailure)
+            // Catch Throwable so initialization Errors do not strand native sessions.
+            try { faceMeshAnalyzer?.close() } catch (cleanupFailure: Throwable) {
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
-            try { openedSwapper?.close() } catch (cleanupFailure: Exception) {
-                failure.addSuppressed(cleanupFailure)
+            try { openedSwapper?.close() } catch (cleanupFailure: Throwable) {
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
-            try { openedRecognizer?.close() } catch (cleanupFailure: Exception) {
-                failure.addSuppressed(cleanupFailure)
+            try { openedRecognizer?.close() } catch (cleanupFailure: Throwable) {
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
-            try { openedDetector?.close() } catch (cleanupFailure: Exception) {
-                failure.addSuppressed(cleanupFailure)
+            try { openedDetector?.close() } catch (cleanupFailure: Throwable) {
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
             throw failure
         } finally {
