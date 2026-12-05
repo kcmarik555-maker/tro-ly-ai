@@ -58,8 +58,6 @@ internal object AlphaFaceCompositor {
         val transform = FaceAlignment.estimateSimilarityRobust(
             landmarks, FaceAlignment.arcFace128Template(256, 256)
         )
-        val cropToFrame = Mat(2, 3, CvType.CV_64F)
-        val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
         val maskBytes = adaptiveMask?.also {
             require(it.size == 256 * 256) { "Mặt nạ Face Mesh phải có kích thước 256×256." }
         } ?: FaceMaskAlpha.create(
@@ -72,6 +70,8 @@ internal object AlphaFaceCompositor {
             featherWidth = MASK_FEATHER_WIDTH
         )
         val maskBounds = findMaskBounds(maskBytes)
+        val cropToFrame = Mat(2, 3, CvType.CV_64F)
+        val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
         val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
         val targetAlignedCrop = Mat()
         var frameFaceRoi: Mat? = null
@@ -94,8 +94,8 @@ internal object AlphaFaceCompositor {
                 frameToCrop.release()
             }
 
-            // The feathered oval, including its signed-distance transition band,
-            // bounds all pixels that can contribute to the composite.
+            // The alpha-mask bounds include its feather transition and bound every
+            // pixel that can contribute to the composite.
             val leftCrop = maskBounds[0].toDouble()
             val topCrop = maskBounds[1].toDouble()
             val rightCrop = maskBounds[2].toDouble()
