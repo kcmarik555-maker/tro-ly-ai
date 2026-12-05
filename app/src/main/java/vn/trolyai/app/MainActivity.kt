@@ -1154,13 +1154,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var pipeline: FaceSwapVideoPipeline? = null
                 try {
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceFaceImagePath))
+                    post("onFaceSwapVideoStatus", "Đang kiểm tra mô hình Face Mesh để bám đường viền khuôn mặt theo từng khung hình...")
+                    val faceMeshModel = if (faceLandmarkerModelStore.isReady()) {
+                        faceLandmarkerModelStore.modelFile
+                    } else {
+                        faceLandmarkerModelStore.download()
+                    }
                     processor = AlphaFaceVideoFrameProcessor(
                         sourceBitmap!!,
                         sourceFaceIndex,
                         scrfdModelStore.modelFile,
                         arcFaceModelStore.modelFile,
                         alphaFaceModelStore.modelFile,
-                        intraOpThreads = 2
+                        intraOpThreads = 2,
+                        landmarkContext = applicationContext,
+                        faceLandmarkerModel = faceMeshModel
                     )
                     val fps = (request.frameRate ?: 30).coerceIn(1, 60)
                     val estimatedBitrate = (request.width.toLong() * request.height.toLong() * fps * 0.12)
