@@ -1,6 +1,8 @@
 package vn.trolyai.app
 
 import android.media.Image
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -169,6 +171,11 @@ internal class FaceSwapVideoPipeline(
             val targetWidth = if (rotated) outputHeight else outputWidth
             val targetHeight = if (rotated) outputWidth else outputHeight
 
+            val sourceColorProfile = readSourceColorProfile(videoPath)
+            if (sourceColorProfile?.isHdrTransfer() == true) {
+                throw IOException("Video HDR (PQ/HLG) chưa được hỗ trợ; cần bộ chuyển đổi tone-mapping HDR chuyên dụng.")
+            }
+
             val audioFormat = if (audioTrackIndex != null) {
                 val reader = FaceSwapAudioPassthroughReader(videoPath, audioTrackIndex)
                 audioReader = reader
@@ -186,7 +193,8 @@ internal class FaceSwapVideoPipeline(
                 frameRate = frameRate,
                 bitrate = bitrate,
                 rotationDegrees = 0,
-                audioTrackFormat = audioFormat
+                audioTrackFormat = audioFormat,
+                colorProfile = sourceColorProfile
             )
             activeEncoder = encoder
             if (cancelRequested) encoder.requestCancel()
@@ -339,6 +347,24 @@ internal class FaceSwapVideoPipeline(
                 try { encoder?.close() } catch (_: Exception) { }
             }
             running = false
+        }
+    }
+
+    private fun readSourceColorProfile(videoPath: String): FaceSwapColorProfile? {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(videoPath)
+            for (trackIndex in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(trackIndex)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("video/")) return FaceSwapColorProfile.fromFormat(format)
+            }
+            return null
+        } catch (failure: Exception) {
+            if (failure is IOException) throw failure
+            throw IOException("Không đọc được metadata màu của video nguồn.", failure)
+        } finally {
+            try { extractor.release() } catch (_: Exception) { }
         }
     }
 
