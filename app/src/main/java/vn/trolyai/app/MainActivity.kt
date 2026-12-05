@@ -1931,7 +1931,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập GIF.")
             return
         }
-        post("onFaceSwapVideoStatus", "Đang chuyển GIF động thành MP4 20 fps để dùng chung pipeline AlphaFace...")
+        post("onFaceSwapVideoStatus", "Đang chuyển GIF động thành MP4 theo thời gian hiển thị gốc để dùng chung pipeline AlphaFace...")
         mediaExecutor.execute {
             var sourceFile: File? = null
             var transcoder: FaceSwapGifTranscoder? = null
@@ -1989,7 +1989,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     put("videoMime", android.media.MediaFormat.MIMETYPE_VIDEO_AVC)
                     put("audioMime", JSONObject.NULL)
                     put("mode", faceSwapMode.name.lowercase())
-                    put("message", "Đã chuyển GIF thành MP4 không âm thanh ở 20 fps (${result.frameCount} khung hình). Có thể nhận diện, chọn khuôn mặt và chạy AlphaFace.")
+                    put("message", "Đã chuyển GIF thành MP4 không âm thanh (${result.frameCount} khung hình, tốc độ danh nghĩa ${result.frameRate} fps; giữ mốc thời gian từng khung theo GIF gốc). Có thể nhận diện, chọn khuôn mặt và chạy AlphaFace.")
                 }
                 post("onFaceSwapVideoReady", info.toString())
                 post("onFaceSwapVideoStatus", info.getString("message"))
