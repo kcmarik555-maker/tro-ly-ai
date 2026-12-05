@@ -321,12 +321,23 @@ internal class AlphaFaceVideoFrameProcessor(
                 val predictedBox = FaceTrackMotion.predictBox(
                     track.box, track.velocityX, track.velocityY, track.missedFrames + 1
                 )
-                detections.mapIndexed { index, detection ->
-                    FaceTrackScoring.score(
-                        predictedBox,
-                        detection.box,
-                        FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
+                val identitySimilarities = embeddings.map { candidateEmbedding ->
+                    FaceIdentityMatcher.cosineSimilarity(track.embedding, candidateEmbedding)
+                }
+                // If two detections look almost equally likely to be this
+                // identity, do not let geometry force a potentially wrong swap.
+                // The selected track stays unmatched and can recover next frame.
+                if (FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                        identitySimilarities, MIN_IDENTITY_MATCH_MARGIN
                     )
+                ) {
+                    List(detections.size) { null }
+                } else {
+                    detections.mapIndexed { index, detection ->
+                        FaceTrackScoring.score(
+                            predictedBox, detection.box, identitySimilarities[index]
+                        )
+                    }
                 }
             }
 
@@ -451,6 +462,8 @@ internal class AlphaFaceVideoFrameProcessor(
     companion object {
         private const val TAG = "AlphaFaceVideo"
         private const val MAX_MISSED_FRAMES = 8
+        // Conservative ambiguity margin; needs calibration on real device footage.
+        private const val MIN_IDENTITY_MATCH_MARGIN = 0.05f
         private const val MIN_TRACK_IOU = 0.015f
         private const val MAX_CENTER_SHIFT = 0.65f
         private const val MIN_IDENTITY_SIMILARITY = 0.18f
