@@ -1,6 +1,7 @@
 package vn.trolyai.app
 
-import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -30,6 +31,7 @@ internal object FaceMeshMaskAlpha {
         featherWidth: Float = 18f
     ): ByteArray {
         require(imageWidth > 0 && imageHeight > 0 && width > 0 && height > 0)
+        require(width.toLong() * height <= MAX_MASK_PIXELS) { "Mặt nạ vượt giới hạn kích thước." }
         require(landmarks.size >= 468) { "Face Mesh phải có ít nhất 468 điểm." }
         require(featherWidth.isFinite() && featherWidth > 0f)
         require(FACE_OVAL.all { it < landmarks.size })
@@ -41,30 +43,76 @@ internal object FaceMeshMaskAlpha {
         require(polygon.all { it.x.isFinite() && it.y.isFinite() }) {
             "Không thể chiếu Face Mesh vào vùng căn chỉnh."
         }
-        val minX = polygon.minOf { it.x }.coerceIn(0f, (width - 1).toFloat())
-        val maxX = polygon.maxOf { it.x }.coerceIn(0f, (width - 1).toFloat())
-        val minY = polygon.minOf { it.y }.coerceIn(0f, (height - 1).toFloat())
-        val maxY = polygon.maxOf { it.y }.coerceIn(0f, (height - 1).toFloat())
+
         val output = ByteArray(width * height)
         val halfFeather = featherWidth / 2f
-        val startX = max(0, kotlin.math.floor(minX - halfFeather).toInt())
-        val endX = min(width - 1, kotlin.math.ceil(maxX + halfFeather).toInt())
-        val startY = max(0, kotlin.math.floor(minY - halfFeather).toInt())
-        val endY = min(height - 1, kotlin.math.ceil(maxY + halfFeather).toInt())
+        val polygonMinY = polygon.minOf { it.y }
+        val polygonMaxY = polygon.maxOf { it.y }
+        val firstRow = floor(polygonMinY).toInt().coerceIn(0, height - 1)
+        val lastRow = ceil(polygonMaxY).toInt().coerceIn(0, height - 1)
 
-        for (y in startY..endY) {
-            for (x in startX..endX) {
-                val inside = contains(polygon, x + 0.5f, y + 0.5f)
-                var distance = Float.POSITIVE_INFINITY
+        // Fast scanline fill: interior pixels are immediately opaque. This avoids
+        // testing every pixel against all 36 contour edges.
+        val intersections = ArrayList<Float>(FACE_OVAL.size)
+        if (polygonMaxY >= 0f && polygonMinY < height.toFloat()) {
+            for (y in firstRow..lastRow) {
+                val scanY = y + 0.5f
+                intersections.clear()
                 for (i in polygon.indices) {
                     val a = polygon[i]
                     val b = polygon[(i + 1) % polygon.size]
-                    distance = min(distance, segmentDistance(x + 0.5f, y + 0.5f, a.x, a.y, b.x, b.y))
+                    if ((a.y > scanY) != (b.y > scanY)) {
+                        intersections += a.x + (scanY - a.y) * (b.x - a.x) / (b.y - a.y)
+                    }
                 }
-                val signedDistance = if (inside) distance else -distance
-                val alpha = ((signedDistance + halfFeather) / featherWidth).coerceIn(0f, 1f)
-                output[y * width + x] = (alpha * 255f + 0.5f).toInt().toByte()
+                intersections.sort()
+                var pair = 0
+                while (pair + 1 < intersections.size) {
+                    val left = intersections[pair]
+                    val right = intersections[pair + 1]
+                    val fromX = ceil(left - 0.5f).toInt().coerceAtLeast(0)
+                    val toX = (ceil(right - 0.5f).toInt() - 1).coerceAtMost(width - 1)
+                    if (fromX <= toX) {
+                        java.util.Arrays.fill(output, y * width + fromX, y * width + toX + 1, 0xff.toByte())
+                    }
+                    pair += 2
+                }
             }
+        }
+
+        // Calculate exact distance only in narrow strips around contour segments.
+        // The work is proportional to perimeter * feather width, not face area.
+        val distanceToEdge = FloatArray(width * height) { Float.POSITIVE_INFINITY }
+        for (i in polygon.indices) {
+            val a = polygon[i]
+            val b = polygon[(i + 1) % polygon.size]
+            val left = floor(min(a.x, b.x) - halfFeather).toInt().coerceAtLeast(0)
+            val right = ceil(max(a.x, b.x) + halfFeather).toInt().coerceAtMost(width - 1)
+            val top = floor(min(a.y, b.y) - halfFeather).toInt().coerceAtLeast(0)
+            val bottom = ceil(max(a.y, b.y) + halfFeather).toInt().coerceAtMost(height - 1)
+            if (left > right || top > bottom) continue
+            for (y in top..bottom) {
+                val py = y + 0.5f
+                for (x in left..right) {
+                    val px = x + 0.5f
+                    val distance = segmentDistance(px, py, a.x, a.y, b.x, b.y)
+                    if (distance < halfFeather) {
+                        val index = y * width + x
+                        if (distance < distanceToEdge[index]) distanceToEdge[index] = distance
+                    }
+                }
+            }
+        }
+
+        for (index in distanceToEdge.indices) {
+            val distance = distanceToEdge[index]
+            if (!distance.isFinite()) continue
+            val x = index % width
+            val y = index / width
+            val inside = contains(polygon, x + 0.5f, y + 0.5f)
+            val signedDistance = if (inside) distance else -distance
+            val alpha = ((signedDistance + halfFeather) / featherWidth).coerceIn(0f, 1f)
+            output[index] = (alpha * 255f + 0.5f).toInt().toByte()
         }
         return output
     }
@@ -94,4 +142,6 @@ internal object FaceMeshMaskAlpha {
         val t = (((px - ax) * dx + (py - ay) * dy) / lengthSquared).coerceIn(0f, 1f)
         return hypot(px - (ax + t * dx), py - (ay + t * dy))
     }
+
+    private const val MAX_MASK_PIXELS = 4_194_304L
 }
