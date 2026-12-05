@@ -96,3 +96,52 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  alphaface-model-audit:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[audit-alphaface]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download pinned FaceFusion AlphaFace model
+        env:
+          MODEL_URL: https://huggingface.co/facefusion/models-3.9.0/resolve/d7d7b8ae2d3dda1ac514df46c01881f0f220b192/alphaface_256.onnx
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 "$MODEL_URL" --output alphaface_256.onnx
+          test "$(stat -c %s alphaface_256.onnx)" = "555624110"
+          echo "efcca3ffa1c28b75a007f689b39f7d4716c02810e7fa72d892e175f0b058a2e2  alphaface_256.onnx" | sha256sum --check -
+      - name: Install ONNX inspection dependency
+        run: python -m pip install --disable-pip-version-check onnx==1.17.0
+      - name: Inspect actual graph and print tensor contract
+        run: |
+          python tools/inspect_alphaface_onnx.py alphaface_256.onnx --output alphaface-graph-report.json
+          python - <<'PY'
+          import json
+          report = json.load(open("alphaface-graph-report.json", encoding="utf-8"))
+          summary = {
+              "model_bytes": report["model_bytes"],
+              "ir_version": report["ir_version"],
+              "opsets": report["opsets"],
+              "inputs": report["inputs"],
+              "outputs": report["outputs"],
+              "initializer_count": len(report["initializers"]),
+              "candidate_512x512_initializers": [
+                  row for row in report["initializers"] if row["is_512x512_candidate"]
+              ],
+              "candidate_initializer_consumers": report["candidate_initializer_consumers"],
+              "node_count": len(report["nodes"]),
+          }
+          print("ALPHAFACE_GRAPH_SUMMARY=" + json.dumps(summary, ensure_ascii=False))
+          PY
+      - name: Upload ONNX graph report
+        uses: actions/upload-artifact@v4
+        with:
+          name: alphaface-onnx-graph-report
+          path: alphaface-graph-report.json
+          if-no-files-found: error
+          retention-days: 14
