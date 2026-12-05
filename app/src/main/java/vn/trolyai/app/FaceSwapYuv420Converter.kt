@@ -122,7 +122,14 @@ internal object FaceSwapYuv420Converter {
     }
 
 
-    /** Coefficient-aware conversion for explicitly tagged non-default Y'CbCr. */
+    /**
+     * Coefficient-aware conversion for explicitly tagged non-default Y'CbCr.
+     *
+     * Chroma is shared by each 2x2 luma block in 4:2:0. Precompute the
+     * 8-bit luma/chroma contribution tables and apply each chroma sample to
+     * its four pixels, avoiding repeated divisions and matrix multiplications
+     * for every output pixel on the CPU fallback path.
+     */
     private fun convertWithProfile(
         nv21: ByteArray,
         width: Int,
@@ -132,24 +139,67 @@ internal object FaceSwapYuv420Converter {
     ) {
         val coefficients = profile.coefficients()
         val ySize = width * height
+        val yLookup = FloatArray(256)
+        val redFromV = FloatArray(256)
+        val greenFromV = FloatArray(256)
+        val greenFromU = FloatArray(256)
+        val blueFromU = FloatArray(256)
+        for (code in 0..255) {
+            val normalized = code / 255f
+            yLookup[code] = (normalized - coefficients.yOffset) * coefficients.yScale
+            val chroma = normalized - 0.5f
+            redFromV[code] = coefficients.redV * chroma
+            greenFromV[code] = coefficients.greenV * chroma
+            greenFromU[code] = coefficients.greenU * chroma
+            blueFromU[code] = coefficients.blueU * chroma
+        }
+
         val output = ByteArray(ySize * 3)
         try {
-            for (row in 0 until height) {
-                val yRow = row * width
-                val chromaRow = ySize + (row / 2) * width
-                for (column in 0 until width) {
-                    val yCode = (nv21[yRow + column].toInt() and 0xff) / 255f
-                    val chromaIndex = chromaRow + (column / 2) * 2
-                    val v = (nv21[chromaIndex].toInt() and 0xff) / 255f - 0.5f
-                    val u = (nv21[chromaIndex + 1].toInt() and 0xff) / 255f - 0.5f
-                    val y = (yCode - coefficients.yOffset) * coefficients.yScale
-                    val red = y + coefficients.redV * v
-                    val green = y + coefficients.greenU * u + coefficients.greenV * v
-                    val blue = y + coefficients.blueU * u
-                    val out = (yRow + column) * 3
-                    output[out] = (blue.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
-                    output[out + 1] = (green.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
-                    output[out + 2] = (red.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
+            val chromaHeight = height / 2
+            val chromaWidth = width / 2
+            for (chromaY in 0 until chromaHeight) {
+                val topY = chromaY * 2
+                val topLumaRow = topY * width
+                val bottomLumaRow = topLumaRow + width
+                val chromaRow = ySize + chromaY * width
+                for (chromaX in 0 until chromaWidth) {
+                    val leftX = chromaX * 2
+                    val chromaIndex = chromaRow + chromaX * 2
+                    val vCode = nv21[chromaIndex].toInt() and 0xff
+                    val uCode = nv21[chromaIndex + 1].toInt() and 0xff
+                    val rV = redFromV[vCode]
+                    val gUV = greenFromV[vCode] + greenFromU[uCode]
+                    val bU = blueFromU[uCode]
+
+                    val topLeftY = topLumaRow + leftX
+                    val topRightY = topLeftY + 1
+                    val bottomLeftY = bottomLumaRow + leftX
+                    val bottomRightY = bottomLeftY + 1
+
+                    var out = topLeftY * 3
+                    var y = yLookup[nv21[topLeftY].toInt() and 0xff]
+                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+
+                    out = topRightY * 3
+                    y = yLookup[nv21[topRightY].toInt() and 0xff]
+                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+
+                    out = bottomLeftY * 3
+                    y = yLookup[nv21[bottomLeftY].toInt() and 0xff]
+                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+
+                    out = bottomRightY * 3
+                    y = yLookup[nv21[bottomRightY].toInt() and 0xff]
+                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
                 }
             }
             destination.create(height, width, CvType.CV_8UC3)
