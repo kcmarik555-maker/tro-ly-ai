@@ -2,9 +2,7 @@ package vn.trolyai.app
 
 import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.Point
 import org.opencv.core.Rect
-import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.ceil
@@ -22,8 +20,9 @@ internal object AlphaFaceCompositor {
     private const val MASK_CENTER_Y = 132.0
     private const val MASK_RADIUS_X = 91.0
     private const val MASK_RADIUS_Y = 112.0
-    // Gaussian sigma 9 has useful support of roughly three standard deviations.
-    private const val MASK_BLUR_SUPPORT = 27.0
+    // Signed-distance feather is symmetric around the ellipse boundary.
+    private const val MASK_FEATHER_WIDTH = 24.0
+    private const val MASK_BLUR_SUPPORT = MASK_FEATHER_WIDTH / 2.0
     private const val ROI_PADDING = 2.0
 
     fun paste(
@@ -120,13 +119,21 @@ internal object AlphaFaceCompositor {
                 Imgproc.INTER_LINEAR, org.opencv.core.Core.BORDER_REPLICATE
             )
 
-            // Face oval includes forehead, cheeks and chin; blur softens its edge.
-            Imgproc.ellipse(
-                cropMask, Point(MASK_CENTER_X, MASK_CENTER_Y),
-                Size(MASK_RADIUS_X, MASK_RADIUS_Y),
-                0.0, 0.0, 360.0, Scalar(255.0), -1
+            // Smooth signed-distance feather avoids a hard oval seam. The
+            // feather width is measured in crop pixels and remains consistent
+            // across the ellipse's horizontal and vertical axes.
+            val maskBytes = FaceMaskAlpha.create(
+                width = 256,
+                height = 256,
+                centerX = MASK_CENTER_X,
+                centerY = MASK_CENTER_Y,
+                radiusX = MASK_RADIUS_X,
+                radiusY = MASK_RADIUS_Y,
+                featherWidth = MASK_FEATHER_WIDTH
             )
-            Imgproc.GaussianBlur(cropMask, cropMask, Size(0.0, 0.0), 9.0)
+            check(cropMask.put(0, 0, maskBytes) == maskBytes.size) {
+                "Không tạo đủ dữ liệu mặt nạ khuôn mặt."
+            }
             Imgproc.warpAffine(
                 cropMask, maskRoi, adjustedCropToRoi,
                 Size(roi.width.toDouble(), roi.height.toDouble()),
