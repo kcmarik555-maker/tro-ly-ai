@@ -1,0 +1,104 @@
+package vn.trolyai.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
+import org.opencv.android.Utils
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+
+/**
+ * Timestamped multi-face Face Mesh extraction for decoded video frames.
+ * The caller owns timestamp monotonicity and must pass presentation time in ms.
+ */
+internal class FaceLandmarkVideoAnalyzer(
+    context: Context,
+    modelFile: File,
+    private val maxFaces: Int = 5
+) : AutoCloseable {
+    data class FaceGeometry(
+        val bounds: FloatArray,
+        val landmarks: List<FaceLandmarkAnalyzer.Point>
+    )
+
+    private val modelBuffer = RandomAccessFile(modelFile, "r").use { file ->
+        require(modelFile.isFile && modelFile.length() > 0L) {
+            "Chưa có mô hình Face Landmarker."
+        }
+        file.channel.map(FileChannel.MapMode.READ_ONLY, 0L, file.length())
+    }
+    private val landmarker: FaceLandmarker
+    private var lastTimestampMs = -1L
+    private var closed = false
+
+    init {
+        require(maxFaces in 1..5)
+        val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+            .setBaseOptions(BaseOptions.builder().setModelAssetBuffer(modelBuffer).build())
+            .setRunningMode(RunningMode.VIDEO)
+            .setNumFaces(maxFaces)
+            .setMinFaceDetectionConfidence(0.35f)
+            .setMinFacePresenceConfidence(0.35f)
+            .setMinTrackingConfidence(0.35f)
+            .build()
+        landmarker = FaceLandmarker.createFromOptions(context, options)
+    }
+
+    @Synchronized
+    fun analyze(frameBgr: Mat, timestampMs: Long): List<FaceGeometry> {
+        check(!closed) { "Video Face Landmarker đã đóng." }
+        require(!frameBgr.empty() && frameBgr.channels() == 3) {
+            "Khung hình đầu vào phải là BGR có ba kênh."
+        }
+        require(timestampMs >= 0L && timestampMs > lastTimestampMs) {
+            "Timestamp Face Landmarker phải tăng nghiêm ngặt theo thời gian video."
+        }
+        lastTimestampMs = timestampMs
+
+        val rgba = Mat()
+        val bitmap = Bitmap.createBitmap(frameBgr.cols(), frameBgr.rows(), Bitmap.Config.ARGB_8888)
+        try {
+            Imgproc.cvtColor(frameBgr, rgba, Imgproc.COLOR_BGR2RGBA)
+            Utils.matToBitmap(rgba, bitmap)
+            val mpImage = BitmapImageBuilder(bitmap).build()
+            val result = try {
+                landmarker.detectForVideo(mpImage, timestampMs)
+            } finally {
+                mpImage.close()
+            }
+            return result.faceLandmarks().mapNotNull { face ->
+                if (face.size < 468) return@mapNotNull null
+                val points = face.map { point ->
+                    FaceLandmarkAnalyzer.Point(point.x(), point.y(), point.z())
+                }
+                if (points.any { !it.x.isFinite() || !it.y.isFinite() || !it.z.isFinite() }) {
+                    return@mapNotNull null
+                }
+                val minX = points.minOf { it.x }.coerceIn(0f, 1f)
+                val minY = points.minOf { it.y }.coerceIn(0f, 1f)
+                val maxX = points.maxOf { it.x }.coerceIn(0f, 1f)
+                val maxY = points.maxOf { it.y }.coerceIn(0f, 1f)
+                if (maxX <= minX || maxY <= minY) null
+                else FaceGeometry(floatArrayOf(
+                    minX * frameBgr.cols(), minY * frameBgr.rows(),
+                    maxX * frameBgr.cols(), maxY * frameBgr.rows()
+                ), points)
+            }
+        } finally {
+            bitmap.recycle()
+            rgba.release()
+        }
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        landmarker.close()
+    }
+}
