@@ -228,7 +228,7 @@ internal class FaceSwapVideoPipeline(
                         if (activeFrameProcessor == null) {
                             activeRenderer.render(image, info.presentationTimeUs, info.rotationDegrees)
                         } else {
-                            val frameBgr = FaceSwapYuv420Converter.toBgr(image)
+                            val frameBgr = FaceSwapYuv420Converter.toBgr(image, info.colorProfile)
                             try {
                                 val frameResult = if (aiFirstFramePending) {
                                     aiFirstFramePending = false
