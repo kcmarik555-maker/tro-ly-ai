@@ -87,7 +87,15 @@ jobs:
           exit 1
       - name: Verify Mali Vulkan backend is packaged
         run: |
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libggml-vulkan.so|libggml-cpu.so|libtrolyai_native.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/arm64-v8a/libggml-vulkan.so
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tro-ly-ai-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
