@@ -73,9 +73,10 @@ internal class FaceLandmarkVideoAnalyzer(
                 Imgproc.resize(rgba, scaled, org.opencv.core.Size(analysisWidth.toDouble(), analysisHeight.toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
                 scaled
             }
-            bitmap = Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(analysisImage, bitmap)
-            val mpImage = BitmapImageBuilder(bitmap).build()
+            val analysisBitmap = Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888)
+            bitmap = analysisBitmap
+            Utils.matToBitmap(analysisImage, analysisBitmap)
+            val mpImage = BitmapImageBuilder(analysisBitmap).build()
             val result = try {
                 landmarker.detectForVideo(mpImage, timestampMs)
             } finally {
