@@ -1,0 +1,76 @@
+package vn.trolyai.app
+
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.Point
+import org.opencv.core.Scalar
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+import kotlin.math.max
+
+/**
+ * Conservative per-channel mean/std transfer in aligned face space.
+ * Statistics are measured only inside an inset facial oval, excluding most
+ * hair/background and the feathered boundary. The swapped crop is modified
+ * in place to avoid another full 256x256 image allocation.
+ */
+internal object FaceColorMatcher {
+    private const val CENTER_X = 128.0
+    private const val CENTER_Y = 132.0
+    private const val RADIUS_X = 76.0
+    private const val RADIUS_Y = 96.0
+    private const val STRENGTH = 0.65
+    private const val MIN_STD = 2.0
+
+    fun matchInPlace(swappedBgr: Mat, targetAlignedBgr: Mat) {
+        require(!swappedBgr.empty() && swappedBgr.type() == CvType.CV_8UC3)
+        require(!targetAlignedBgr.empty() && targetAlignedBgr.type() == CvType.CV_8UC3)
+        require(swappedBgr.rows() == targetAlignedBgr.rows() &&
+            swappedBgr.cols() == targetAlignedBgr.cols())
+
+        val mask = Mat.zeros(swappedBgr.rows(), swappedBgr.cols(), CvType.CV_8UC1)
+        val sourceMean = Mat()
+        val sourceStd = Mat()
+        val targetMean = Mat()
+        val targetStd = Mat()
+        try {
+            Imgproc.ellipse(
+                mask, Point(CENTER_X, CENTER_Y), Size(RADIUS_X, RADIUS_Y),
+                0.0, 0.0, 360.0, Scalar(255.0), -1
+            )
+            Core.meanStdDev(swappedBgr, sourceMean, sourceStd, mask)
+            Core.meanStdDev(targetAlignedBgr, targetMean, targetStd, mask)
+
+            val source = ByteArray(swappedBgr.rows() * swappedBgr.cols() * 3)
+            check(swappedBgr.get(0, 0, source) == source.size)
+            val means = DoubleArray(3) { targetMean.get(0, it)[0] }
+            val sourceMeans = DoubleArray(3) { sourceMean.get(0, it)[0] }
+            val sourceStds = DoubleArray(3) { sourceStd.get(0, it)[0] }
+            val targetStds = DoubleArray(3) { targetStd.get(0, it)[0] }
+
+            for (pixel in 0 until swappedBgr.rows() * swappedBgr.cols()) {
+                if (mask.get(pixel / swappedBgr.cols(), pixel % swappedBgr.cols())[0] == 0.0) continue
+                val offset = pixel * 3
+                for (channel in 0..2) {
+                    val original = source[offset + channel].toInt() and 0xff
+                    val scale = if (sourceStds[channel] >= MIN_STD) {
+                        (targetStds[channel] / max(sourceStds[channel], MIN_STD)).coerceIn(0.65, 1.5)
+                    } else {
+                        1.0
+                    }
+                    val transferred = (original - sourceMeans[channel]) * scale + means[channel]
+                    val blended = original * (1.0 - STRENGTH) + transferred * STRENGTH
+                    source[offset + channel] = blended.toInt().coerceIn(0, 255).toByte()
+                }
+            }
+            check(swappedBgr.put(0, 0, source) == source.size)
+        } finally {
+            mask.release()
+            sourceMean.release()
+            sourceStd.release()
+            targetMean.release()
+            targetStd.release()
+        }
+    }
+}
