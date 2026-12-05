@@ -13,6 +13,8 @@ class GifFrameTimingTest {
         assertEquals(listOf(50, 230), timeline.frameDelaysMs)
         assertEquals(280L, timeline.durationMs)
         assertEquals(listOf(0L, 50_000L), timeline.presentationTimesUs().toList())
+        assertEquals(280_000L, timeline.terminalPresentationTimeUs())
+        assertEquals(230_000L, timeline.terminalPresentationTimeUs() - timeline.presentationTimesUs().last())
     }
 
     @Test
@@ -20,6 +22,7 @@ class GifFrameTimingTest {
         val timeline = GifFrameTiming.parse(gif(gce(0) + image(), image()).inputStream())
         assertEquals(listOf(10, 10), timeline.frameDelaysMs)
         assertEquals(20L, timeline.durationMs)
+        assertEquals(20_000L, timeline.terminalPresentationTimeUs())
     }
 
     @Test
