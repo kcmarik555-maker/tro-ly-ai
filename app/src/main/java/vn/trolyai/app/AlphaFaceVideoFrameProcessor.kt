@@ -406,13 +406,35 @@ internal class AlphaFaceVideoFrameProcessor(
     override fun close() {
         if (closed) return
         closed = true
-        faceMeshAnalyzer?.close()
-        swapper.close()
-        recognizer.close()
-        detector.close()
+
+        // One native/session close failure must not prevent the remaining
+        // ONNX and MediaPipe resources from being released.
+        var cleanupFailure: Throwable? = null
+        fun closeSafely(action: () -> Unit) {
+            try {
+                action()
+            } catch (failure: Throwable) {
+                val previous = cleanupFailure
+                if (previous == null) cleanupFailure = failure
+                else if (previous !== failure) previous.addSuppressed(failure)
+            }
+        }
+
+        closeSafely { faceMeshAnalyzer?.close() }
+        closeSafely { swapper.close() }
+        closeSafely { recognizer.close() }
+        closeSafely { detector.close() }
+
         sourceEmbedding.fill(0f)
-        tracks.values.forEach { it.embedding.fill(0f); it.colorSmoother.reset() }
+        tracks.values.forEach { track ->
+            track.embedding.fill(0f)
+            closeSafely { track.colorSmoother.reset() }
+            track.meshLandmarks = null
+            track.landmarks = emptyList()
+        }
         tracks.clear()
+
+        cleanupFailure?.let { throw it }
     }
 
     private fun List<ScrfdDecoder.Point>.toAlignmentPoints(): List<FaceAlignment.Point> {
