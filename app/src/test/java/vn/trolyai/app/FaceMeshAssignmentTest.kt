@@ -1,6 +1,7 @@
 package vn.trolyai.app
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FaceMeshAssignmentTest {
@@ -49,7 +50,7 @@ class FaceMeshAssignmentTest {
             ),
             meshBoxes = listOf(floatArrayOf(0f, 0f, 100f, 100f))
         )
-        assertArrayEquals(1, result.filter { it >= 0 }.distinct().size)
+        assertEquals(1, result.filter { it >= 0 }.distinct().size)
     }
 
     @Test
