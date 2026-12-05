@@ -43,14 +43,16 @@ internal object FaceColorMatcher {
             Core.meanStdDev(targetAlignedBgr, targetMean, targetStd, mask)
 
             val source = ByteArray(swappedBgr.rows() * swappedBgr.cols() * 3)
+            val maskBytes = ByteArray(swappedBgr.rows() * swappedBgr.cols())
             check(swappedBgr.get(0, 0, source) == source.size)
+            check(mask.get(0, 0, maskBytes) == maskBytes.size)
             val means = DoubleArray(3) { targetMean.get(0, it)[0] }
             val sourceMeans = DoubleArray(3) { sourceMean.get(0, it)[0] }
             val sourceStds = DoubleArray(3) { sourceStd.get(0, it)[0] }
             val targetStds = DoubleArray(3) { targetStd.get(0, it)[0] }
 
             for (pixel in 0 until swappedBgr.rows() * swappedBgr.cols()) {
-                if (mask.get(pixel / swappedBgr.cols(), pixel % swappedBgr.cols())[0] == 0.0) continue
+                if ((maskBytes[pixel].toInt() and 0xff) == 0) continue
                 val offset = pixel * 3
                 for (channel in 0..2) {
                     val original = source[offset + channel].toInt() and 0xff
