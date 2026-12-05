@@ -328,7 +328,7 @@ internal class AlphaFaceVideoFrameProcessor(
                 // identity, do not let geometry force a potentially wrong swap.
                 // The selected track stays unmatched and can recover next frame.
                 if (FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                        identitySimilarities, MIN_IDENTITY_MATCH_MARGIN
+                        identitySimilarities, MIN_IDENTITY_SIMILARITY, MIN_IDENTITY_MATCH_MARGIN
                     )
                 ) {
                     List(detections.size) { null }
