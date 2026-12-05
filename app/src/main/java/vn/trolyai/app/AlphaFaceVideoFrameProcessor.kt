@@ -208,11 +208,11 @@ internal class AlphaFaceVideoFrameProcessor(
         val embeddings = detections.map { detection ->
             recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
         }
-        data class Candidate(val trackId: Int, val detectionIndex: Int, val score: Float)
-        val candidates = mutableListOf<Candidate>()
-        for ((trackId, track) in tracks) {
-            for (index in detections.indices) {
-                val candidate = detections[index].box
+        val trackIds = tracks.keys.toList()
+        val scores = trackIds.map { trackId ->
+            val track = tracks.getValue(trackId)
+            detections.mapIndexed { index, detection ->
+                val candidate = detection.box
                 val overlap = iou(track.box, candidate)
                 val oldCx = (track.box[0] + track.box[2]) * 0.5f
                 val oldCy = (track.box[1] + track.box[3]) * 0.5f
@@ -227,28 +227,30 @@ internal class AlphaFaceVideoFrameProcessor(
                     (oldCy - newCy).toDouble()
                 ).toFloat()
                 val similarity = FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
-                if (similarity < MIN_IDENTITY_SIMILARITY && overlap < STRONG_GEOMETRY_IOU) continue
-                if (overlap < MIN_TRACK_IOU &&
+                if (similarity < MIN_IDENTITY_SIMILARITY && overlap < STRONG_GEOMETRY_IOU) {
+                    null
+                } else if (overlap < MIN_TRACK_IOU &&
                     distance > oldDiag * MAX_CENTER_SHIFT &&
                     similarity < STRONG_IDENTITY_SIMILARITY
-                ) continue
-                val motionScore = (1f - distance / (oldDiag * 2f)).coerceIn(0f, 1f)
-                val identityScore = ((similarity + 1f) * 0.5f).coerceIn(0f, 1f)
-                val score = overlap * IOU_WEIGHT +
-                    motionScore * MOTION_WEIGHT +
-                    identityScore * IDENTITY_WEIGHT
-                candidates += Candidate(trackId, index, score)
+                ) {
+                    null
+                } else {
+                    val motionScore = (1f - distance / (oldDiag * 2f)).coerceIn(0f, 1f)
+                    val identityScore = ((similarity + 1f) * 0.5f).coerceIn(0f, 1f)
+                    overlap * IOU_WEIGHT +
+                        motionScore * MOTION_WEIGHT +
+                        identityScore * IDENTITY_WEIGHT
+                }
             }
         }
 
-        // Global greedy assignment ensures a detection cannot be claimed by
-        // two selected tracks, and the strongest identity/geometric pair wins.
+        // Solve the complete assignment globally; greedy matching can steal
+        // the only plausible detection from another selected face on crossings.
+        val assignedIndices = FaceTrackAssignment.solve(scores)
         val assignments = linkedMapOf<Int, Int>()
-        val usedDetections = mutableSetOf<Int>()
-        for (candidate in candidates.sortedByDescending { it.score }) {
-            if (candidate.trackId in assignments || candidate.detectionIndex in usedDetections) continue
-            assignments[candidate.trackId] = candidate.detectionIndex
-            usedDetections += candidate.detectionIndex
+        trackIds.forEachIndexed { row, trackId ->
+            val detectionIndex = assignedIndices[row]
+            if (detectionIndex >= 0) assignments[trackId] = detectionIndex
         }
         return TrackMatch(assignments, embeddings)
     }
