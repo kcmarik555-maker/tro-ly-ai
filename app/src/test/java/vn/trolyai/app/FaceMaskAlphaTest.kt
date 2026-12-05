@@ -13,7 +13,7 @@ class FaceMaskAlphaTest {
 
     @Test fun featherIsMonotonicAcrossEllipseBoundary() {
         val mask = FaceMaskAlpha.create(256, 256, 128.0, 128.0, 80.0, 80.0, 24.0)
-        val values = (88..168).map { x -> mask[128 * 256 + x].toInt() and 0xff }
+        val values = (128..220).map { x -> mask[128 * 256 + x].toInt() and 0xff }
         assertTrue(values.zipWithNext().all { (a, b) -> a >= b })
         assertTrue(values.any { it in 1..254 })
         assertEquals(255, values[0])
