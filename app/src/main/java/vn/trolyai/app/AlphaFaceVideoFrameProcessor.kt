@@ -69,9 +69,9 @@ internal class AlphaFaceVideoFrameProcessor(
     private val recognizer: ArcFaceRecognizer
     private val swapper: AlphaFaceSwapper
     private val sourceEmbedding: FloatArray
-    private val faceMeshAnalyzer: FaceLandmarkVideoAnalyzer? = if (landmarkContext != null && faceLandmarkerModel != null) {
-        FaceLandmarkVideoAnalyzer(landmarkContext, faceLandmarkerModel, maxTrackedFaces)
-    } else null
+    // Construct only after cheap argument/runtime validation, inside the
+    // guarded initialization block so every later failure can close MediaPipe.
+    private var faceMeshAnalyzer: FaceLandmarkVideoAnalyzer? = null
     private val tracks = linkedMapOf<Int, Track>()
     private var nextTrackId = 0
     private var initialized = false
@@ -82,9 +82,6 @@ internal class AlphaFaceVideoFrameProcessor(
             "Ảnh khuôn mặt nguồn không hợp lệ."
         }
         require(maxTrackedFaces in 1..5)
-        if (requireFaceMesh) check(faceMeshAnalyzer != null) {
-            "Ảnh tĩnh yêu cầu Face Mesh nhưng bộ phân tích landmark chưa sẵn sàng."
-        }
         require(org.opencv.android.OpenCVLoader.initLocal()) {
             "Không khởi tạo được OpenCV native runtime."
         }
@@ -95,6 +92,14 @@ internal class AlphaFaceVideoFrameProcessor(
         var openedRecognizer: ArcFaceRecognizer? = null
         var openedSwapper: AlphaFaceSwapper? = null
         try {
+            if (landmarkContext != null && faceLandmarkerModel != null) {
+                faceMeshAnalyzer = FaceLandmarkVideoAnalyzer(
+                    landmarkContext, faceLandmarkerModel, maxTrackedFaces
+                )
+            }
+            if (requireFaceMesh) check(faceMeshAnalyzer != null) {
+                "Ảnh tĩnh yêu cầu Face Mesh nhưng bộ phân tích landmark chưa sẵn sàng."
+            }
             Utils.bitmapToMat(sourceBitmap, sourceRgba)
             Imgproc.cvtColor(sourceRgba, sourceBgr, Imgproc.COLOR_RGBA2BGR)
             openedDetector = ScrfdFaceDetector(scrfdModel, intraOpThreads = intraOpThreads)
