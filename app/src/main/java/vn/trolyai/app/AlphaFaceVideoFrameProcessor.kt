@@ -212,35 +212,11 @@ internal class AlphaFaceVideoFrameProcessor(
         val scores = trackIds.map { trackId ->
             val track = tracks.getValue(trackId)
             detections.mapIndexed { index, detection ->
-                val candidate = detection.box
-                val overlap = iou(track.box, candidate)
-                val oldCx = (track.box[0] + track.box[2]) * 0.5f
-                val oldCy = (track.box[1] + track.box[3]) * 0.5f
-                val newCx = (candidate[0] + candidate[2]) * 0.5f
-                val newCy = (candidate[1] + candidate[3]) * 0.5f
-                val oldDiag = hypot(
-                    (track.box[2] - track.box[0]).toDouble(),
-                    (track.box[3] - track.box[1]).toDouble()
-                ).toFloat().coerceAtLeast(1f)
-                val distance = hypot(
-                    (oldCx - newCx).toDouble(),
-                    (oldCy - newCy).toDouble()
-                ).toFloat()
-                val similarity = FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
-                if (similarity < MIN_IDENTITY_SIMILARITY && overlap < STRONG_GEOMETRY_IOU) {
-                    null
-                } else if (overlap < MIN_TRACK_IOU &&
-                    distance > oldDiag * MAX_CENTER_SHIFT &&
-                    similarity < STRONG_IDENTITY_SIMILARITY
-                ) {
-                    null
-                } else {
-                    val motionScore = (1f - distance / (oldDiag * 2f)).coerceIn(0f, 1f)
-                    val identityScore = ((similarity + 1f) * 0.5f).coerceIn(0f, 1f)
-                    overlap * IOU_WEIGHT +
-                        motionScore * MOTION_WEIGHT +
-                        identityScore * IDENTITY_WEIGHT
-                }
+                FaceTrackScoring.score(
+                    track.box,
+                    detection.box,
+                    FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
+                )
             }
         }
 
