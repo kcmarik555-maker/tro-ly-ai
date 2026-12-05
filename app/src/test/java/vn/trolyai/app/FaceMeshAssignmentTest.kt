@@ -54,6 +54,30 @@ class FaceMeshAssignmentTest {
     }
 
     @Test
+    fun leavesContourUnmatchedWhenTwoDetectionsCompeteEquallyForIt() {
+        val result = FaceMeshAssignment.solve(
+            detectionBoxes = listOf(
+                floatArrayOf(0f, 0f, 100f, 100f),
+                floatArrayOf(10f, 0f, 110f, 100f)
+            ),
+            meshBoxes = listOf(floatArrayOf(5f, 0f, 105f, 100f))
+        )
+        assertArrayEquals(intArrayOf(-1, -1), result)
+    }
+
+    @Test
+    fun assignsSharedContourWhenOneDetectionHasClearlyBetterOverlap() {
+        val result = FaceMeshAssignment.solve(
+            detectionBoxes = listOf(
+                floatArrayOf(0f, 0f, 100f, 100f),
+                floatArrayOf(70f, 0f, 170f, 100f)
+            ),
+            meshBoxes = listOf(floatArrayOf(0f, 0f, 100f, 100f))
+        )
+        assertArrayEquals(intArrayOf(0, -1), result)
+    }
+
+    @Test
     fun returnsUnmatchedEntriesWhenNoMeshFacesExist() {
         assertArrayEquals(
             intArrayOf(-1, -1),
