@@ -1,0 +1,59 @@
+package vn.trolyai.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FaceSwapYuv420ConverterTest {
+    private val bt709Full = FaceSwapColorProfile(
+        FaceSwapColorProfile.Matrix.BT709,
+        FaceSwapColorProfile.Range.FULL,
+        null
+    )
+
+    @Test
+    fun neutralChromaProducesNeutralGrayForEveryLumaPixel() {
+        // 2x2 Y plane followed by one NV21 VU pair.
+        val nv21 = byteArrayOf(32, 96, 160.toByte(), 224.toByte(), 128.toByte(), 128.toByte())
+        val bgr = FaceSwapYuv420Converter.convertNv21ToBgrBytes(nv21, 2, 2, bt709Full)
+
+        for (pixel in 0 until 4) {
+            val offset = pixel * 3
+            assertEquals(bgr[offset].toInt() and 0xff, bgr[offset + 1].toInt() and 0xff)
+            assertEquals(bgr[offset + 1].toInt() and 0xff, bgr[offset + 2].toInt() and 0xff)
+        }
+        assertEquals(32, bgr[0].toInt() and 0xff)
+        assertEquals(96, bgr[3].toInt() and 0xff)
+        assertEquals(160, bgr[6].toInt() and 0xff)
+        assertEquals(224, bgr[9].toInt() and 0xff)
+    }
+
+    @Test
+    fun nv21VuOrderProducesExpectedBgrChannelOrder() {
+        // High V increases red; neutral U keeps blue near the luma value.
+        val nv21 = byteArrayOf(128.toByte(), 128.toByte(), 128.toByte(), 128.toByte(), 255.toByte(), 128.toByte())
+        val bgr = FaceSwapYuv420Converter.convertNv21ToBgrBytes(nv21, 2, 2, bt709Full)
+
+        assertEquals(128, bgr[0].toInt() and 0xff)
+        assertEquals(68, bgr[1].toInt() and 0xff, 2)
+        assertEquals(255, bgr[2].toInt() and 0xff)
+    }
+
+    @Test
+    fun rejectsOddDimensionsAndMalformedNv21Buffer() {
+        try {
+            FaceSwapYuv420Converter.convertNv21ToBgrBytes(
+                ByteArray(6), 3, 2, bt709Full
+            )
+            throw AssertionError("Odd width must be rejected")
+        } catch (_: IllegalArgumentException) {
+        }
+
+        try {
+            FaceSwapYuv420Converter.convertNv21ToBgrBytes(
+                ByteArray(5), 2, 2, bt709Full
+            )
+            throw AssertionError("Malformed NV21 buffer must be rejected")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+}
