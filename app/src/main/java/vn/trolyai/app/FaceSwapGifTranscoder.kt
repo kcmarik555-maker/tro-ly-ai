@@ -67,10 +67,12 @@ internal class FaceSwapGifTranscoder(
         selectedTargetIndices: Set<Int>,
         onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): Result {
-        require(selectedTargetIndices.isNotEmpty() && selectedTargetIndices.size <= 5) {
-            "Chọn từ 1 đến 5 khuôn mặt đích trên khung hình GIF đầu tiên."
-        }
+        // Ownership transfers at method entry. Even invalid selection or any
+        // preflight failure must release ONNX, Face Mesh and native resources.
         return try {
+            require(selectedTargetIndices.isNotEmpty() && selectedTargetIndices.size <= 5) {
+                "Chọn từ 1 đến 5 khuôn mặt đích trên khung hình GIF đầu tiên."
+            }
             transcodeInternal(uri, frameProcessor, selectedTargetIndices, onProgress)
         } finally {
             frameProcessor.close()
