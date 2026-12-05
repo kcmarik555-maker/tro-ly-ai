@@ -91,7 +91,7 @@ internal class AlphaFaceSwapper(
     }
 
     fun describeModel(): String =
-        "AlphaFace 256 CPU | target=[1,3,256,256] | source=[1,512] | output=[1,3,256,256]"
+        "AlphaFace 256 | ${model.executionBackendDescription()} | target=[1,3,256,256] | source=[1,512] | output=[1,3,256,256]"
 
     override fun close() = model.close()
 
