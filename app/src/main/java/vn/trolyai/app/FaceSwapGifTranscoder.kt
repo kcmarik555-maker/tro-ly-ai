@@ -208,6 +208,14 @@ internal class FaceSwapGifTranscoder(
             outputFile = encoder.finish()
             renderer.close()
             renderer = null
+            // A cancel request can arrive while the encoder is draining its EOS.
+            // Do not publish a completed GIF result after cancellation.
+            if (cancelRequested) {
+                if (outputFile!!.exists() && !outputFile!!.delete()) {
+                    throw IOException("Đã hủy GIF nhưng không xóa được video đầu ra.")
+                }
+                throw IOException("Đã hủy tác vụ trong khi hoàn tất video GIF.")
+            }
             completed = true
             return Result(outputFile!!, width, height, durationMs, frameRate, frameCount)
         } catch (failure: IOException) {
