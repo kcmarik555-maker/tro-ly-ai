@@ -26,6 +26,20 @@ These are implementation components, not proof of a correct neural swap. The mod
 6. **Benchmark on the actual Redmi K40 Gaming (Dimensity 1200 / Mali-G77).** First establish a CPU correctness baseline. Record model load time, warm-up, per-stage latency, peak memory, thermal behavior, and sustained throughput. Vulkan remains disabled until a device-side self-test and CPU/GPU output comparison pass.
 7. **Validate the end-to-end video pipeline.** Confirm the frame processor is actually connected to decoder and encoder, preserves source FPS/timestamps, audio, rotation and color metadata, handles cancellation, and uses bounded memory. A frame processor alone is not a completed video feature.
 
+## Android acceleration status (2026-12-05)
+
+The ONNX session now prefers Android NNAPI and falls back to a normal ONNX Runtime CPU session if NNAPI registration or session creation fails. Each model's diagnostic string reports the provider preference used at session creation. This is **not** proof that a model's operators execute on Mali-G77: NNAPI may partition supported operators across a device accelerator and CPU kernels, and actual placement depends on the Android vendor driver and model operators.
+
+The app's separate llama.cpp Vulkan library does not accelerate SCRFD, ArcFace, or AlphaFace ONNX inference. Do not describe face swapping as Vulkan/Mali accelerated on the basis of that library being packaged.
+
+Required device checks before claiming acceleration:
+- Record the Android NNAPI device/driver and inspect ONNX Runtime profiling to establish which nodes are assigned to NNAPI versus CPU.
+- Benchmark each model independently with warm-up and sustained runs on the Redmi K40 Gaming; compare against CPU-only output and latency.
+- Check for unsupported operators, partition boundaries, compilation failures, accuracy drift, thermal throttling, and memory pressure.
+- Keep CPU-only mode available as the correctness baseline. Do not enable FP16 relaxation until numerical and visual output comparisons pass.
+
+Official references: [ONNX Runtime NNAPI Execution Provider](https://onnxruntime.ai/docs/execution-providers/NNAPI-ExecutionProvider) and [ONNX Runtime mobile deployment](https://onnxruntime.ai/docs/tutorials/mobile/). NNAPI is a dispatch interface, not a guarantee of a particular GPU.
+
 ## Licensing and distribution
 
 FaceFusion identifies AlphaFace, SCRFD and ArcFace assets as Non-Commercial. This is compatible only with genuinely non-commercial use subject to each asset's full terms; it does not grant permission to sell the app or bundle/rehost weights freely. FaceFusion software has separate OpenRAIL-AS terms. Keep model files opt-in and downloaded from their authoritative source with pinned provenance and hashes. Do not bundle weights in an APK or publish a derivative APK until the source-code and every model/dependency term have been reviewed.
