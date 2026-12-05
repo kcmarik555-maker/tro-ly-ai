@@ -107,13 +107,15 @@ internal class OnnxModelSession(
     data class SmokeBenchmark(
         val warmupRuns: Int,
         val measuredRuns: Int,
+        val executionBackend: String,
         val medianMillis: Double,
         val p95Millis: Double,
         val inputDescription: String,
         val outputNames: List<String>
     ) {
         fun toPlainText(): String = buildString {
-            appendLine("ONNX CPU smoke benchmark (zero inputs; not a task-quality test)")
+            appendLine("ONNX smoke benchmark (zero inputs; not a task-quality test)")
+            appendLine("Session provider: $executionBackend")
             appendLine("Warm-up runs: $warmupRuns")
             appendLine("Measured runs: $measuredRuns")
             appendLine("Median: %.2f ms".format(java.util.Locale.US, medianMillis))
@@ -170,6 +172,7 @@ internal class OnnxModelSession(
             return SmokeBenchmark(
                 warmupRuns = warmupRuns,
                 measuredRuns = measuredRuns,
+                executionBackend = backendDescription,
                 medianMillis = median,
                 p95Millis = sorted[p95Index],
                 inputDescription = descriptions.joinToString("; "),
