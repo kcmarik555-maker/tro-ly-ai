@@ -39,9 +39,11 @@ The selected masks are combined using their per-pixel minimum and then inverse-w
 4. Expose quality/performance profiles: Fast (box/area), Balanced (area + parser), and Occlusion-aware (area + parser + occlusion), but do not claim the latter profiles are active until implemented and tested.
 5. Build synthetic compositor tests for mask bounds, inverse affine mapping, clipping at frame edges, and alpha blending. Then compare final crops against FaceFusion outputs on consented test pairs.
 
-## Source-level limitation
+## Alignment fidelity correction
 
-FaceFusion's warp matrix uses OpenCV `estimateAffinePartial2D` with RANSAC. Android currently uses a custom least-squares similarity fit without a RANSAC outlier rejection stage. Keep this as a tracked fidelity difference; test noisy or partially occluded landmarks before deciding whether to port an equivalent robust estimator.
+FaceFusion 3.9.0 face_helper.py calls OpenCV estimateAffinePartial2D with method=RANSAC and ransacReprojThreshold=100 crop pixels before warping with INTER_AREA and BORDER_REPLICATE. Android already uses a deterministic similarity-transform RANSAC over all ten two-point samples and refits the best consensus set. Its previous default inlier threshold of 5.5 pixels was much stricter than upstream and could reject ordinary SCRFD landmark noise, changing crop geometry.
+
+The Android default is now 100 crop pixels to match the upstream tolerance. The estimator remains a deterministic Kotlin approximation, not bit-for-bit OpenCV RANSAC; numerical parity still requires comparing affine matrices on the same landmark fixtures. A regression test verifies that modest landmark jitter is retained while a gross displaced landmark is rejected.
 
 ## Release status
 
