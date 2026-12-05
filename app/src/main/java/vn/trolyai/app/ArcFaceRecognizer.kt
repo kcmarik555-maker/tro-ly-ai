@@ -4,7 +4,7 @@ import org.opencv.core.Mat
 import java.io.File
 
 /**
- * CPU ArcFace W600K-R50 recognizer.
+ * ArcFace W600K-R50 recognizer.
  * Returns a unit-length 512D vector for similarity matching; raw output is
  * kept separate because AlphaFace consumes a raw embedding in its own path.
  */
@@ -56,7 +56,7 @@ internal class ArcFaceRecognizer(
         ArcFacePreprocessor.normalizeEmbedding(embedRaw(frameBgr, landmarks))
 
     fun describeModel(): String =
-        "ArcFace W600K-R50 CPU | input=$INPUT_NAME [1,3,112,112] | output=$OUTPUT_NAME [1,512]"
+        "ArcFace W600K-R50 | ${model.executionBackendDescription()} | input=$INPUT_NAME [1,3,112,112] | output=$OUTPUT_NAME [1,512]"
 
     override fun close() = model.close()
 
