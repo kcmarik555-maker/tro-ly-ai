@@ -116,7 +116,7 @@ jobs:
           test "$(stat -c %s alphaface_256.onnx)" = "555624110"
           echo "efcca3ffa1c28b75a007f689b39f7d4716c02810e7fa72d892e175f0b058a2e2  alphaface_256.onnx" | sha256sum --check -
       - name: Install ONNX inspection dependency
-        run: python -m pip install --disable-pip-version-check onnx==1.17.0
+        run: python -m pip install --disable-pip-version-check onnx==1.17.0 onnxruntime==1.21.1
       - name: Inspect actual graph and print tensor contract
         run: |
           python tools/inspect_alphaface_onnx.py alphaface_256.onnx --output alphaface-graph-report.json
@@ -137,6 +137,47 @@ jobs:
               "node_count": len(report["nodes"]),
           }
           print("ALPHAFACE_GRAPH_SUMMARY=" + json.dumps(summary, ensure_ascii=False))
+          PY
+      - name: Run CPU ONNX smoke inference
+        run: |
+          python - <<'PY'
+          import json
+          import numpy as np
+          import onnxruntime as ort
+
+          options = ort.SessionOptions()
+          options.intra_op_num_threads = 2
+          session = ort.InferenceSession(
+              "alphaface_256.onnx",
+              sess_options=options,
+              providers=["CPUExecutionProvider"],
+          )
+          rng = np.random.default_rng(20261205)
+          target = rng.random((1, 3, 256, 256), dtype=np.float32)
+          source = rng.normal(0.0, 0.1, (1, 512)).astype(np.float32)
+          outputs = session.run(["output"], {"target": target, "source": source})
+          output = outputs[0]
+          assert output.shape == (1, 3, 256, 256), f"Unexpected runtime output shape: {output.shape}"
+          assert np.isfinite(output).all(), "Model output contains NaN or infinity"
+          summary = {
+              "provider": session.get_providers(),
+              "input_names": [item.name for item in session.get_inputs()],
+              "output_names": [item.name for item in session.get_outputs()],
+              "output_shape": list(output.shape),
+              "output_min": float(output.min()),
+              "output_max": float(output.max()),
+              "output_mean": float(output.mean()),
+              "output_std": float(output.std()),
+              "finite": True,
+              "note": "Random-input CPU smoke test only; not a visual-quality or reference-parity test.",
+          }
+          print("ALPHAFACE_RUNTIME_SMOKE=" + json.dumps(summary))
+          with open("alphaface-graph-report.json", encoding="utf-8") as file:
+              report = json.load(file)
+          report["runtime_smoke_test"] = summary
+          with open("alphaface-graph-report.json", "w", encoding="utf-8") as file:
+              json.dump(report, file, ensure_ascii=False, indent=2)
+              file.write("\\n")
           PY
       - name: Upload ONNX graph report
         uses: actions/upload-artifact@v4
