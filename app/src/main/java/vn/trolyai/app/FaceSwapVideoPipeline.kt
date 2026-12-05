@@ -226,7 +226,7 @@ internal class FaceSwapVideoPipeline(
                             ?: throw IOException("EGL renderer không còn sẵn sàng.")
                         val activeFrameProcessor = frameProcessor
                         if (activeFrameProcessor == null) {
-                            activeRenderer.render(image, info.presentationTimeUs, info.rotationDegrees)
+                            activeRenderer.render(image, info.presentationTimeUs, info.rotationDegrees, info.colorProfile)
                         } else {
                             val frameBgr = FaceSwapYuv420Converter.toBgr(image, info.colorProfile)
                             try {
