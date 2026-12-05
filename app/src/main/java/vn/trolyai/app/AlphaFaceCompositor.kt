@@ -41,6 +41,7 @@ internal object AlphaFaceCompositor {
         val cropToFrame = Mat(2, 3, CvType.CV_64F)
         val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
         val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
+        val targetAlignedCrop = Mat()
         var frameFaceRoi: Mat? = null
         var frameMaskRoi: Mat? = null
         var targetRoi: Mat? = null
@@ -53,6 +54,10 @@ internal object AlphaFaceCompositor {
                     transform.m10.toDouble(), transform.m11.toDouble(), transform.m12.toDouble()
                 ))
                 Imgproc.invertAffineTransform(frameToCrop, cropToFrame)
+                Imgproc.warpAffine(
+                    targetBgr, targetAlignedCrop, frameToCrop, Size(256.0, 256.0),
+                    Imgproc.INTER_LINEAR, org.opencv.core.Core.BORDER_REPLICATE
+                )
             } finally {
                 frameToCrop.release()
             }
@@ -105,6 +110,9 @@ internal object AlphaFaceCompositor {
             frameFaceRoi = faceRoi
             frameMaskRoi = maskRoi
 
+            // Match broad skin-tone/illumination statistics before inverse warping.
+            // The matcher is deliberately conservative to avoid erasing source identity.
+            FaceColorMatcher.matchInPlace(swappedCropBgr, targetAlignedCrop)
             Imgproc.warpAffine(
                 swappedCropBgr, faceRoi, adjustedCropToRoi,
                 Size(roi.width.toDouble(), roi.height.toDouble()),
@@ -161,6 +169,7 @@ internal object AlphaFaceCompositor {
             cropToFrame.release()
             adjustedCropToRoi.release()
             cropMask.release()
+            targetAlignedCrop.release()
         }
     }
 }
