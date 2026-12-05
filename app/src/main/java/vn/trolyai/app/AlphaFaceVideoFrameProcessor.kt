@@ -25,7 +25,9 @@ import kotlin.math.max
  *
  * This class operates on BGR Mats and owns reusable ONNX sessions. A video
  * decoder/renderer must convert each decoded frame to BGR, call this processor,
- * then render the modified frame. It is deliberately not a video exporter.
+ * then render the modified frame. Face Mesh is mandatory by default: missing
+ * landmarks abort the frame instead of silently producing an oval-mask result.
+ * It is deliberately not a video exporter.
  */
 internal class AlphaFaceVideoFrameProcessor(
     sourceBitmap: Bitmap,
@@ -37,7 +39,7 @@ internal class AlphaFaceVideoFrameProcessor(
     private val maxTrackedFaces: Int = 5,
     landmarkContext: Context? = null,
     faceLandmarkerModel: File? = null,
-    private val requireFaceMesh: Boolean = false
+    private val requireFaceMesh: Boolean = true
 ) : AutoCloseable {
 
     data class FrameResult(
