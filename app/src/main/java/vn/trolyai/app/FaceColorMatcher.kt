@@ -3,6 +3,7 @@ package vn.trolyai.app
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.MatOfDouble
 import org.opencv.core.Point
 import org.opencv.core.Scalar
 import org.opencv.core.Size
@@ -30,10 +31,10 @@ internal object FaceColorMatcher {
 
         val mask = Mat.zeros(swappedBgr.rows(), swappedBgr.cols(), CvType.CV_8UC1)
         val blendMask = Mat.zeros(swappedBgr.rows(), swappedBgr.cols(), CvType.CV_8UC1)
-        val sourceMean = Mat()
-        val sourceStd = Mat()
-        val targetMean = Mat()
-        val targetStd = Mat()
+        val sourceMean = MatOfDouble()
+        val sourceStd = MatOfDouble()
+        val targetMean = MatOfDouble()
+        val targetStd = MatOfDouble()
         try {
             Imgproc.ellipse(
                 mask, Point(CENTER_X, CENTER_Y), Size(RADIUS_X, RADIUS_Y),
@@ -48,13 +49,13 @@ internal object FaceColorMatcher {
             val maskBytes = ByteArray(swappedBgr.rows() * swappedBgr.cols())
             check(swappedBgr.get(0, 0, source) == source.size)
             check(blendMask.get(0, 0, maskBytes) == maskBytes.size)
-            val measuredMeans = DoubleArray(3) { targetMean.get(0, it)[0] }
-            val measuredStds = DoubleArray(3) { targetStd.get(0, it)[0] }
+            val measuredMeans = targetMean.toArray()
+            val measuredStds = targetStd.toArray()
             val stableTarget = temporalSmoother?.update(measuredMeans, measuredStds)
             val means = stableTarget?.first ?: measuredMeans
             val targetStds = stableTarget?.second ?: measuredStds
-            val sourceMeans = DoubleArray(3) { sourceMean.get(0, it)[0] }
-            val sourceStds = DoubleArray(3) { sourceStd.get(0, it)[0] }
+            val sourceMeans = sourceMean.toArray()
+            val sourceStds = sourceStd.toArray()
 
             for (pixel in 0 until swappedBgr.rows() * swappedBgr.cols()) {
                 val feather = (maskBytes[pixel].toInt() and 0xff) / 255.0
