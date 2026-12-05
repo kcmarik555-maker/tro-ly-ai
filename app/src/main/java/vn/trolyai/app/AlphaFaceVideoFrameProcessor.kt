@@ -193,10 +193,12 @@ internal class AlphaFaceVideoFrameProcessor(
             Log.w(TAG, "Face Mesh failed at " + timestampMs + "ms; using fallback mask", failure)
             emptyList()
         }
-        val meshAssignments = if (meshFaces.isEmpty() || detections.isEmpty()) IntArray(detections.size) { -1 }
-            else FaceTrackAssignment.solve(detections.map { detection ->
-                meshFaces.map { mesh -> boxIou(detection.box, mesh.bounds).takeIf { it >= MIN_MESH_IOU } }
-            })
+        val meshAssignments = FaceMeshAssignment.solve(
+            detections.map { it.box },
+            meshFaces.map { it.bounds },
+            minimumIou = MIN_MESH_IOU,
+            minimumMargin = MIN_MESH_MATCH_MARGIN
+        )
         val match = matchTracks(frameBgr, detections)
         val assignments = match.assignments
         val swapped = mutableListOf<Int>()
@@ -479,5 +481,7 @@ internal class AlphaFaceVideoFrameProcessor(
         private const val MESH_LANDMARK_RESET_DIAGONAL_RATIO = 0.30f
         private const val MAX_FRAME_PIXELS = 8_000_000L
         private const val MIN_MESH_IOU = 0.015f
+        // Face Mesh has no identity embedding; reject near-tied contour matches.
+        private const val MIN_MESH_MATCH_MARGIN = 0.03f
     }
 }
