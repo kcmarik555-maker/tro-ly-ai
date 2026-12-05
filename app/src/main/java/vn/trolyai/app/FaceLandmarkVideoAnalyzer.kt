@@ -62,10 +62,19 @@ internal class FaceLandmarkVideoAnalyzer(
         lastTimestampMs = timestampMs
 
         val rgba = Mat()
-        val bitmap = Bitmap.createBitmap(frameBgr.cols(), frameBgr.rows(), Bitmap.Config.ARGB_8888)
+        val scaled = Mat()
+        var bitmap: Bitmap? = null
         try {
             Imgproc.cvtColor(frameBgr, rgba, Imgproc.COLOR_BGR2RGBA)
-            Utils.matToBitmap(rgba, bitmap)
+            val scale = min(1.0, MAX_ANALYSIS_EDGE.toDouble() / max(frameBgr.cols(), frameBgr.rows()))
+            val analysisWidth = max(1, (frameBgr.cols() * scale).toInt())
+            val analysisHeight = max(1, (frameBgr.rows() * scale).toInt())
+            val analysisImage = if (analysisWidth == frameBgr.cols() && analysisHeight == frameBgr.rows()) rgba else {
+                Imgproc.resize(rgba, scaled, org.opencv.core.Size(analysisWidth.toDouble(), analysisHeight.toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
+                scaled
+            }
+            bitmap = Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888)
+            Utils.matToBitmap(analysisImage, bitmap)
             val mpImage = BitmapImageBuilder(bitmap).build()
             val result = try {
                 landmarker.detectForVideo(mpImage, timestampMs)
@@ -91,10 +100,13 @@ internal class FaceLandmarkVideoAnalyzer(
                 ), points)
             }
         } finally {
-            bitmap.recycle()
+            bitmap?.recycle()
+            scaled.release()
             rgba.release()
         }
     }
+
+    companion object { private const val MAX_ANALYSIS_EDGE = 1024 }
 
     override fun close() {
         if (closed) return
