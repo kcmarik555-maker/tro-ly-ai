@@ -364,6 +364,7 @@ internal class AlphaFaceVideoFrameProcessor(
         return if (union > 0f) intersection / union else 0f
     }
 
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
