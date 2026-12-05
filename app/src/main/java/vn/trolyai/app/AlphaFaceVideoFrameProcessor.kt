@@ -36,7 +36,8 @@ internal class AlphaFaceVideoFrameProcessor(
     intraOpThreads: Int = 2,
     private val maxTrackedFaces: Int = 5,
     landmarkContext: Context? = null,
-    faceLandmarkerModel: File? = null
+    faceLandmarkerModel: File? = null,
+    private val requireFaceMesh: Boolean = false
 ) : AutoCloseable {
 
     data class FrameResult(
@@ -79,6 +80,9 @@ internal class AlphaFaceVideoFrameProcessor(
             "Ảnh khuôn mặt nguồn không hợp lệ."
         }
         require(maxTrackedFaces in 1..5)
+        if (requireFaceMesh) check(faceMeshAnalyzer != null) {
+            "Ảnh tĩnh yêu cầu Face Mesh nhưng bộ phân tích landmark chưa sẵn sàng."
+        }
         require(org.opencv.android.OpenCVLoader.initLocal()) {
             "Không khởi tạo được OpenCV native runtime."
         }
@@ -163,8 +167,10 @@ internal class AlphaFaceVideoFrameProcessor(
         val meshFaces = try {
             faceMeshAnalyzer?.analyze(frameBgr, timestampMs).orEmpty()
         } catch (failure: Exception) {
-            // A transient landmark failure must not abort an otherwise valid
-            // video export. The compositor will use its conservative oval mask.
+            if (requireFaceMesh) throw IllegalStateException(
+                "Không phân tích được Face Mesh; hủy ảnh để tránh kết quả mặt nạ kém chất lượng.", failure
+            )
+            // Video can continue with a conservative fallback while its export UX is improved.
             Log.w(TAG, "Face Mesh failed at " + timestampMs + "ms; using fallback mask", failure)
             emptyList()
         }
@@ -214,6 +220,11 @@ internal class AlphaFaceVideoFrameProcessor(
                     try {
                         swappedCrop.put(0, 0, bytes)
                         val meshIndex = meshAssignments.getOrNull(detectionIndex) ?: -1
+                        if (requireFaceMesh && meshIndex < 0) {
+                            throw IllegalStateException(
+                                "Không ghép được Face Mesh với khuôn mặt đích đã chọn; không xuất ảnh."
+                            )
+                        }
                         val adaptiveMask = if (meshIndex >= 0) {
                             try {
                                 val rawMesh = meshFaces[meshIndex].landmarks
@@ -235,6 +246,9 @@ internal class AlphaFaceVideoFrameProcessor(
                                 )
                             } catch (failure: Exception) {
                                 track.meshLandmarks = null
+                                if (requireFaceMesh) throw IllegalStateException(
+                                    "Không tạo được mặt nạ Face Mesh hợp lệ; không xuất ảnh.", failure
+                                )
                                 Log.w(TAG, "Adaptive Face Mesh mask unavailable; using fallback", failure)
                                 null
                             }
