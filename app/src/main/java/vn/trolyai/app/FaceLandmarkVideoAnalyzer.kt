@@ -133,13 +133,31 @@ internal class FaceLandmarkVideoAnalyzer(
     override fun close() {
         if (closed) return
         closed = true
-        try {
-            landmarker.close()
-        } finally {
-            reusableBitmap?.recycle()
-            reusableBitmap = null
-            if (scaledScratchDelegate.isInitialized()) scaledScratch.release()
-            if (rgbaScratchDelegate.isInitialized()) rgbaScratch.release()
+
+        // Cleanup is best-effort for every native/MediaPipe resource. A failure
+        // closing one component must not prevent the remaining buffers freeing.
+        var cleanupFailure: Throwable? = null
+        fun attemptCleanup(action: () -> Unit) {
+            try {
+                action()
+            } catch (failure: Throwable) {
+                val first = cleanupFailure
+                if (first == null) cleanupFailure = failure
+                else if (first !== failure) first.addSuppressed(failure)
+            }
         }
+
+        attemptCleanup { landmarker.close() }
+        val bitmap = reusableBitmap
+        reusableBitmap = null
+        if (bitmap != null) attemptCleanup { bitmap.recycle() }
+        if (scaledScratchDelegate.isInitialized()) {
+            attemptCleanup { scaledScratch.release() }
+        }
+        if (rgbaScratchDelegate.isInitialized()) {
+            attemptCleanup { rgbaScratch.release() }
+        }
+
+        cleanupFailure?.let { throw it }
     }
 }
