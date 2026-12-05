@@ -21,7 +21,7 @@ internal object FaceSwapYuv420Converter {
     private const val MAX_SIDE = 3840
 
     @Throws(IOException::class)
-    fun toBgr(image: Image): Mat {
+    fun toBgr(image: Image, colorProfile: FaceSwapColorProfile? = null): Mat {
         if (image.format != ImageFormat.YUV_420_888) {
             throw IOException("Decoder phải cung cấp ảnh YUV_420_888.")
         }
@@ -98,7 +98,15 @@ internal object FaceSwapYuv420Converter {
             if (copied != nv21.size) {
                 throw IOException("Không sao chép đủ dữ liệu YUV vào bộ đệm OpenCV.")
             }
-            Imgproc.cvtColor(packed, bgr, Imgproc.COLOR_YUV2BGR_NV21)
+            if (colorProfile == null ||
+                (colorProfile.matrix == FaceSwapColorProfile.Matrix.BT601 &&
+                    colorProfile.range == FaceSwapColorProfile.Range.LIMITED)
+            ) {
+                // Preserve OpenCV's optimized path for the common BT.601 limited case.
+                Imgproc.cvtColor(packed, bgr, Imgproc.COLOR_YUV2BGR_NV21)
+            } else {
+                convertWithProfile(nv21, width, height, colorProfile, bgr)
+            }
             if (bgr.empty() || bgr.cols() != width || bgr.rows() != height || bgr.channels() != 3) {
                 throw IOException("Không chuyển được khung hình YUV sang BGR.")
             }
@@ -110,6 +118,45 @@ internal object FaceSwapYuv420Converter {
         } finally {
             packed.release()
             nv21.fill(0)
+        }
+    }
+
+
+    /** Coefficient-aware conversion for explicitly tagged non-default Y'CbCr. */
+    private fun convertWithProfile(
+        nv21: ByteArray,
+        width: Int,
+        height: Int,
+        profile: FaceSwapColorProfile,
+        destination: Mat
+    ) {
+        val coefficients = profile.coefficients()
+        val ySize = width * height
+        val output = ByteArray(ySize * 3)
+        try {
+            for (row in 0 until height) {
+                val yRow = row * width
+                val chromaRow = ySize + (row / 2) * width
+                for (column in 0 until width) {
+                    val yCode = (nv21[yRow + column].toInt() and 0xff) / 255f
+                    val chromaIndex = chromaRow + (column / 2) * 2
+                    val v = (nv21[chromaIndex].toInt() and 0xff) / 255f - 0.5f
+                    val u = (nv21[chromaIndex + 1].toInt() and 0xff) / 255f - 0.5f
+                    val y = (yCode - coefficients.yOffset) * coefficients.yScale
+                    val red = y + coefficients.redV * v
+                    val green = y + coefficients.greenU * u + coefficients.greenV * v
+                    val blue = y + coefficients.blueU * u
+                    val out = (yRow + column) * 3
+                    output[out] = (blue.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
+                    output[out + 1] = (green.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
+                    output[out + 2] = (red.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
+                }
+            }
+            destination.create(height, width, CvType.CV_8UC3)
+            val copied = destination.put(0, 0, output)
+            if (copied != output.size) throw IOException("Không ghi đủ dữ liệu BGR theo chuẩn màu nguồn.")
+        } finally {
+            output.fill(0)
         }
     }
 
