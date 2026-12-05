@@ -23,6 +23,9 @@ internal object GifFrameTiming {
             return result
         }
 
+        /** End timestamp used for a terminal hold sample so the last frame keeps its full GIF delay. */
+        fun terminalPresentationTimeUs(): Long = durationMs * 1_000L
+
         fun nominalFrameRate(): Int {
             if (frameDelaysMs.isEmpty()) return 1
             val sorted = frameDelaysMs.sorted()
