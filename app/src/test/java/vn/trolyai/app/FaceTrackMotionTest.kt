@@ -33,6 +33,14 @@ class FaceTrackMotionTest {
     }
 
     @Test
+    fun capsAccumulatedPredictionAfterLongOcclusion() {
+        val box = floatArrayOf(0f, 0f, 30f, 40f) // diagonal = 50px
+        val predicted = FaceTrackMotion.predictBox(box, 25f, 0f, steps = 8)
+        assertEquals(62.5f, predicted[0], 0.0001f)
+        assertEquals(92.5f, predicted[2], 0.0001f)
+    }
+
+    @Test
     fun zeroStepsReturnsUnchangedCopy() {
         val box = floatArrayOf(1f, 2f, 11f, 12f)
         val predicted = FaceTrackMotion.predictBox(box, 5f, 5f, steps = 0)
