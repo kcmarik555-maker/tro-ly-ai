@@ -9,7 +9,7 @@ import java.io.IOException
 class GifFrameTimingTest {
     @Test
     fun preservesDifferentGraphicControlDelaysAndCumulativeTimestamps() {
-        val timeline = GifFrameTiming.parse(gif(gce(5) + image(), gce(23) + image()))
+        val timeline = GifFrameTiming.parse(gif(gce(5) + image(), gce(23) + image()).inputStream())
         assertEquals(listOf(50, 230), timeline.frameDelaysMs)
         assertEquals(280L, timeline.durationMs)
         assertEquals(listOf(0L, 50_000L), timeline.presentationTimesUs().toList())
@@ -17,7 +17,7 @@ class GifFrameTimingTest {
 
     @Test
     fun usesSafeMinimumForZeroAndMissingGraphicControlDelay() {
-        val timeline = GifFrameTiming.parse(gif(gce(0) + image(), image()))
+        val timeline = GifFrameTiming.parse(gif(gce(0) + image(), image()).inputStream())
         assertEquals(listOf(10, 10), timeline.frameDelaysMs)
         assertEquals(20L, timeline.durationMs)
     }
@@ -26,7 +26,7 @@ class GifFrameTimingTest {
     fun skipsNonGraphicControlExtensionsAndLocalColorTables() {
         val comment = byteArrayOf(0x21, 0xfe.toByte(), 3, 65, 66, 67, 0)
         val localPaletteImage = image(localPalette = true)
-        val timeline = GifFrameTiming.parse(gif(comment + gce(12) + localPaletteImage))
+        val timeline = GifFrameTiming.parse(gif(comment + gce(12) + localPaletteImage).inputStream())
         assertEquals(listOf(120), timeline.frameDelaysMs)
     }
 
@@ -36,17 +36,17 @@ class GifFrameTimingTest {
             GifFrameTiming.parse(ByteArrayInputStream("GIF89a".toByteArray()))
         }
         assertThrows(IOException::class.java) {
-            GifFrameTiming.parse(gif(byteArrayOf(0x22)))
+            GifFrameTiming.parse(gif(byteArrayOf(0x22)).inputStream())
         }
     }
 
     @Test
     fun enforcesFrameAndDurationLimits() {
         assertThrows(IOException::class.java) {
-            GifFrameTiming.parse(gif(image(), image()), maxFrames = 1)
+            GifFrameTiming.parse(gif(image(), image()).inputStream(), maxFrames = 1)
         }
         assertThrows(IOException::class.java) {
-            GifFrameTiming.parse(gif(gce(20) + image()), maxDurationMs = 100)
+            GifFrameTiming.parse(gif(gce(20) + image()).inputStream(), maxDurationMs = 100)
         }
     }
 
@@ -70,6 +70,6 @@ class GifFrameTimingTest {
             0x2c, 0, 0, 0, 0, 1, 0, 1, 0, packed.toByte()
         )
         val palette = if (localPalette) ByteArray(6) else ByteArray(0)
-        return descriptor + palette + byteArrayOf(2, 1, 0, 0x3b)
+        return descriptor + palette + byteArrayOf(2, 1, 0, 0)
     }
 }
