@@ -55,7 +55,7 @@ internal object FaceAlignment {
     fun estimateSimilarityRobust(
         source: List<Point>,
         target: List<Point>,
-        inlierThresholdPx: Double = 5.5
+        inlierThresholdPx: Double = 100.0
     ): Matrix2x3 {
         require(source.size == 5 && target.size == 5) {
             "RANSAC căn chỉnh cần đúng 5 cặp landmark."
