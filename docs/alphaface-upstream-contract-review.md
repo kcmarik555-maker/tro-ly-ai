@@ -46,3 +46,17 @@ FaceFusion's warp matrix uses OpenCV `estimateAffinePartial2D` with RANSAC. Andr
 ## Release status
 
 This review narrows the implementation contract and identifies the next quality work. It does not certify model inference, visual quality, device performance, or APK readiness.
+
+## Resolve the alternative AlphaFace packaging discrepancy
+
+A separate VisoMaster-Fusion integration documents a different distribution: a fused ONNX file named `alphaface_swapper_fused_norm.onnx`, an accompanying `emp.npy` 512x512 identity projection, and a pose-aware `arcfacemap` alignment template. That is **not** the model artifact pinned by this Android branch.
+
+This branch deliberately pins FaceFusion `models-3.9.0/alphaface_256.onnx` (555,624,110 bytes, SHA-256 `efcca3ffa1c28b75a007f689b39f7d4716c02810e7fa72d892e175f0b058a2e2`). The matching FaceFusion 3.9.0 model metadata specifies `arcface_128`, 256x256, mean zero and standard deviation one. Its `prepare_source_embedding` branch for `alphaface` passes the raw 512D face embedding directly; it does not call the separate embedding-converter path used by Ghost. Therefore, do **not** add VisoMaster's `emp.npy` projection or `arcfacemap` crop to this model unless the model artifact itself is intentionally changed and the complete graph/preprocessing contract is revalidated.
+
+The two implementations are evidence that AlphaFace can be packaged in materially different graph variants. The filename alone is not enough to identify the contract. The exact model URL, revision, byte count, SHA-256, graph metadata, and reference outputs must travel together.
+
+Sources reviewed:
+- FaceFusion 3.9.0 model configuration and `prepare_source_embedding`: https://github.com/facefusion/facefusion/blob/3.9.0/facefusion/processors/modules/face_swapper/core.py
+- Alternative fused VisoMaster implementation notes: https://github.com/VisoMasterFusion/VisoMaster-Fusion/blob/main/docs/alphaface.md
+
+This resolves the apparent source-embedding disagreement at the source-code level only. It does not replace inspection of the exact downloaded ONNX graph or numerical reference inference.
