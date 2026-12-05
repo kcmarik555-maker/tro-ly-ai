@@ -12,7 +12,9 @@ internal object FaceTrackScoring {
     fun score(trackBox: FloatArray, candidateBox: FloatArray, identitySimilarity: Float): Float? {
         require(trackBox.size == 4 && candidateBox.size == 4)
         require(trackBox.all { it.isFinite() } && candidateBox.all { it.isFinite() })
-        require(identitySimilarity.isFinite())
+        require(identitySimilarity.isFinite() && identitySimilarity in -1f..1f) {
+            "ArcFace cosine similarity must be within [-1, 1]."
+        }
         if (!validBox(trackBox) || !validBox(candidateBox)) return null
 
         val overlap = iou(trackBox, candidateBox)
