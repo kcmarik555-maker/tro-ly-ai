@@ -1,0 +1,35 @@
+package vn.trolyai.app
+
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FaceTrackScoringTest {
+    private val sameBox = floatArrayOf(10f, 10f, 110f, 110f)
+
+    @Test
+    fun lowIdentitySimilarityCannotBeOverriddenByPerfectOverlap() {
+        assertNull(FaceTrackScoring.score(sameBox, sameBox, 0.10f))
+    }
+
+    @Test
+    fun distantCandidateNeedsStrongIdentityEvidence() {
+        val distant = floatArrayOf(400f, 400f, 500f, 500f)
+        assertNull(FaceTrackScoring.score(sameBox, distant, 0.30f))
+        assertNotNull(FaceTrackScoring.score(sameBox, distant, 0.60f))
+    }
+
+    @Test
+    fun plausibleSameIdentityGetsPositiveScore() {
+        val nearby = floatArrayOf(15f, 12f, 115f, 112f)
+        val score = FaceTrackScoring.score(sameBox, nearby, 0.75f)
+        assertNotNull(score)
+        assertTrue(score!! > 0f)
+    }
+
+    @Test
+    fun malformedBoxesAreRejected() {
+        assertNull(FaceTrackScoring.score(sameBox, floatArrayOf(5f, 5f, 5f, 9f), 0.9f))
+    }
+}
