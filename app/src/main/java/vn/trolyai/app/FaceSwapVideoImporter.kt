@@ -189,7 +189,10 @@ internal class FaceSwapVideoImporter(context: Context) {
             // sources are still guarded by the decoder's actual frame counter.
             if (frameRate != null) {
                 val estimatedFrames = try {
-                    Math.multiplyExact(duration, frameRate.toLong()) / 1_000L
+                    val frameProduct = Math.multiplyExact(duration, frameRate.toLong())
+                    // Round up: floor division can miss one frame near the
+                    // 18,000-frame boundary and defer rejection until inference.
+                    frameProduct / 1_000L + if (frameProduct % 1_000L == 0L) 0L else 1L
                 } catch (_: ArithmeticException) {
                     throw IOException("Số khung hình ước tính của video vượt giới hạn.")
                 }
