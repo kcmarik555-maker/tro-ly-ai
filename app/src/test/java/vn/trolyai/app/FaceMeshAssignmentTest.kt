@@ -13,7 +13,7 @@ class FaceMeshAssignmentTest {
                 floatArrayOf(120f, 0f, 220f, 100f)
             ),
             meshBoxes = listOf(
-                floatArrayOf(2f, 0f, 102f, 100f),
+                floatArrayOf(1f, 0f, 101f, 100f),
                 floatArrayOf(122f, 0f, 222f, 100f)
             )
         )
