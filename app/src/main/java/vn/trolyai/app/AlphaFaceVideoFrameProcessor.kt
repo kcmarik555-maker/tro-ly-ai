@@ -50,6 +50,7 @@ internal class AlphaFaceVideoFrameProcessor(
         var box: FloatArray,
         var embedding: FloatArray,
         var landmarks: List<FaceAlignment.Point>,
+        var meshLandmarks: List<FaceLandmarkAnalyzer.Point>? = null,
         val colorSmoother: FaceColorTemporalSmoother = FaceColorTemporalSmoother(),
         var velocityX: Float = 0f,
         var velocityY: Float = 0f,
@@ -215,18 +216,32 @@ internal class AlphaFaceVideoFrameProcessor(
                         val meshIndex = meshAssignments.getOrNull(detectionIndex) ?: -1
                         val adaptiveMask = if (meshIndex >= 0) {
                             try {
+                                val rawMesh = meshFaces[meshIndex].landmarks
+                                val stableMesh = FaceMeshTemporalSmoother.smooth(
+                                    track.meshLandmarks,
+                                    rawMesh,
+                                    frameBgr.cols(),
+                                    frameBgr.rows(),
+                                    currentWeight = MESH_LANDMARK_CURRENT_WEIGHT,
+                                    resetThresholdPx = faceDiagonal * MESH_LANDMARK_RESET_DIAGONAL_RATIO
+                                )
+                                track.meshLandmarks = stableMesh
                                 val transform = FaceAlignment.estimateSimilarityRobust(
                                     landmarks, FaceAlignment.arcFace128Template(256, 256)
                                 )
                                 FaceMeshMaskAlpha.create(
-                                    meshFaces[meshIndex].landmarks,
+                                    stableMesh,
                                     frameBgr.cols(), frameBgr.rows(), transform
                                 )
                             } catch (failure: Exception) {
+                                track.meshLandmarks = null
                                 Log.w(TAG, "Adaptive Face Mesh mask unavailable; using fallback", failure)
                                 null
                             }
-                        } else null
+                        } else {
+                            track.meshLandmarks = null
+                            null
+                        }
                         compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother, adaptiveMask)
                     } finally {
                         swappedCrop.release()
@@ -380,6 +395,8 @@ internal class AlphaFaceVideoFrameProcessor(
         private const val EMBEDDING_SMOOTHING = 0.80f
         private const val LANDMARK_CURRENT_WEIGHT = 0.65f
         private const val LANDMARK_RESET_DIAGONAL_RATIO = 0.45f
+        private const val MESH_LANDMARK_CURRENT_WEIGHT = 0.75f
+        private const val MESH_LANDMARK_RESET_DIAGONAL_RATIO = 0.30f
         private const val MAX_FRAME_PIXELS = 8_000_000L
         private const val MIN_MESH_IOU = 0.015f
     }
