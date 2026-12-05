@@ -72,8 +72,7 @@ internal class FaceLandmarkVideoAnalyzer(
         }
         lastTimestampMs = timestampMs
 
-        try {
-            Imgproc.cvtColor(frameBgr, rgbaScratch, Imgproc.COLOR_BGR2RGBA)
+        Imgproc.cvtColor(frameBgr, rgbaScratch, Imgproc.COLOR_BGR2RGBA)
             val scale = min(1.0, MAX_ANALYSIS_EDGE.toDouble() / max(frameBgr.cols(), frameBgr.rows()))
             val analysisWidth = max(1, (frameBgr.cols() * scale).toInt())
             val analysisHeight = max(1, (frameBgr.rows() * scale).toInt())
@@ -91,20 +90,20 @@ internal class FaceLandmarkVideoAnalyzer(
                 scaledScratch
             }
 
-            var bitmap = reusableBitmap
-            if (bitmap == null || bitmap.width != analysisWidth || bitmap.height != analysisHeight || bitmap.isRecycled) {
-                bitmap?.recycle()
-                bitmap = Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888)
-                reusableBitmap = bitmap
-            }
-            Utils.matToBitmap(analysisImage, bitmap)
-            val mpImage = BitmapImageBuilder(bitmap).build()
+        val frameBitmap = reusableBitmap?.takeIf {
+            it.width == analysisWidth && it.height == analysisHeight && !it.isRecycled
+        } ?: Bitmap.createBitmap(analysisWidth, analysisHeight, Bitmap.Config.ARGB_8888).also {
+            reusableBitmap?.recycle()
+            reusableBitmap = it
+        }
+        Utils.matToBitmap(analysisImage, frameBitmap)
+        val mpImage = BitmapImageBuilder(frameBitmap).build()
             val result = try {
                 landmarker.detectForVideo(mpImage, timestampMs)
             } finally {
                 mpImage.close()
             }
-            return result.faceLandmarks().mapNotNull { face ->
+        return result.faceLandmarks().mapNotNull { face ->
                 if (face.size < 468) return@mapNotNull null
                 val points = face.map { point ->
                     FaceLandmarkAnalyzer.Point(point.x(), point.y(), point.z())
@@ -121,10 +120,6 @@ internal class FaceLandmarkVideoAnalyzer(
                     minX * frameBgr.cols(), minY * frameBgr.rows(),
                     maxX * frameBgr.cols(), maxY * frameBgr.rows()
                 ), points)
-            }
-        } catch (failure: Exception) {
-            // Preserve the original cause for the caller's per-frame fallback.
-            throw failure
         }
     }
 
