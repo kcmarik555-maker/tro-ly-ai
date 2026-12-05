@@ -137,8 +137,32 @@ internal object FaceSwapYuv420Converter {
         profile: FaceSwapColorProfile,
         destination: Mat
     ) {
+        val output = convertNv21ToBgrBytes(nv21, width, height, profile)
+        try {
+            destination.create(height, width, CvType.CV_8UC3)
+            val copied = destination.put(0, 0, output)
+            if (copied != output.size) throw IOException("Không ghi đủ dữ liệu BGR theo chuẩn màu nguồn.")
+        } finally {
+            output.fill(0)
+        }
+    }
+
+    /**
+     * Pure NV21-to-BGR conversion for explicit non-default color profiles.
+     * Kept independent of OpenCV so exact pixel values can be unit-tested.
+     */
+    internal fun convertNv21ToBgrBytes(
+        nv21: ByteArray,
+        width: Int,
+        height: Int,
+        profile: FaceSwapColorProfile
+    ): ByteArray {
+        require(width >= 2 && height >= 2 && width % 2 == 0 && height % 2 == 0) {
+            "NV21 dimensions must be positive and even"
+        }
+        val ySize = Math.multiplyExact(width, height)
+        require(nv21.size == ySize + ySize / 2) { "Invalid NV21 buffer size" }
         val coefficients = profile.coefficients()
-        val ySize = width * height
         val yLookup = FloatArray(256)
         val redFromV = FloatArray(256)
         val greenFromV = FloatArray(256)
@@ -155,60 +179,40 @@ internal object FaceSwapYuv420Converter {
         }
 
         val output = ByteArray(ySize * 3)
-        try {
-            val chromaHeight = height / 2
-            val chromaWidth = width / 2
-            for (chromaY in 0 until chromaHeight) {
-                val topY = chromaY * 2
-                val topLumaRow = topY * width
-                val bottomLumaRow = topLumaRow + width
-                val chromaRow = ySize + chromaY * width
-                for (chromaX in 0 until chromaWidth) {
-                    val leftX = chromaX * 2
-                    val chromaIndex = chromaRow + chromaX * 2
-                    val vCode = nv21[chromaIndex].toInt() and 0xff
-                    val uCode = nv21[chromaIndex + 1].toInt() and 0xff
-                    val rV = redFromV[vCode]
-                    val gUV = greenFromV[vCode] + greenFromU[uCode]
-                    val bU = blueFromU[uCode]
-
-                    val topLeftY = topLumaRow + leftX
-                    val topRightY = topLeftY + 1
-                    val bottomLeftY = bottomLumaRow + leftX
-                    val bottomRightY = bottomLeftY + 1
-
-                    var out = topLeftY * 3
-                    var y = yLookup[nv21[topLeftY].toInt() and 0xff]
-                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-
-                    out = topRightY * 3
-                    y = yLookup[nv21[topRightY].toInt() and 0xff]
-                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-
-                    out = bottomLeftY * 3
-                    y = yLookup[nv21[bottomLeftY].toInt() and 0xff]
-                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-
-                    out = bottomRightY * 3
-                    y = yLookup[nv21[bottomRightY].toInt() and 0xff]
-                    output[out] = (y + bU).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 1] = (y + gUV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
-                    output[out + 2] = (y + rV).coerceIn(0f, 1f).let { (it * 255f + 0.5f).toInt().toByte() }
+        val chromaHeight = height / 2
+        val chromaWidth = width / 2
+        for (chromaY in 0 until chromaHeight) {
+            val topLumaRow = chromaY * 2 * width
+            val bottomLumaRow = topLumaRow + width
+            val chromaRow = ySize + chromaY * width
+            for (chromaX in 0 until chromaWidth) {
+                val leftX = chromaX * 2
+                val chromaIndex = chromaRow + chromaX * 2
+                val vCode = nv21[chromaIndex].toInt() and 0xff
+                val uCode = nv21[chromaIndex + 1].toInt() and 0xff
+                val rV = redFromV[vCode]
+                val gUV = greenFromV[vCode] + greenFromU[uCode]
+                val bU = blueFromU[uCode]
+                val pixels = intArrayOf(
+                    topLumaRow + leftX,
+                    topLumaRow + leftX + 1,
+                    bottomLumaRow + leftX,
+                    bottomLumaRow + leftX + 1
+                )
+                for (pixel in pixels) {
+                    val y = yLookup[nv21[pixel].toInt() and 0xff]
+                    val out = pixel * 3
+                    output[out] = toByte(y + bU)
+                    output[out + 1] = toByte(y + gUV)
+                    output[out + 2] = toByte(y + rV)
                 }
             }
-            destination.create(height, width, CvType.CV_8UC3)
-            val copied = destination.put(0, 0, output)
-            if (copied != output.size) throw IOException("Không ghi đủ dữ liệu BGR theo chuẩn màu nguồn.")
-        } finally {
-            output.fill(0)
         }
+        return output
     }
+
+    private fun toByte(value: Float): Byte =
+        (value.coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte()
 
     private fun validatePlane(plane: Image.Plane, label: String) {
         if (plane.rowStride <= 0 || plane.pixelStride <= 0 || !plane.buffer.hasRemaining()) {
