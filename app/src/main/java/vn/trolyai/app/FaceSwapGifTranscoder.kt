@@ -19,9 +19,10 @@ import java.util.UUID
  * Converts an animated GIF to a bounded, silent MP4 sequence so the existing
  * AlphaFace video pipeline can process GIFs exactly like ordinary video.
  *
- * Movie.setTime() supplies composited GIF frames (including disposal handling)
- * while the transcoder samples them at a fixed 20 fps. This preserves animation
- * timing approximately; it does not preserve GIF palette/transparency metadata.
+ * Movie.setTime() supplies composited GIF frames (including disposal handling).
+ * The GIF Graphic Control Extension parser supplies each frame's original delay;
+ * those frame boundaries are submitted as variable presentation timestamps.
+ * Palette/transparency metadata is decoded into opaque MP4 pixels.
  */
 internal class FaceSwapGifTranscoder(
     private val contentResolver: ContentResolver,
@@ -38,10 +39,9 @@ internal class FaceSwapGifTranscoder(
     )
 
     companion object {
-        const val FRAME_RATE = 20
         private const val MAX_GIF_BYTES = 100L * 1024L * 1024L
         private const val MAX_DURATION_MS = 60_000L
-        private const val MAX_FRAMES = MAX_DURATION_MS * FRAME_RATE / 1_000L
+        private const val MAX_FRAMES = 6_000
         private const val MAX_DIMENSION = 1280
         private const val MAX_SOURCE_PIXELS = 16_000_000L
     }
@@ -105,30 +105,34 @@ internal class FaceSwapGifTranscoder(
                 ) throw IOException("Kích thước GIF vượt giới hạn 16 MP.")
                 width to height
             }
+            val timeline = inputFile.inputStream().use { stream ->
+                GifFrameTiming.parse(stream, MAX_DURATION_MS, MAX_FRAMES)
+            }
             val movie = inputFile.inputStream().use { stream ->
                 Movie.decodeStream(stream)
             } ?: throw IOException("Không giải mã được GIF. Hãy chọn tệp GIF hợp lệ.")
             val sourceWidth = movie.width()
             val sourceHeight = movie.height()
-            val durationMs = movie.duration().toLong()
+            val durationMs = timeline.durationMs
             if (sourceWidth != header.first || sourceHeight != header.second || sourceWidth !in 2..8192 || sourceHeight !in 2..8192) {
                 throw IOException("Kích thước GIF không hợp lệ hoặc quá lớn.")
             }
-            if (durationMs !in 1..MAX_DURATION_MS) {
-                throw IOException("GIF phải có thời lượng từ 1 ms đến tối đa 60 giây.")
+            if (durationMs !in 1..MAX_DURATION_MS || timeline.frameCount !in 1..MAX_FRAMES) {
+                throw IOException("GIF phải có thời lượng tối đa 60 giây và không quá 6.000 khung hình.")
             }
             val scale = minOf(1f, MAX_DIMENSION.toFloat() / maxOf(sourceWidth, sourceHeight))
             val width = ((sourceWidth * scale).toInt() / 2) * 2
             val height = ((sourceHeight * scale).toInt() / 2) * 2
             if (width < 16 || height < 16) throw IOException("GIF có độ phân giải quá nhỏ.")
-            val frameCount = ((durationMs * FRAME_RATE + 999L) / 1_000L)
-                .toInt().coerceIn(1, MAX_FRAMES.toInt())
-            val bitrate = FaceSwapSurfaceVideoEncoder.recommendedBitrate(width, height, FRAME_RATE)
+            val frameCount = timeline.frameCount
+            val frameRate = timeline.nominalFrameRate()
+            val presentationTimesUs = timeline.presentationTimesUs()
+            val bitrate = FaceSwapSurfaceVideoEncoder.recommendedBitrate(width, height, frameRate)
             encoder = FaceSwapSurfaceVideoEncoder(
                 outputDirectory = outputDirectory,
                 width = width,
                 height = height,
-                frameRate = FRAME_RATE,
+                frameRate = frameRate,
                 bitrate = bitrate
             )
             val inputSurface = encoder.start()
@@ -139,7 +143,7 @@ internal class FaceSwapGifTranscoder(
             val canvas = Canvas(bitmap!!)
             for (index in 0 until frameCount) {
                 if (cancelRequested) throw IOException("Đã hủy chuyển GIF thành video.")
-                val timeMs = minOf(durationMs - 1L, index.toLong() * 1_000L / FRAME_RATE)
+                val timeMs = presentationTimesUs[index] / 1_000L
                 canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
                 movie.setTime(timeMs.toInt())
                 canvas.save()
@@ -148,8 +152,7 @@ internal class FaceSwapGifTranscoder(
                 canvas.restore()
                 Utils.bitmapToMat(bitmap!!, rgba!!)
                 Imgproc.cvtColor(rgba!!, bgr!!, Imgproc.COLOR_RGBA2BGR)
-                val ptsUs = index.toLong() * 1_000_000L / FRAME_RATE
-                renderer.renderBgr(bgr!!, ptsUs)
+                renderer.renderBgr(bgr!!, presentationTimesUs[index])
                 encoder.drain(endOfStream = false)
                 onProgress(index + 1, frameCount)
             }
@@ -158,7 +161,7 @@ internal class FaceSwapGifTranscoder(
             renderer.close()
             renderer = null
             completed = true
-            return Result(outputFile!!, width, height, durationMs, FRAME_RATE, frameCount)
+            return Result(outputFile!!, width, height, durationMs, frameRate, frameCount)
         } catch (failure: IOException) {
             throw failure
         } catch (failure: Exception) {
