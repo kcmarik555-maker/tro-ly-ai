@@ -13,25 +13,59 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal class OnnxModelSession(
     modelFile: File,
-    intraOpThreads: Int = 2
+    intraOpThreads: Int = 2,
+    preferNnapi: Boolean = true
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
-    private val options = OrtSession.SessionOptions()
+    private val options: OrtSession.SessionOptions
     private val session: OrtSession
+    private val backendDescription: String
 
     init {
         require(modelFile.isFile && modelFile.canRead() && modelFile.length() > 0L) {
             "Tệp mô hình ONNX không tồn tại hoặc rỗng."
         }
         require(intraOpThreads in 1..4) { "Số luồng CPU phải từ 1 đến 4." }
-        options.setIntraOpNumThreads(intraOpThreads)
-        session = try {
-            environment.createSession(modelFile.absolutePath, options)
-        } catch (e: Exception) {
-            options.close()
-            throw IllegalStateException("Không mở được mô hình ONNX: ${e.message}", e)
+        var selectedOptions: OrtSession.SessionOptions? = null
+        var selectedSession: OrtSession? = null
+        var selectedBackend = "CPU"
+
+        // NNAPI can delegate supported graph partitions to the device's GPU/NPU.
+        // Unsupported operators remain on ORT CPU kernels. Provider registration
+        // or session compilation can fail on a device, so keep a clean CPU fallback.
+        if (preferNnapi) {
+            val nnapiOptions = OrtSession.SessionOptions()
+            try {
+                nnapiOptions.setIntraOpNumThreads(intraOpThreads)
+                nnapiOptions.addNnapi()
+                selectedSession = environment.createSession(modelFile.absolutePath, nnapiOptions)
+                selectedOptions = nnapiOptions
+                selectedBackend = "NNAPI preferred (CPU fallback permitted)"
+            } catch (_: Exception) {
+                runCatching { nnapiOptions.close() }
+            }
         }
+
+        if (selectedSession == null) {
+            val cpuOptions = OrtSession.SessionOptions()
+            try {
+                cpuOptions.setIntraOpNumThreads(intraOpThreads)
+                selectedSession = environment.createSession(modelFile.absolutePath, cpuOptions)
+                selectedOptions = cpuOptions
+                selectedBackend = "CPU"
+            } catch (e: Exception) {
+                runCatching { cpuOptions.close() }
+                throw IllegalStateException("Không mở được mô hình ONNX bằng NNAPI hoặc CPU: ${e.message}", e)
+            }
+        }
+
+        options = checkNotNull(selectedOptions)
+        session = checkNotNull(selectedSession)
+        backendDescription = selectedBackend
     }
+
+    /** Provider preference used to create this session; does not prove GPU/NPU placement. */
+    fun executionBackendDescription(): String = backendDescription
 
     fun inputNames(): Set<String> {
         check(!closed.get()) { "ONNX session đã đóng." }
