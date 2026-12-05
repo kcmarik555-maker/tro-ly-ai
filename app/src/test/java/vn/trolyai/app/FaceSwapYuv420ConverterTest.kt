@@ -41,6 +41,49 @@ class FaceSwapYuv420ConverterTest {
         assertEquals(255, bgr[2].toInt() and 0xff)
     }
 
+
+    @Test
+    fun neutralChromaKeepsGrayNeutralAcrossAllSupportedMatricesAndRanges() {
+        for (matrix in FaceSwapColorProfile.Matrix.values()) {
+            for (range in FaceSwapColorProfile.Range.values()) {
+                val profile = FaceSwapColorProfile(matrix, range, null)
+                val nv21 = byteArrayOf(
+                    16, 64, 128.toByte(), 235.toByte(),
+                    128.toByte(), 128.toByte()
+                )
+                val bgr = FaceSwapYuv420Converter.convertNv21ToBgrBytes(nv21, 2, 2, profile)
+                for (pixel in 0 until 4) {
+                    val offset = pixel * 3
+                    val blue = bgr[offset].toInt() and 0xff
+                    val green = bgr[offset + 1].toInt() and 0xff
+                    val red = bgr[offset + 2].toInt() and 0xff
+                    assertEquals("B/G mismatch for $matrix $range", blue, green, 1)
+                    assertEquals("G/R mismatch for $matrix $range", green, red, 1)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun limitedRangeNeutralBlackAndWhiteMapToDisplayEndpoints() {
+        val profile = FaceSwapColorProfile(
+            FaceSwapColorProfile.Matrix.BT709,
+            FaceSwapColorProfile.Range.LIMITED,
+            null
+        )
+        val nv21 = byteArrayOf(
+            16, 16, 235.toByte(), 235.toByte(),
+            128.toByte(), 128.toByte()
+        )
+        val bgr = FaceSwapYuv420Converter.convertNv21ToBgrBytes(nv21, 2, 2, profile)
+        for (channel in 0 until 3) {
+            assertEquals(0, bgr[channel].toInt() and 0xff, 1)
+            assertEquals(0, bgr[channel + 3].toInt() and 0xff, 1)
+            assertEquals(255, bgr[channel + 6].toInt() and 0xff, 1)
+            assertEquals(255, bgr[channel + 9].toInt() and 0xff, 1)
+        }
+    }
+
     @Test
     fun rejectsOddDimensionsAndMalformedNv21Buffer() {
         try {
