@@ -30,6 +30,7 @@ internal object FaceColorMatcher {
             swappedBgr.cols() == targetAlignedBgr.cols())
 
         val mask = Mat.zeros(swappedBgr.rows(), swappedBgr.cols(), CvType.CV_8UC1)
+        val blendMask = Mat.zeros(swappedBgr.rows(), swappedBgr.cols(), CvType.CV_8UC1)
         val sourceMean = Mat()
         val sourceStd = Mat()
         val targetMean = Mat()
@@ -41,18 +42,21 @@ internal object FaceColorMatcher {
             )
             Core.meanStdDev(swappedBgr, sourceMean, sourceStd, mask)
             Core.meanStdDev(targetAlignedBgr, targetMean, targetStd, mask)
+            mask.copyTo(blendMask)
+            Imgproc.GaussianBlur(blendMask, blendMask, Size(0.0, 0.0), 12.0)
 
             val source = ByteArray(swappedBgr.rows() * swappedBgr.cols() * 3)
             val maskBytes = ByteArray(swappedBgr.rows() * swappedBgr.cols())
             check(swappedBgr.get(0, 0, source) == source.size)
-            check(mask.get(0, 0, maskBytes) == maskBytes.size)
+            check(blendMask.get(0, 0, maskBytes) == maskBytes.size)
             val means = DoubleArray(3) { targetMean.get(0, it)[0] }
             val sourceMeans = DoubleArray(3) { sourceMean.get(0, it)[0] }
             val sourceStds = DoubleArray(3) { sourceStd.get(0, it)[0] }
             val targetStds = DoubleArray(3) { targetStd.get(0, it)[0] }
 
             for (pixel in 0 until swappedBgr.rows() * swappedBgr.cols()) {
-                if ((maskBytes[pixel].toInt() and 0xff) == 0) continue
+                val feather = (maskBytes[pixel].toInt() and 0xff) / 255.0
+                if (feather <= 0.0) continue
                 val offset = pixel * 3
                 for (channel in 0..2) {
                     val original = source[offset + channel].toInt() and 0xff
@@ -62,13 +66,15 @@ internal object FaceColorMatcher {
                         1.0
                     }
                     val transferred = (original - sourceMeans[channel]) * scale + means[channel]
-                    val blended = original * (1.0 - STRENGTH) + transferred * STRENGTH
+                    val blended = original * (1.0 - STRENGTH * feather) +
+                        transferred * STRENGTH * feather
                     source[offset + channel] = blended.toInt().coerceIn(0, 255).toByte()
                 }
             }
             check(swappedBgr.put(0, 0, source) == source.size)
         } finally {
             mask.release()
+            blendMask.release()
             sourceMean.release()
             sourceStd.release()
             targetMean.release()
