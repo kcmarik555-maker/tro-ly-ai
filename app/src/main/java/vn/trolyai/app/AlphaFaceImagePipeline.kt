@@ -99,7 +99,8 @@ internal class AlphaFaceImagePipeline(
                 alphaFaceModel = alphaFaceModel,
                 intraOpThreads = intraOpThreads,
                 landmarkContext = landmarkContext,
-                faceLandmarkerModel = faceLandmarkerModel
+                faceLandmarkerModel = faceLandmarkerModel,
+                requireFaceMesh = true
             ).use { processor ->
                 processor.processFirstFrame(targetBgr, targetFaceIndices)
             }
