@@ -1,6 +1,7 @@
 package vn.trolyai.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FaceSwapYuv420ConverterTest {
@@ -21,13 +22,13 @@ class FaceSwapYuv420ConverterTest {
             val blue = bgr[offset].toInt() and 0xff
             val green = bgr[offset + 1].toInt() and 0xff
             val red = bgr[offset + 2].toInt() and 0xff
-            assertEquals(blue, green, 2)
-            assertEquals(green, red, 2)
+            assertTrue(kotlin.math.abs(blue - green) <= 2)
+            assertTrue(kotlin.math.abs(green - red) <= 2)
         }
-        assertEquals(32, bgr[0].toInt() and 0xff, 2)
-        assertEquals(96, bgr[3].toInt() and 0xff, 2)
-        assertEquals(160, bgr[6].toInt() and 0xff, 2)
-        assertEquals(224, bgr[9].toInt() and 0xff, 2)
+        assertTrue(kotlin.math.abs(32 - (bgr[0].toInt() and 0xff)) <= 2)
+        assertTrue(kotlin.math.abs(96 - (bgr[3].toInt() and 0xff)) <= 2)
+        assertTrue(kotlin.math.abs(160 - (bgr[6].toInt() and 0xff)) <= 2)
+        assertTrue(kotlin.math.abs(224 - (bgr[9].toInt() and 0xff)) <= 2)
     }
 
     @Test
@@ -37,7 +38,7 @@ class FaceSwapYuv420ConverterTest {
         val bgr = FaceSwapYuv420Converter.convertNv21ToBgrBytes(nv21, 2, 2, bt709Full)
 
         assertEquals(128, bgr[0].toInt() and 0xff)
-        assertEquals(68, bgr[1].toInt() and 0xff, 2)
+        assertTrue(kotlin.math.abs(68 - (bgr[1].toInt() and 0xff)) <= 2)
         assertEquals(255, bgr[2].toInt() and 0xff)
     }
 
@@ -57,8 +58,8 @@ class FaceSwapYuv420ConverterTest {
                     val blue = bgr[offset].toInt() and 0xff
                     val green = bgr[offset + 1].toInt() and 0xff
                     val red = bgr[offset + 2].toInt() and 0xff
-                    assertEquals("B/G mismatch for $matrix $range", blue, green, 1)
-                    assertEquals("G/R mismatch for $matrix $range", green, red, 1)
+                    assertTrue("B/G mismatch for $matrix $range", kotlin.math.abs(blue - green) <= 1)
+                    assertTrue("G/R mismatch for $matrix $range", kotlin.math.abs(green - red) <= 1)
                 }
             }
         }
@@ -77,10 +78,10 @@ class FaceSwapYuv420ConverterTest {
         )
         val bgr = FaceSwapYuv420Converter.convertNv21ToBgrBytes(nv21, 2, 2, profile)
         for (channel in 0 until 3) {
-            assertEquals(0, bgr[channel].toInt() and 0xff, 1)
-            assertEquals(0, bgr[channel + 3].toInt() and 0xff, 1)
-            assertEquals(255, bgr[channel + 6].toInt() and 0xff, 1)
-            assertEquals(255, bgr[channel + 9].toInt() and 0xff, 1)
+            assertTrue(kotlin.math.abs(bgr[channel].toInt() and 0xff) <= 1)
+            assertTrue(kotlin.math.abs(bgr[channel + 3].toInt() and 0xff) <= 1)
+            assertTrue(kotlin.math.abs(255 - (bgr[channel + 6].toInt() and 0xff)) <= 1)
+            assertTrue(kotlin.math.abs(255 - (bgr[channel + 9].toInt() and 0xff)) <= 1)
         }
     }
 
