@@ -182,6 +182,24 @@ internal class FaceSwapVideoImporter(context: Context) {
             val frameRate = videoFormat.takeIf { it.containsKey(MediaFormat.KEY_FRAME_RATE) }
                 ?.getInteger(MediaFormat.KEY_FRAME_RATE)
                 ?.takeIf { it in 1..60 }
+            // The streaming decoder has a hard 18,000-frame safety cap.
+            // Reject a declared duration/rate combination that is already
+            // guaranteed to exceed it, instead of importing successfully and
+            // failing only after minutes of AI inference. Variable-frame-rate
+            // sources are still guarded by the decoder's actual frame counter.
+            if (frameRate != null) {
+                val estimatedFrames = try {
+                    Math.multiplyExact(duration, frameRate.toLong()) / 1_000L
+                } catch (_: ArithmeticException) {
+                    throw IOException("Số khung hình ước tính của video vượt giới hạn.")
+                }
+                if (estimatedFrames > 18_000L) {
+                    throw IOException(
+                        "Video vượt giới hạn 18.000 khung hình ở tốc độ $frameRate fps; " +
+                            "hãy chọn video ngắn hơn."
+                    )
+                }
+            }
             val audioFormat = audioTrack?.third
             val audioSampleRate = audioFormat
                 ?.takeIf { it.containsKey(MediaFormat.KEY_SAMPLE_RATE) }
