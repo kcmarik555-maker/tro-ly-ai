@@ -275,33 +275,41 @@ internal class AlphaFaceVideoFrameProcessor(
         // ArcFace identity features complement geometry. This prevents a track
         // from switching to a nearby face merely because detector ordering or
         // bounding-box overlap changed between adjacent frames.
-        val embeddings = detections.map { detection ->
-            recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
-        }
-        val trackIds = tracks.keys.toList()
-        val scores = trackIds.map { trackId ->
-            val track = tracks.getValue(trackId)
-            val predictedBox = FaceTrackMotion.predictBox(
-                track.box, track.velocityX, track.velocityY, track.missedFrames + 1
-            )
-            detections.mapIndexed { index, detection ->
-                FaceTrackScoring.score(
-                    predictedBox,
-                    detection.box,
-                    FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
-                )
+        // Keep the list visible during construction so even a failure while
+        // embedding a later detection can clear descriptors already produced.
+        val embeddings = ArrayList<FloatArray>(detections.size)
+        try {
+            detections.forEach { detection ->
+                embeddings += recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
             }
-        }
+            val trackIds = tracks.keys.toList()
+            val scores = trackIds.map { trackId ->
+                val track = tracks.getValue(trackId)
+                val predictedBox = FaceTrackMotion.predictBox(
+                    track.box, track.velocityX, track.velocityY, track.missedFrames + 1
+                )
+                detections.mapIndexed { index, detection ->
+                    FaceTrackScoring.score(
+                        predictedBox,
+                        detection.box,
+                        FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
+                    )
+                }
+            }
 
-        // Solve the complete assignment globally; greedy matching can steal
-        // the only plausible detection from another selected face on crossings.
-        val assignedIndices = FaceTrackAssignment.solve(scores)
-        val assignments = linkedMapOf<Int, Int>()
-        trackIds.forEachIndexed { row, trackId ->
-            val detectionIndex = assignedIndices[row]
-            if (detectionIndex >= 0) assignments[trackId] = detectionIndex
+            // Solve the complete assignment globally; greedy matching can steal
+            // the only plausible detection from another selected face on crossings.
+            val assignedIndices = FaceTrackAssignment.solve(scores)
+            val assignments = linkedMapOf<Int, Int>()
+            trackIds.forEachIndexed { row, trackId ->
+                val detectionIndex = assignedIndices[row]
+                if (detectionIndex >= 0) assignments[trackId] = detectionIndex
+            }
+            return TrackMatch(assignments, embeddings)
+        } catch (failure: Throwable) {
+            embeddings.forEach { it.fill(0f) }
+            throw failure
         }
-        return TrackMatch(assignments, embeddings)
     }
 
     private fun blendEmbedding(previous: FloatArray, current: FloatArray): FloatArray {
@@ -311,7 +319,10 @@ internal class AlphaFaceVideoFrameProcessor(
         }
         var normSquared = 0.0
         for (value in blended) normSquared += value.toDouble() * value.toDouble()
-        if (normSquared <= 1e-20) return current.copyOf()
+        if (normSquared <= 1e-20) {
+            previous.fill(0f)
+            return current.copyOf()
+        }
         val norm = kotlin.math.sqrt(normSquared).toFloat()
         for (index in blended.indices) blended[index] /= norm
         previous.fill(0f)
