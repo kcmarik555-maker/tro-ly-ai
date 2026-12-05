@@ -2,6 +2,7 @@ package vn.trolyai.app
 
 import android.graphics.Bitmap
 import android.content.Context
+import android.util.Log
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
@@ -158,7 +159,14 @@ internal class AlphaFaceVideoFrameProcessor(
         detections: List<ScrfdDecoder.Detection>,
         timestampMs: Long
     ): FrameResult {
-        val meshFaces = faceMeshAnalyzer?.analyze(frameBgr, timestampMs).orEmpty()
+        val meshFaces = try {
+            faceMeshAnalyzer?.analyze(frameBgr, timestampMs).orEmpty()
+        } catch (failure: Exception) {
+            // A transient landmark failure must not abort an otherwise valid
+            // video export. The compositor will use its conservative oval mask.
+            Log.w(TAG, "Face Mesh failed at " + timestampMs + "ms; using fallback mask", failure)
+            emptyList()
+        }
         val meshAssignments = if (meshFaces.isEmpty() || detections.isEmpty()) IntArray(detections.size) { -1 }
             else FaceTrackAssignment.solve(detections.map { detection ->
                 meshFaces.map { mesh -> boxIou(detection.box, mesh.bounds).takeIf { it >= MIN_MESH_IOU } }
@@ -206,13 +214,18 @@ internal class AlphaFaceVideoFrameProcessor(
                         swappedCrop.put(0, 0, bytes)
                         val meshIndex = meshAssignments.getOrNull(detectionIndex) ?: -1
                         val adaptiveMask = if (meshIndex >= 0) {
-                            val transform = FaceAlignment.estimateSimilarityRobust(
-                                landmarks, FaceAlignment.arcFace128Template(256, 256)
-                            )
-                            FaceMeshMaskAlpha.create(
-                                meshFaces[meshIndex].landmarks,
-                                frameBgr.cols(), frameBgr.rows(), transform
-                            )
+                            try {
+                                val transform = FaceAlignment.estimateSimilarityRobust(
+                                    landmarks, FaceAlignment.arcFace128Template(256, 256)
+                                )
+                                FaceMeshMaskAlpha.create(
+                                    meshFaces[meshIndex].landmarks,
+                                    frameBgr.cols(), frameBgr.rows(), transform
+                                )
+                            } catch (failure: Exception) {
+                                Log.w(TAG, "Adaptive Face Mesh mask unavailable; using fallback", failure)
+                                null
+                            }
                         } else null
                         compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother, adaptiveMask)
                     } finally {
@@ -354,6 +367,7 @@ internal class AlphaFaceVideoFrameProcessor(
     }
 
     companion object {
+        private const val TAG = "AlphaFaceVideo"
         private const val MAX_MISSED_FRAMES = 8
         private const val MIN_TRACK_IOU = 0.015f
         private const val MAX_CENTER_SHIFT = 0.65f
