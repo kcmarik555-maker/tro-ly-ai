@@ -16,6 +16,10 @@ internal data class FaceSwapColorProfile(
     enum class Matrix { BT601, BT709, BT2020_NCL }
     enum class Range { LIMITED, FULL }
 
+    /** HDR transfer functions require tone mapping, which this SDR pipeline does not implement. */
+    fun isHdrTransfer(): Boolean = transfer == MediaFormat.COLOR_TRANSFER_ST2084 ||
+        transfer == MediaFormat.COLOR_TRANSFER_HLG
+
     data class Coefficients(
         val yOffset: Float,
         val yScale: Float,
