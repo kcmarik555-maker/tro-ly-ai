@@ -172,9 +172,6 @@ internal class FaceSwapVideoPipeline(
             val targetHeight = if (rotated) outputWidth else outputHeight
 
             val sourceColorProfile = readSourceColorProfile(videoPath)
-            if (sourceColorProfile?.isHdrTransfer() == true) {
-                throw IOException("Video HDR (PQ/HLG) chưa được hỗ trợ; cần bộ chuyển đổi tone-mapping HDR chuyên dụng.")
-            }
 
             val audioFormat = if (audioTrackIndex != null) {
                 val reader = FaceSwapAudioPassthroughReader(videoPath, audioTrackIndex)
@@ -357,7 +354,17 @@ internal class FaceSwapVideoPipeline(
             for (trackIndex in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(trackIndex)
                 val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("video/")) return FaceSwapColorProfile.fromFormat(format)
+                if (mime.startsWith("video/")) {
+                    val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+                        format.getInteger(MediaFormat.KEY_COLOR_TRANSFER)
+                    } else null
+                    if (transfer == MediaFormat.COLOR_TRANSFER_ST2084 ||
+                        transfer == MediaFormat.COLOR_TRANSFER_HLG
+                    ) {
+                        throw IOException("Video HDR (PQ/HLG) chưa được hỗ trợ; cần bộ chuyển đổi tone-mapping HDR chuyên dụng.")
+                    }
+                    return FaceSwapColorProfile.fromFormat(format)
+                }
             }
             return null
         } catch (failure: Exception) {
