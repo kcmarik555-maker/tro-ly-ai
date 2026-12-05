@@ -156,6 +156,12 @@ internal class FaceSwapGifTranscoder(
                 encoder.drain(endOfStream = false)
                 onProgress(index + 1, frameCount)
             }
+            // MediaMuxer derives each sample duration from the next timestamp.
+            // Submit the final composited frame once more at the GIF timeline end
+            // so its own Graphic Control Extension delay is not silently lost.
+            if (cancelRequested) throw IOException("Đã hủy chuyển GIF thành video.")
+            renderer.renderBgr(bgr!!, timeline.terminalPresentationTimeUs())
+            encoder.drain(endOfStream = false)
             renderer.closeEgl()
             outputFile = encoder.finish()
             renderer.close()
