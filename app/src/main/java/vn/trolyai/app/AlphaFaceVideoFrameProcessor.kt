@@ -20,8 +20,10 @@ import kotlin.math.max
  * Stateful AlphaFace processor for decoded video frames.
  *
  * The caller selects target face indices on the first decoded frame. Those
- * faces are then followed between frames using bounding-box overlap and
- * center-distance gating; detector ordering is not treated as identity.
+ * faces are followed using predicted geometry plus ArcFace identity embeddings
+ * and a global one-to-one Hungarian assignment; detector ordering is never
+ * treated as identity. This reduces identity switches during crossings but
+ * still requires validation with real multi-person footage and occlusions.
  *
  * This class operates on BGR Mats and owns reusable ONNX sessions. A video
  * decoder/renderer must convert each decoded frame to BGR, call this processor,

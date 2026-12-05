@@ -84,6 +84,43 @@ internal class OnnxModelSession(
         return "Inputs [$inputs] | Outputs [$outputs]"
     }
 
+    /**
+     * Validates the real graph metadata before inference. Names alone are not
+     * a tensor contract: accepting a different rank, element type, or shape
+     * can produce plausible-looking but meaningless face output.
+     */
+    fun validateTensorContract(
+        expectedInputs: Map<String, LongArray>,
+        expectedOutputs: Map<String, LongArray>
+    ) {
+        check(!closed.get()) { "ONNX session đã đóng." }
+        require(expectedInputs.isNotEmpty() && expectedOutputs.isNotEmpty()) {
+            "Tensor contract không được để trống."
+        }
+        validateTensorNodes("đầu vào", session.inputInfo, expectedInputs)
+        validateTensorNodes("đầu ra", session.outputInfo, expectedOutputs)
+    }
+
+    private fun validateTensorNodes(
+        direction: String,
+        actual: Map<String, ai.onnxruntime.NodeInfo>,
+        expected: Map<String, LongArray>
+    ) {
+        require(actual.keys == expected.keys) {
+            "Tên tensor $direction không khớp. Mô hình: ${actual.keys.sorted()}, hợp đồng: ${expected.keys.sorted()}."
+        }
+        expected.forEach { (name, expectedShape) ->
+            val info = actual.getValue(name).info as? TensorInfo
+                ?: throw IllegalArgumentException("Tensor '$name' $direction không phải tensor ONNX.")
+            require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
+                "Tensor '$name' $direction phải là FLOAT, nhận ${info.type}."
+            }
+            require(info.shape.contentEquals(expectedShape)) {
+                "Shape tensor '$name' $direction không khớp. Mô hình: ${info.shape.contentToString()}, hợp đồng: ${expectedShape.contentToString()}."
+            }
+        }
+    }
+
     private fun describeNodes(nodes: Map<String, ai.onnxruntime.NodeInfo>): String =
         nodes.entries.sortedBy { it.key }.joinToString("; ") { (name, node) ->
             val info = node.info

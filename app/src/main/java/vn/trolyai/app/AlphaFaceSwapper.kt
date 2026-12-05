@@ -26,6 +26,15 @@ internal class AlphaFaceSwapper(
             require(model.outputNames() == setOf(OUTPUT_NAME)) {
                 "AlphaFace cần đúng đầu ra '$OUTPUT_NAME'."
             }
+            model.validateTensorContract(
+                expectedInputs = mapOf(
+                    TARGET_INPUT to longArrayOf(1, 3, 256, 256),
+                    SOURCE_INPUT to longArrayOf(1, 512)
+                ),
+                expectedOutputs = mapOf(
+                    OUTPUT_NAME to longArrayOf(1, 3, 256, 256)
+                )
+            )
         } catch (error: Exception) {
             model.close()
             throw error
