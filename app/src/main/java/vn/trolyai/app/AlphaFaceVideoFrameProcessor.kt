@@ -111,9 +111,20 @@ internal class AlphaFaceVideoFrameProcessor(
             recognizer = openedRecognizer ?: error("ArcFace chưa khởi tạo.")
             swapper = openedSwapper ?: error("AlphaFace chưa khởi tạo.")
         } catch (failure: Exception) {
-            openedSwapper?.close()
-            openedRecognizer?.close()
-            openedDetector?.close()
+            // Face Mesh owns native/task resources too. If model loading or
+            // source-face validation fails, close it alongside the ONNX sessions.
+            try { faceMeshAnalyzer?.close() } catch (cleanupFailure: Exception) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            try { openedSwapper?.close() } catch (cleanupFailure: Exception) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            try { openedRecognizer?.close() } catch (cleanupFailure: Exception) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            try { openedDetector?.close() } catch (cleanupFailure: Exception) {
+                failure.addSuppressed(cleanupFailure)
+            }
             throw failure
         } finally {
             sourceRgba.release()
