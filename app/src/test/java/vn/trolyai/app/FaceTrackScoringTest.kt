@@ -32,4 +32,23 @@ class FaceTrackScoringTest {
     fun malformedBoxesAreRejected() {
         assertNull(FaceTrackScoring.score(sameBox, floatArrayOf(5f, 5f, 5f, 9f), 0.9f))
     }
+
+    @Test
+    fun rejectsCosineSimilarityOutsideItsMathematicalRange() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            FaceTrackScoring.score(sameBox, sameBox, 1.01f)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            FaceTrackScoring.score(sameBox, sameBox, -1.01f)
+        }
+    }
+
+    @Test
+    fun acceptsExactCosineSimilarityBoundsWithoutProducingInvalidScore() {
+        val identical = FaceTrackScoring.score(sameBox, sameBox, 1f)
+        val opposite = FaceTrackScoring.score(sameBox, sameBox, -1f)
+        assertNotNull(identical)
+        assertTrue(identical!! in 0f..1f)
+        assertNull(opposite)
+    }
 }
