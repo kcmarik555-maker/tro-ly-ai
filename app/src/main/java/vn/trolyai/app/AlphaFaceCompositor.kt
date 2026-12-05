@@ -30,7 +30,8 @@ internal object AlphaFaceCompositor {
         targetBgr: Mat,
         swappedCropBgr: Mat,
         landmarks: List<FaceAlignment.Point>,
-        temporalColorSmoother: FaceColorTemporalSmoother? = null
+        temporalColorSmoother: FaceColorTemporalSmoother? = null,
+        adaptiveMask: ByteArray? = null
     ) {
         require(!targetBgr.empty() && targetBgr.type() == CvType.CV_8UC3)
         require(!swappedCropBgr.empty() && swappedCropBgr.type() == CvType.CV_8UC3)
@@ -123,7 +124,9 @@ internal object AlphaFaceCompositor {
             // Smooth signed-distance feather avoids a hard oval seam. The
             // feather width is measured in crop pixels and remains consistent
             // across the ellipse's horizontal and vertical axes.
-            val maskBytes = FaceMaskAlpha.create(
+            val maskBytes = adaptiveMask?.also {
+                require(it.size == 256 * 256) { "Mặt nạ Face Mesh phải có kích thước 256×256." }
+            } ?: FaceMaskAlpha.create(
                 width = 256,
                 height = 256,
                 centerX = MASK_CENTER_X,
