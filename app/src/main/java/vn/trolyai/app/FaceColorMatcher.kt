@@ -23,7 +23,11 @@ internal object FaceColorMatcher {
     private const val STRENGTH = 0.65
     private const val MIN_STD = 2.0
 
-    fun matchInPlace(\n        swappedBgr: Mat,\n        targetAlignedBgr: Mat,\n        temporalSmoother: FaceColorTemporalSmoother? = null\n    ) {
+    fun matchInPlace(
+        swappedBgr: Mat,
+        targetAlignedBgr: Mat,
+        temporalSmoother: FaceColorTemporalSmoother? = null
+    ) {
         require(!swappedBgr.empty() && swappedBgr.type() == CvType.CV_8UC3)
         require(!targetAlignedBgr.empty() && targetAlignedBgr.type() == CvType.CV_8UC3)
         require(swappedBgr.rows() == targetAlignedBgr.rows() &&
