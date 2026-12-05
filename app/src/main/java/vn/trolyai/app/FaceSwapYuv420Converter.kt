@@ -171,7 +171,8 @@ internal object FaceSwapYuv420Converter {
         for (code in 0..255) {
             val normalized = code / 255f
             yLookup[code] = (normalized - coefficients.yOffset) * coefficients.yScale
-            // 8-bit digital Y'CbCr neutral chroma is code 128, not 127.5.\n            val chroma = (code - 128) / 255f
+            // 8-bit digital Y'CbCr neutral chroma is code 128, not 127.5.
+            val chroma = (code - 128) / 255f
             redFromV[code] = coefficients.redV * chroma
             greenFromV[code] = coefficients.greenV * chroma
             greenFromU[code] = coefficients.greenU * chroma
