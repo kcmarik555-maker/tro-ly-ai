@@ -183,16 +183,14 @@ internal class FaceSwapGifTranscoder(
                 Imgproc.cvtColor(rgba!!, bgr!!, Imgproc.COLOR_RGBA2BGR)
                 val activeFrameProcessor = frameProcessor
                 if (activeFrameProcessor != null) {
-                    if (index == 0) {
-                        val firstResult = activeFrameProcessor.processFirstFrame(
-                            bgr!!, selectedTargetIndices, timeMs
-                        )
-                        if (firstResult.swappedTrackIds.isEmpty()) {
-                            throw IOException("Không hoán đổi được khuôn mặt đã chọn ở khung hình GIF đầu tiên.")
-                        }
+                    val frameResult = if (index == 0) {
+                        activeFrameProcessor.processFirstFrame(bgr!!, selectedTargetIndices, timeMs)
                     } else {
                         activeFrameProcessor.processFrame(bgr!!, timeMs)
                     }
+                    FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                        frameResult, selectedTargetIndices.size
+                    )
                 }
                 renderer.renderBgr(bgr!!, presentationTimesUs[index])
                 encoder.drain(endOfStream = false)
