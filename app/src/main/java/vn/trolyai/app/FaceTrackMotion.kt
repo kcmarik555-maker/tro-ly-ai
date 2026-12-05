@@ -25,8 +25,18 @@ internal object FaceTrackMotion {
         val maxStep = diagonal * MAX_STEP_DIAGONALS
         val speed = hypot(velocityX.toDouble(), velocityY.toDouble()).toFloat()
         val scale = if (speed > maxStep) maxStep / speed else 1f
-        val dx = velocityX * scale * steps
-        val dy = velocityY * scale * steps
+        // A long occlusion must not extrapolate a face several screen widths
+        // away. Keep the per-frame speed bound, then cap the accumulated
+        // prediction horizon to 1.25 face diagonals.
+        var dx = velocityX * scale * steps
+        var dy = velocityY * scale * steps
+        val displacement = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val maxDisplacement = diagonal * MAX_TOTAL_PREDICTION_DIAGONALS
+        if (displacement > maxDisplacement) {
+            val totalScale = maxDisplacement / displacement
+            dx *= totalScale
+            dy *= totalScale
+        }
         return floatArrayOf(box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
     }
 
@@ -63,5 +73,6 @@ internal object FaceTrackMotion {
     }
 
     private const val MAX_STEP_DIAGONALS = 0.5f
+    private const val MAX_TOTAL_PREDICTION_DIAGONALS = 1.25f
     private const val OLD_VELOCITY_WEIGHT = 0.5f
 }
