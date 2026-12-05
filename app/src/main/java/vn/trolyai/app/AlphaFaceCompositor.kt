@@ -3,6 +3,7 @@ package vn.trolyai.app
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Rect
+import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.ceil
@@ -62,8 +63,8 @@ internal object AlphaFaceCompositor {
                 frameToCrop.release()
             }
 
-            // The feathered oval, including Gaussian support, bounds all pixels
-            // that can contribute to the composite. Transform its four corners.
+            // The feathered oval, including its signed-distance transition band,
+            // bounds all pixels that can contribute to the composite.
             val marginX = MASK_RADIUS_X + MASK_BLUR_SUPPORT
             val marginY = MASK_RADIUS_Y + MASK_BLUR_SUPPORT
             val leftCrop = MASK_CENTER_X - marginX
