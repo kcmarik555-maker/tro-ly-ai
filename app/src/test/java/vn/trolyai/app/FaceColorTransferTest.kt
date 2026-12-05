@@ -30,4 +30,14 @@ class FaceColorTransferTest {
         val edge = FaceColorTransfer.apply(100.0, 100.0, 20.0, 140.0, 20.0, 0.5, 1.0)
         assertEquals(120.0, edge, 1e-9)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonFiniteStatistics() {
+        FaceColorTransfer.apply(100.0, Double.NaN, 20.0, 140.0, 20.0, 1.0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeStandardDeviation() {
+        FaceColorTransfer.apply(100.0, 100.0, -1.0, 140.0, 20.0, 1.0)
+    }
 }
