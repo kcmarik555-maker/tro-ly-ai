@@ -5,7 +5,7 @@ import java.io.File
 import org.opencv.core.Mat
 
 /**
- * CPU SCRFD 2.5G inference adapter.
+ * SCRFD 2.5G inference adapter.
  *
  * The model is expected to be the pinned FaceFusion SCRFD graph whose input
  * is named "input" and whose nine outputs are named "0".."8" in head order:
@@ -74,7 +74,7 @@ internal class ScrfdFaceDetector(
     }
 
     fun describeModel(): String =
-        "SCRFD 2.5G CPU | input=$INPUT_NAME | outputs=${OUTPUT_NAMES.joinToString()} | " +
+        "SCRFD 2.5G | ${model.executionBackendDescription()} | input=$INPUT_NAME | outputs=${OUTPUT_NAMES.joinToString()} | " +
             "${canvasWidth}x$canvasHeight | score≥$scoreThreshold"
 
     override fun close() = model.close()
