@@ -22,7 +22,7 @@ internal object FaceColorMatcher {
     private const val STRENGTH = 0.65
     private const val MIN_STD = 2.0
 
-    fun matchInPlace(swappedBgr: Mat, targetAlignedBgr: Mat) {
+    fun matchInPlace(\n        swappedBgr: Mat,\n        targetAlignedBgr: Mat,\n        temporalSmoother: FaceColorTemporalSmoother? = null\n    ) {
         require(!swappedBgr.empty() && swappedBgr.type() == CvType.CV_8UC3)
         require(!targetAlignedBgr.empty() && targetAlignedBgr.type() == CvType.CV_8UC3)
         require(swappedBgr.rows() == targetAlignedBgr.rows() &&
@@ -48,10 +48,13 @@ internal object FaceColorMatcher {
             val maskBytes = ByteArray(swappedBgr.rows() * swappedBgr.cols())
             check(swappedBgr.get(0, 0, source) == source.size)
             check(blendMask.get(0, 0, maskBytes) == maskBytes.size)
-            val means = DoubleArray(3) { targetMean.get(0, it)[0] }
+            val measuredMeans = DoubleArray(3) { targetMean.get(0, it)[0] }
+            val measuredStds = DoubleArray(3) { targetStd.get(0, it)[0] }
+            val stableTarget = temporalSmoother?.update(measuredMeans, measuredStds)
+            val means = stableTarget?.first ?: measuredMeans
+            val targetStds = stableTarget?.second ?: measuredStds
             val sourceMeans = DoubleArray(3) { sourceMean.get(0, it)[0] }
             val sourceStds = DoubleArray(3) { sourceStd.get(0, it)[0] }
-            val targetStds = DoubleArray(3) { targetStd.get(0, it)[0] }
 
             for (pixel in 0 until swappedBgr.rows() * swappedBgr.cols()) {
                 val feather = (maskBytes[pixel].toInt() and 0xff) / 255.0
