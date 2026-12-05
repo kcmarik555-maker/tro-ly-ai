@@ -59,8 +59,9 @@ internal class FaceSwapEglRenderer(
             uniform vec2 uColorB;
             void main() {
                 float y = (texture2D(uY, vTexCoord).r - uColorA.x) * uColorA.y;
-                float u = texture2D(uU, vTexCoord).r - 0.5;
-                float v = texture2D(uV, vTexCoord).r - 0.5;
+                // Match the CPU NV21 path: 8-bit digital neutral chroma is code 128.
+                float u = texture2D(uU, vTexCoord).r - (128.0 / 255.0);
+                float v = texture2D(uV, vTexCoord).r - (128.0 / 255.0);
                 float r = y + uColorA.z * v;
                 float g = y + uColorA.w * u + uColorB.x * v;
                 float b = y + uColorB.y * u;
