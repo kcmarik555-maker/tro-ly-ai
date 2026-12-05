@@ -26,7 +26,8 @@ class FaceMeshAssignmentTest {
             detectionBoxes = listOf(floatArrayOf(0f, 0f, 100f, 100f)),
             meshBoxes = listOf(
                 floatArrayOf(0f, 0f, 100f, 100f),
-                floatArrayOf(2f, 0f, 102f, 100f)
+                // One-pixel offset produces an IoU margin below the 0.03 ambiguity threshold.
+                floatArrayOf(1f, 0f, 101f, 100f)
             )
         )
         assertArrayEquals(intArrayOf(-1), result)
