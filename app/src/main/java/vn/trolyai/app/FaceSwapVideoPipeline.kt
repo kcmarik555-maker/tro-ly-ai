@@ -69,8 +69,24 @@ internal class FaceSwapVideoPipeline(
         frameProcessor: AlphaFaceVideoFrameProcessor,
         selectedTargetIndices: Set<Int>
     ): Result {
-        require(selectedTargetIndices.isNotEmpty()) { "Cần chọn ít nhất một khuôn mặt đích." }
-        return processInternal(request, frameProcessor, selectedTargetIndices)
+        // Ownership transfers to this pipeline at method entry. Preflight can
+        // reject unsupported audio or malformed metadata before the lower-level
+        // processing try/finally is reached, so close the AI sessions here too.
+        // AlphaFaceVideoFrameProcessor.close() is idempotent; the normal
+        // processing path may already have closed it during its own cleanup.
+        try {
+            require(selectedTargetIndices.isNotEmpty()) {
+                "Cần chọn ít nhất một khuôn mặt đích."
+            }
+            return processInternal(request, frameProcessor, selectedTargetIndices)
+        } catch (failure: Throwable) {
+            try {
+                frameProcessor.close()
+            } catch (cleanupFailure: Throwable) {
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
+            }
+            throw failure
+        }
     }
 
     private fun processInternal(
