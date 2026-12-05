@@ -16,10 +16,13 @@ internal object FaceTrackScoring {
      */
     fun hasAmbiguousIdentityCandidates(
         similarities: List<Float?>,
+        minimumSimilarity: Float,
         minimumMargin: Float
     ): Boolean {
+        require(minimumSimilarity.isFinite() && minimumSimilarity in -1f..1f)
         require(minimumMargin.isFinite() && minimumMargin in 0f..2f)
-        val ranked = similarities.filterNotNull().filter { it.isFinite() }
+        val ranked = similarities.filterNotNull()
+            .filter { it.isFinite() && it >= minimumSimilarity }
             .sortedDescending()
         return ranked.size >= 2 && ranked[0] - ranked[1] < minimumMargin
     }
