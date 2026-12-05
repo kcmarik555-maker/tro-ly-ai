@@ -20,18 +20,45 @@ internal object FaceMeshAssignment {
         if (detectionBoxes.isEmpty()) return IntArray(0)
         if (meshBoxes.isEmpty()) return IntArray(detectionBoxes.size) { -1 }
 
-        val scores = detectionBoxes.map { detection ->
-            require(detection.size == 4 && detection.all(Float::isFinite))
-            val overlaps = meshBoxes.map { mesh ->
-                require(mesh.size == 4 && mesh.all(Float::isFinite))
-                iou(detection, mesh)
-            }
-            val viable = overlaps.filter { it >= minimumIou }.sortedDescending()
+        detectionBoxes.forEach { require(it.size == 4 && it.all(Float::isFinite)) }
+        meshBoxes.forEach { require(it.size == 4 && it.all(Float::isFinite)) }
+
+        val overlaps = detectionBoxes.map { detection ->
+            meshBoxes.map { mesh -> iou(detection, mesh) }
+        }
+        val blocked = Array(detectionBoxes.size) { BooleanArray(meshBoxes.size) }
+
+        // Row ambiguity: one detection overlaps multiple contours almost equally.
+        for (detectionIndex in detectionBoxes.indices) {
+            val viable = overlaps[detectionIndex].filter { it >= minimumIou }.sortedDescending()
             if (viable.size >= 2 && viable[0] - viable[1] < minimumMargin) {
-                // No identity signal exists in Face Mesh to resolve this tie.
-                List(meshBoxes.size) { null }
-            } else {
-                overlaps.map { it.takeIf { value -> value >= minimumIou } }
+                for (meshIndex in meshBoxes.indices) {
+                    if (overlaps[detectionIndex][meshIndex] >= minimumIou) {
+                        blocked[detectionIndex][meshIndex] = true
+                    }
+                }
+            }
+        }
+
+        // Column ambiguity: one contour overlaps multiple detections almost equally.
+        // Without identity evidence, assigning it to either detection is a guess.
+        for (meshIndex in meshBoxes.indices) {
+            val viable = detectionBoxes.indices
+                .map { overlaps[it][meshIndex] }
+                .filter { it >= minimumIou }
+                .sortedDescending()
+            if (viable.size >= 2 && viable[0] - viable[1] < minimumMargin) {
+                for (detectionIndex in detectionBoxes.indices) {
+                    if (overlaps[detectionIndex][meshIndex] >= minimumIou) {
+                        blocked[detectionIndex][meshIndex] = true
+                    }
+                }
+            }
+        }
+
+        val scores = overlaps.mapIndexed { detectionIndex, row ->
+            row.mapIndexed { meshIndex, value ->
+                value.takeIf { it >= minimumIou && !blocked[detectionIndex][meshIndex] }
             }
         }
         return FaceTrackAssignment.solve(scores)
