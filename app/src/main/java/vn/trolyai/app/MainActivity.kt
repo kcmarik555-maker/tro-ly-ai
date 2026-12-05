@@ -78,6 +78,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var latestFaceSwapVideoOutputPath: String? = null
     @Volatile private var activeFaceSwapVideoPipeline: FaceSwapVideoPipeline? = null
     @Volatile private var activeFaceSwapGifTranscoder: FaceSwapGifTranscoder? = null
+    @Volatile private var faceSwapVideoSwapPreparing = false
+    @Volatile private var faceSwapVideoSwapPreparationCancelled = false
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -1157,6 +1159,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             latestFaceSwapVideoOutputPath = null
+            faceSwapVideoSwapPreparationCancelled = false
+            faceSwapVideoSwapPreparing = true
             post("onFaceSwapVideoStatus", if (gifUri != null)
                 "Đang hoán đổi trực tiếp từng khung GIF bằng AlphaFace, giữ thời gian từng khung..."
             else
@@ -1168,6 +1172,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 var pipeline: FaceSwapVideoPipeline? = null
                 var gifTranscoder: FaceSwapGifTranscoder? = null
                 try {
+                    check(!faceSwapVideoSwapPreparationCancelled) { "Đã hủy chuẩn bị Face Swap video." }
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceFaceImagePath))
                     post("onFaceSwapVideoStatus", "Đang kiểm tra mô hình Face Mesh để bám đường viền khuôn mặt theo từng khung hình...")
                     val faceMeshModel = if (faceLandmarkerModelStore.isReady()) {
@@ -1175,6 +1180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else {
                         faceLandmarkerModelStore.download()
                     }
+                    check(!faceSwapVideoSwapPreparationCancelled) { "Đã hủy chuẩn bị Face Swap video." }
                     processor = AlphaFaceVideoFrameProcessor(
                         sourceBitmap!!,
                         sourceFaceIndex,
@@ -1185,6 +1191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         landmarkContext = applicationContext,
                         faceLandmarkerModel = faceMeshModel
                     )
+                    check(!faceSwapVideoSwapPreparationCancelled) { "Đã hủy chuẩn bị Face Swap video." }
 
                     val outputFile: File
                     val decodedFrames: Int
@@ -1247,6 +1254,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onFaceSwapVideoStatus", "Face Swap video thất bại: " + (e.message ?: "lỗi không rõ"))
                 } finally {
                     try { processor?.close() } catch (_: Exception) { }
+                    faceSwapVideoSwapPreparing = false
                     if (activeFaceSwapVideoPipeline === pipeline) activeFaceSwapVideoPipeline = null
                     if (activeFaceSwapGifTranscoder === gifTranscoder) activeFaceSwapGifTranscoder = null
                     try { pipeline?.close() } catch (_: Exception) { }
@@ -1256,15 +1264,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface fun cancelFaceSwapVideoSwap() {
+            faceSwapVideoSwapPreparationCancelled = true
+            val preparing = faceSwapVideoSwapPreparing
             val gif = activeFaceSwapGifTranscoder
             gif?.cancel()
             val active = activeFaceSwapVideoPipeline
-            if (active == null && gif == null) {
+            if (active == null && gif == null && !preparing) {
                 post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
                 return
             }
             active?.cancel()
-            post("onFaceSwapVideoStatus", "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ...")
+            post("onFaceSwapVideoStatus", if (active == null && gif == null)
+                "Đã gửi yêu cầu hủy chuẩn bị mô hình Face Swap video..."
+            else
+                "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ...")
         }
 
         @JavascriptInterface fun saveFaceSwapVideoToGallery() {
