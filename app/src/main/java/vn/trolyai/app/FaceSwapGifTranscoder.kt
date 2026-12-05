@@ -16,12 +16,11 @@ import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
- * Converts an animated GIF to a bounded, silent MP4 sequence so the existing
- * AlphaFace video pipeline can process GIFs exactly like ordinary video.
+ * Converts an animated GIF to a bounded, silent MP4 sequence. The AI overload
+ * runs AlphaFace on every composited frame before encoding, using original GIF
+ * delays as variable presentation timestamps rather than resampling to CFR.
  *
  * Movie.setTime() supplies composited GIF frames (including disposal handling).
- * The GIF Graphic Control Extension parser supplies each frame's original delay;
- * those frame boundaries are submitted as variable presentation timestamps.
  * Palette/transparency metadata is decoded into opaque MP4 pixels.
  */
 internal class FaceSwapGifTranscoder(
@@ -53,7 +52,37 @@ internal class FaceSwapGifTranscoder(
     }
 
     @Throws(IOException::class)
-    fun transcode(uri: Uri, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result {
+    fun transcode(uri: Uri, onProgress: (Int, Int) -> Unit = { _, _ -> }): Result =
+        transcodeInternal(uri, null, emptySet(), onProgress)
+
+    /**
+     * Process every composited GIF frame through the same stateful AlphaFace
+     * tracker used by MP4 video. Frame timestamps come from the original GIF
+     * Graphic Control Extensions; no constant-FPS resampling is introduced.
+     * This overload owns and closes frameProcessor, including on failure.
+     */
+    fun transcode(
+        uri: Uri,
+        frameProcessor: AlphaFaceVideoFrameProcessor,
+        selectedTargetIndices: Set<Int>,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): Result {
+        require(selectedTargetIndices.isNotEmpty() && selectedTargetIndices.size <= 5) {
+            "Chọn từ 1 đến 5 khuôn mặt đích trên khung hình GIF đầu tiên."
+        }
+        return try {
+            transcodeInternal(uri, frameProcessor, selectedTargetIndices, onProgress)
+        } finally {
+            frameProcessor.close()
+        }
+    }
+
+    private fun transcodeInternal(
+        uri: Uri,
+        frameProcessor: AlphaFaceVideoFrameProcessor?,
+        selectedTargetIndices: Set<Int>,
+        onProgress: (Int, Int) -> Unit
+    ): Result {
         if (cancelRequested) throw IOException("Đã hủy chuyển GIF trước khi bắt đầu.")
         if (!org.opencv.android.OpenCVLoader.initLocal()) {
             throw IOException("Không khởi tạo được OpenCV để chuyển khung hình GIF.")
@@ -152,6 +181,19 @@ internal class FaceSwapGifTranscoder(
                 canvas.restore()
                 Utils.bitmapToMat(bitmap!!, rgba!!)
                 Imgproc.cvtColor(rgba!!, bgr!!, Imgproc.COLOR_RGBA2BGR)
+                val activeFrameProcessor = frameProcessor
+                if (activeFrameProcessor != null) {
+                    if (index == 0) {
+                        val firstResult = activeFrameProcessor.processFirstFrame(
+                            bgr!!, selectedTargetIndices, timeMs
+                        )
+                        if (firstResult.swappedTrackIds.isEmpty()) {
+                            throw IOException("Không hoán đổi được khuôn mặt đã chọn ở khung hình GIF đầu tiên.")
+                        }
+                    } else {
+                        activeFrameProcessor.processFrame(bgr!!, timeMs)
+                    }
+                }
                 renderer.renderBgr(bgr!!, presentationTimesUs[index])
                 encoder.drain(endOfStream = false)
                 onProgress(index + 1, frameCount)
