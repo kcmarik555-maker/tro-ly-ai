@@ -1905,10 +1905,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
             var sample = 1
             while (bounds.outWidth / sample > 640 || bounds.outHeight / sample > 640) sample *= 2
-            android.graphics.BitmapFactory.decodeFile(
+            val decoded = android.graphics.BitmapFactory.decodeFile(
                 file.absolutePath,
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
-            )
+            ) ?: throw java.io.IOException("Không tạo được ảnh xem trước.")
+            val orientation = try {
+                androidx.exifinterface.media.ExifInterface(file.absolutePath).getAttributeInt(
+                    androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Exception) {
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+            }
+            val matrix = android.graphics.Matrix()
+            when (orientation) {
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(270f); matrix.postScale(-1f, 1f) }
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            }
+            if (matrix.isIdentity) decoded else {
+                android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    .also { if (it !== decoded) decoded.recycle() }
+            }
         } ?: throw java.io.IOException("Không tạo được ảnh xem trước.")
         return try {
             val scaled = if (bitmap.width > 640 || bitmap.height > 640) {
