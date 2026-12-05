@@ -57,8 +57,20 @@ jobs:
           test -f app/src/main/java/vn/trolyai/app/MediaProcessor.kt
           test -f app/src/main/cpp/CMakeLists.txt
           test -f app/src/main/assets/index.html
-      - name: Run SCRFD decoder unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Run Android unit tests with dependency retry
+        run: |
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:testDebugUnitTest; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 45))
+              echo "Unit tests failed; retrying in ${delay}s (attempt ${attempt}/3)"
+              sleep "$delay"
+            fi
+          done
+          echo "Unit tests failed after 3 attempts"
+          exit 1
       - name: Build debug APK including llama.cpp native engine
         run: |
           for attempt in 1 2 3; do
