@@ -5,6 +5,36 @@ import org.junit.Test
 
 class FaceSwapColorProfileTest {
     @Test
+    fun pqTransferIsRecognizedAsHdr() {
+        val profile = FaceSwapColorProfile(
+            FaceSwapColorProfile.Matrix.BT2020_NCL,
+            FaceSwapColorProfile.Range.LIMITED,
+            android.media.MediaFormat.COLOR_TRANSFER_ST2084
+        )
+        assertEquals(true, profile.isHdrTransfer())
+    }
+
+    @Test
+    fun hlgTransferIsRecognizedAsHdr() {
+        val profile = FaceSwapColorProfile(
+            FaceSwapColorProfile.Matrix.BT2020_NCL,
+            FaceSwapColorProfile.Range.LIMITED,
+            android.media.MediaFormat.COLOR_TRANSFER_HLG
+        )
+        assertEquals(true, profile.isHdrTransfer())
+    }
+
+    @Test
+    fun sdrTransferIsNotClassifiedAsHdr() {
+        val profile = FaceSwapColorProfile(
+            FaceSwapColorProfile.Matrix.BT709,
+            FaceSwapColorProfile.Range.LIMITED,
+            android.media.MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+        )
+        assertEquals(false, profile.isHdrTransfer())
+    }
+
+    @Test
     fun bt601LimitedUsesLegacyCoefficients() {
         val c = FaceSwapColorProfile(FaceSwapColorProfile.Matrix.BT601, FaceSwapColorProfile.Range.LIMITED, null).coefficients()
         assertEquals(16f / 255f, c.yOffset, 0.000001f)
