@@ -29,7 +29,8 @@ internal object AlphaFaceCompositor {
     fun paste(
         targetBgr: Mat,
         swappedCropBgr: Mat,
-        landmarks: List<FaceAlignment.Point>
+        landmarks: List<FaceAlignment.Point>,
+        temporalColorSmoother: FaceColorTemporalSmoother? = null
     ) {
         require(!targetBgr.empty() && targetBgr.type() == CvType.CV_8UC3)
         require(!swappedCropBgr.empty() && swappedCropBgr.type() == CvType.CV_8UC3)
@@ -112,7 +113,7 @@ internal object AlphaFaceCompositor {
 
             // Match broad skin-tone/illumination statistics before inverse warping.
             // The matcher is deliberately conservative to avoid erasing source identity.
-            FaceColorMatcher.matchInPlace(swappedCropBgr, targetAlignedCrop)
+            FaceColorMatcher.matchInPlace(swappedCropBgr, targetAlignedCrop, temporalColorSmoother)
             Imgproc.warpAffine(
                 swappedCropBgr, faceRoi, adjustedCropToRoi,
                 Size(roi.width.toDouble(), roi.height.toDouble()),
