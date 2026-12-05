@@ -66,4 +66,46 @@ class FaceSwapFrameGuardTest {
             )
         }
     }
+
+    @Test
+    fun rejectsTrackCountThatExceedsTheSelectedSet() {
+        assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(
+                    detectedFaces = 4,
+                    swappedTrackIds = listOf(4, 7, 9),
+                    lostTrackIds = emptyList()
+                ),
+                expectedFaceCount = 2
+            )
+        }
+    }
+
+    @Test
+    fun rejectsTrackReportedAsBothSwappedAndLost() {
+        assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(
+                    detectedFaces = 2,
+                    swappedTrackIds = listOf(4),
+                    lostTrackIds = listOf(4, 7)
+                ),
+                expectedFaceCount = 2
+            )
+        }
+    }
+
+    @Test
+    fun rejectsDuplicateLostTrackIds() {
+        assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(
+                    detectedFaces = 1,
+                    swappedTrackIds = listOf(4),
+                    lostTrackIds = listOf(7, 7)
+                ),
+                expectedFaceCount = 2
+            )
+        }
+    }
 }
