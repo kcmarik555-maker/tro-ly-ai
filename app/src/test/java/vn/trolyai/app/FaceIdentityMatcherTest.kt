@@ -44,6 +44,18 @@ class FaceIdentityMatcherTest {
         assertNull(result)
     }
 
+    @Test
+    fun cosineSimilarityIsScaleInvariantForNonZeroEmbeddings() {
+        val first = FloatArray(512).also { it[0] = 1f; it[1] = 2f }
+        val scaled = FloatArray(512).also { it[0] = 7f; it[1] = 14f }
+        assertEquals(1f, FaceIdentityMatcher.cosineSimilarity(first, scaled), 1e-6f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsZeroNormEmbedding() {
+        FaceIdentityMatcher.cosineSimilarity(FloatArray(512), vector(0))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsWrongEmbeddingSize() {
         FaceIdentityMatcher.cosineSimilarity(FloatArray(10), FloatArray(512))
