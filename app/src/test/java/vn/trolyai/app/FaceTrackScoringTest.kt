@@ -8,6 +8,34 @@ import org.junit.Test
 class FaceTrackScoringTest {
     private val sameBox = floatArrayOf(10f, 10f, 110f, 110f)
 
+
+    @Test
+    fun ambiguousIdentityCandidatesAreRejected() {
+        assertTrue(
+            FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(0.82f, 0.79f, 0.21f), minimumMargin = 0.05f
+            )
+        )
+    }
+
+    @Test
+    fun clearlySeparatedIdentityCandidateIsNotAmbiguous() {
+        assertTrue(
+            !FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(0.91f, 0.72f, 0.21f), minimumMargin = 0.05f
+            )
+        )
+    }
+
+    @Test
+    fun oneIdentityCandidateCannotBeAmbiguous() {
+        assertTrue(
+            !FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(0.91f), minimumMargin = 0.05f
+            )
+        )
+    }
+
     @Test
     fun lowIdentitySimilarityCannotBeOverriddenByPerfectOverlap() {
         assertNull(FaceTrackScoring.score(sameBox, sameBox, 0.10f))
