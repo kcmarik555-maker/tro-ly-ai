@@ -18,9 +18,10 @@ import java.nio.FloatBuffer
  *
  * Construct, render, and close this object on the same dedicated GL thread.
  * The caller owns [encoderSurface] and releases it after the encoder is finished.
- * The input Image is read synchronously and is never retained. This prototype
- * handles row/pixel strides and cropRect, and uses a limited-range BT.601
- * conversion. Color-standard/range metadata adaptation remains future work.
+ * The input Image is read synchronously and is never retained. It handles
+ * row/pixel strides and cropRect, applying the supplied BT.601/BT.709/BT.2020
+ * matrix and full/limited range. Unspecified metadata uses the documented
+ * BT.601 limited fallback shared with the CPU conversion path.
  *
  * This renderer only converts and draws pixels. It does not perform face swap.
  */
