@@ -13,7 +13,7 @@ class FaceTrackScoringTest {
     fun ambiguousIdentityCandidatesAreRejected() {
         assertTrue(
             FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                listOf(0.82f, 0.79f, 0.21f), minimumMargin = 0.05f
+                listOf(0.82f, 0.79f, 0.21f), minimumSimilarity = 0.18f, minimumMargin = 0.05f
             )
         )
     }
@@ -22,7 +22,18 @@ class FaceTrackScoringTest {
     fun clearlySeparatedIdentityCandidateIsNotAmbiguous() {
         assertTrue(
             !FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                listOf(0.91f, 0.72f, 0.21f), minimumMargin = 0.05f
+                listOf(0.91f, 0.72f, 0.21f), minimumSimilarity = 0.18f, minimumMargin = 0.05f
+            )
+        )
+    }
+
+    @Test
+    fun weakCandidatesDoNotCreateFalseAmbiguity() {
+        assertTrue(
+            !FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(0.17f, 0.16f, 0.10f),
+                minimumSimilarity = 0.18f,
+                minimumMargin = 0.05f
             )
         )
     }
@@ -31,7 +42,7 @@ class FaceTrackScoringTest {
     fun oneIdentityCandidateCannotBeAmbiguous() {
         assertTrue(
             !FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                listOf(0.91f), minimumMargin = 0.05f
+                listOf(0.91f), minimumSimilarity = 0.18f, minimumMargin = 0.05f
             )
         )
     }
