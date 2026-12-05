@@ -40,6 +40,14 @@ class FaceTrackAssignmentTest {
     }
 
     @Test
+    fun leavesEveryTrackUnmatchedWhenThereAreNoDetections() {
+        assertArrayEquals(
+            intArrayOf(-1, -1, -1),
+            FaceTrackAssignment.solve(listOf(emptyList(), emptyList(), emptyList()))
+        )
+    }
+
+    @Test
     fun emptyTrackListReturnsEmptyAssignment() {
         assertArrayEquals(intArrayOf(), FaceTrackAssignment.solve(emptyList()))
     }
