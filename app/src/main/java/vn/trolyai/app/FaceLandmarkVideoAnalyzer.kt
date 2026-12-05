@@ -73,22 +73,22 @@ internal class FaceLandmarkVideoAnalyzer(
         lastTimestampMs = timestampMs
 
         Imgproc.cvtColor(frameBgr, rgbaScratch, Imgproc.COLOR_BGR2RGBA)
-            val scale = min(1.0, MAX_ANALYSIS_EDGE.toDouble() / max(frameBgr.cols(), frameBgr.rows()))
-            val analysisWidth = max(1, (frameBgr.cols() * scale).toInt())
-            val analysisHeight = max(1, (frameBgr.rows() * scale).toInt())
-            val analysisImage = if (analysisWidth == frameBgr.cols() && analysisHeight == frameBgr.rows()) {
-                rgbaScratch
-            } else {
-                Imgproc.resize(
-                    rgbaScratch,
-                    scaledScratch,
-                    org.opencv.core.Size(analysisWidth.toDouble(), analysisHeight.toDouble()),
-                    0.0,
-                    0.0,
-                    Imgproc.INTER_AREA
-                )
-                scaledScratch
-            }
+        val scale = min(1.0, MAX_ANALYSIS_EDGE.toDouble() / max(frameBgr.cols(), frameBgr.rows()))
+        val analysisWidth = max(1, (frameBgr.cols() * scale).toInt())
+        val analysisHeight = max(1, (frameBgr.rows() * scale).toInt())
+        val analysisImage = if (analysisWidth == frameBgr.cols() && analysisHeight == frameBgr.rows()) {
+            rgbaScratch
+        } else {
+            Imgproc.resize(
+                rgbaScratch,
+                scaledScratch,
+                org.opencv.core.Size(analysisWidth.toDouble(), analysisHeight.toDouble()),
+                0.0,
+                0.0,
+                Imgproc.INTER_AREA
+            )
+            scaledScratch
+        }
 
         val frameBitmap = reusableBitmap?.takeIf {
             it.width == analysisWidth && it.height == analysisHeight && !it.isRecycled
@@ -98,28 +98,28 @@ internal class FaceLandmarkVideoAnalyzer(
         }
         Utils.matToBitmap(analysisImage, frameBitmap)
         val mpImage = BitmapImageBuilder(frameBitmap).build()
-            val result = try {
-                landmarker.detectForVideo(mpImage, timestampMs)
-            } finally {
-                mpImage.close()
-            }
+        val result = try {
+            landmarker.detectForVideo(mpImage, timestampMs)
+        } finally {
+            mpImage.close()
+        }
         return result.faceLandmarks().mapNotNull { face ->
-                if (face.size < 468) return@mapNotNull null
-                val points = face.map { point ->
-                    FaceLandmarkAnalyzer.Point(point.x(), point.y(), point.z())
-                }
-                if (points.any { !it.x.isFinite() || !it.y.isFinite() || !it.z.isFinite() }) {
-                    return@mapNotNull null
-                }
-                val minX = points.minOf { it.x }.coerceIn(0f, 1f)
-                val minY = points.minOf { it.y }.coerceIn(0f, 1f)
-                val maxX = points.maxOf { it.x }.coerceIn(0f, 1f)
-                val maxY = points.maxOf { it.y }.coerceIn(0f, 1f)
-                if (maxX <= minX || maxY <= minY) null
-                else FaceGeometry(floatArrayOf(
-                    minX * frameBgr.cols(), minY * frameBgr.rows(),
-                    maxX * frameBgr.cols(), maxY * frameBgr.rows()
-                ), points)
+            if (face.size < 468) return@mapNotNull null
+            val points = face.map { point ->
+                FaceLandmarkAnalyzer.Point(point.x(), point.y(), point.z())
+            }
+            if (points.any { !it.x.isFinite() || !it.y.isFinite() || !it.z.isFinite() }) {
+                return@mapNotNull null
+            }
+            val minX = points.minOf { it.x }.coerceIn(0f, 1f)
+            val minY = points.minOf { it.y }.coerceIn(0f, 1f)
+            val maxX = points.maxOf { it.x }.coerceIn(0f, 1f)
+            val maxY = points.maxOf { it.y }.coerceIn(0f, 1f)
+            if (maxX <= minX || maxY <= minY) null
+            else FaceGeometry(floatArrayOf(
+                minX * frameBgr.cols(), minY * frameBgr.rows(),
+                maxX * frameBgr.cols(), maxY * frameBgr.rows()
+            ), points)
         }
     }
 
