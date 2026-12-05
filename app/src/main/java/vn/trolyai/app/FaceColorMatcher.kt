@@ -7,7 +7,6 @@ import org.opencv.core.Point
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import kotlin.math.max
 
 /**
  * Conservative per-channel mean/std transfer in aligned face space.
@@ -60,15 +59,11 @@ internal object FaceColorMatcher {
                 val offset = pixel * 3
                 for (channel in 0..2) {
                     val original = source[offset + channel].toInt() and 0xff
-                    val scale = if (sourceStds[channel] >= MIN_STD) {
-                        (targetStds[channel] / max(sourceStds[channel], MIN_STD)).coerceIn(0.65, 1.5)
-                    } else {
-                        1.0
-                    }
-                    val transferred = (original - sourceMeans[channel]) * scale + means[channel]
-                    val blended = original * (1.0 - STRENGTH * feather) +
-                        transferred * STRENGTH * feather
-                    source[offset + channel] = blended.toInt().coerceIn(0, 255).toByte()
+                    val corrected = FaceColorTransfer.apply(
+                        original.toDouble(), sourceMeans[channel], sourceStds[channel],
+                        means[channel], targetStds[channel], feather, STRENGTH
+                    )
+                    source[offset + channel] = corrected.toInt().coerceIn(0, 255).toByte()
                 }
             }
             check(swappedBgr.put(0, 0, source) == source.size)
