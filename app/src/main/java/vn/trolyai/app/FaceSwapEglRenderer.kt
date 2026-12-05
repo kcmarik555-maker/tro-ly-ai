@@ -55,13 +55,15 @@ internal class FaceSwapEglRenderer(
             uniform sampler2D uY;
             uniform sampler2D uU;
             uniform sampler2D uV;
+            uniform vec4 uColorA;
+            uniform vec2 uColorB;
             void main() {
-                float y = texture2D(uY, vTexCoord).r - 0.0625;
+                float y = (texture2D(uY, vTexCoord).r - uColorA.x) * uColorA.y;
                 float u = texture2D(uU, vTexCoord).r - 0.5;
                 float v = texture2D(uV, vTexCoord).r - 0.5;
-                float r = 1.1643 * y + 1.5958 * v;
-                float g = 1.1643 * y - 0.3917 * u - 0.8129 * v;
-                float b = 1.1643 * y + 2.0170 * u;
+                float r = y + uColorA.z * v;
+                float g = y + uColorA.w * u + uColorB.x * v;
+                float b = y + uColorB.y * u;
                 gl_FragColor = vec4(r, g, b, 1.0);
             }
         """
@@ -76,6 +78,8 @@ internal class FaceSwapEglRenderer(
     private var display = EGL14.EGL_NO_DISPLAY
     private var context = EGL14.EGL_NO_CONTEXT
     private var eglSurface = EGL14.EGL_NO_SURFACE
+    private var colorUniformA = -1
+    private var colorUniformB = -1
     private var program = 0
     private var rgbProgram = 0
     private var rgbTexture = 0
@@ -119,7 +123,7 @@ internal class FaceSwapEglRenderer(
 
     /** Render one decoded frame and submit it to the encoder surface. */
     @Throws(IOException::class)
-    fun render(image: Image, presentationTimeUs: Long, rotationDegrees: Int = 0) {
+    fun render(image: Image, presentationTimeUs: Long, rotationDegrees: Int = 0, colorProfile: FaceSwapColorProfile? = null) {
         checkThread()
         check(!eglClosed && !closed) { "EGL renderer đã đóng." }
         if (image.format != ImageFormatCompat.YUV_420_888) {
@@ -174,6 +178,10 @@ internal class FaceSwapEglRenderer(
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             GLES20.glUseProgram(program)
+            val profile = colorProfile ?: FaceSwapColorProfile(FaceSwapColorProfile.Matrix.BT601, FaceSwapColorProfile.Range.LIMITED, null)
+            val color = profile.coefficients()
+            GLES20.glUniform4f(colorUniformA, color.yOffset, color.yScale, color.redV, color.greenU)
+            GLES20.glUniform2f(colorUniformB, color.greenV, color.blueU)
 
             positionBuffer.position(0)
             textureBuffer.position(0)
@@ -399,6 +407,9 @@ internal class FaceSwapEglRenderer(
         if (positionAttributeLocation < 0 || textureAttributeLocation < 0) {
             throw IOException("Shader GLES thiếu thuộc tính tọa độ đỉnh hoặc texture.")
         }
+        colorUniformA = GLES20.glGetUniformLocation(program, "uColorA")
+        colorUniformB = GLES20.glGetUniformLocation(program, "uColorB")
+        if (colorUniformA < 0 || colorUniformB < 0) throw IOException("Shader YUV thiếu hệ số màu.")
         val samplerNames = arrayOf("uY", "uU", "uV")
         for (unit in samplerNames.indices) {
             samplerLocations[unit] = GLES20.glGetUniformLocation(program, samplerNames[unit])
