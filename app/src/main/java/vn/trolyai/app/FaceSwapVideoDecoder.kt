@@ -302,8 +302,8 @@ internal class FaceSwapVideoDecoder {
                     outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         // Decoder output format may refine or add color metadata.
                         // Keep the last explicit profile; absent keys do not erase it.
-                        outputColorProfile = FaceSwapColorProfile.fromFormat(decoder.outputFormat)
-                            ?: outputColorProfile
+                        outputColorProfile = outputColorProfile
+                            ?: FaceSwapColorProfile.fromFormat(decoder.outputFormat)
                         // Do not reject based only on KEY_COLOR_FORMAT here.
                         // Android's getOutputImage() is the authoritative check:
                         // some codecs expose an Image even when the reported
