@@ -19,6 +19,8 @@ internal class AlphaFaceImagePipeline(
     private val arcFaceModel: File,
     private val alphaFaceModel: File,
     private val outputDirectory: File,
+    private val landmarkContext: android.content.Context,
+    private val faceLandmarkerModel: File,
     private val intraOpThreads: Int = 2
 ) {
     data class FaceChoice(
@@ -95,7 +97,9 @@ internal class AlphaFaceImagePipeline(
                 scrfdModel = scrfdModel,
                 arcFaceModel = arcFaceModel,
                 alphaFaceModel = alphaFaceModel,
-                intraOpThreads = intraOpThreads
+                intraOpThreads = intraOpThreads,
+                landmarkContext = landmarkContext,
+                faceLandmarkerModel = faceLandmarkerModel
             ).use { processor ->
                 processor.processFirstFrame(targetBgr, targetFaceIndices)
             }

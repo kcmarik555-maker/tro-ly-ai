@@ -1026,11 +1026,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
                     targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
+                    post("onFaceSwapStatus", "Đang tải và xác minh mô hình Face Mesh để tạo mặt nạ khuôn mặt...")
+                    val faceMeshModel = if (faceLandmarkerModelStore.isReady()) {
+                        faceLandmarkerModelStore.modelFile
+                    } else {
+                        faceLandmarkerModelStore.download()
+                    }
                     val pipeline = AlphaFaceImagePipeline(
-                        scrfdModelStore.modelFile,
-                        arcFaceModelStore.modelFile,
-                        alphaFaceModelStore.modelFile,
-                        File(filesDir, "face_swap/results")
+                        scrfdModel = scrfdModelStore.modelFile,
+                        arcFaceModel = arcFaceModelStore.modelFile,
+                        alphaFaceModel = alphaFaceModelStore.modelFile,
+                        outputDirectory = File(filesDir, "face_swap/results"),
+                        landmarkContext = applicationContext,
+                        faceLandmarkerModel = faceMeshModel
                     )
                     val result = pipeline.process(
                         sourceBitmap!!, targetBitmap!!, sourceFaceIndex, targetIndices
