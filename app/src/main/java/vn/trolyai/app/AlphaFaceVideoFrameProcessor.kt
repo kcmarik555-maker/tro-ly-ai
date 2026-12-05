@@ -46,6 +46,7 @@ internal class AlphaFaceVideoFrameProcessor(
         var box: FloatArray,
         var embedding: FloatArray,
         var landmarks: List<FaceAlignment.Point>,
+        val colorSmoother: FaceColorTemporalSmoother = FaceColorTemporalSmoother(),
         var missedFrames: Int = 0
     )
 
@@ -181,7 +182,7 @@ internal class AlphaFaceVideoFrameProcessor(
                 val swappedCrop = Mat(256, 256, CvType.CV_8UC3)
                 try {
                     swappedCrop.put(0, 0, bytes)
-                    compositeCrop(frameBgr, swappedCrop, landmarks, detection.box)
+                    compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother)
                 } finally {
                     swappedCrop.release()
                 }
@@ -273,9 +274,10 @@ internal class AlphaFaceVideoFrameProcessor(
         targetBgr: Mat,
         swappedCrop: Mat,
         landmarks: List<FaceAlignment.Point>,
-        box: FloatArray
+        box: FloatArray,
+        colorSmoother: FaceColorTemporalSmoother
     ) {
-        AlphaFaceCompositor.paste(targetBgr, swappedCrop, landmarks)
+        AlphaFaceCompositor.paste(targetBgr, swappedCrop, landmarks, colorSmoother)
     }
 
     private fun validateFrame(frame: Mat) {
@@ -307,7 +309,7 @@ internal class AlphaFaceVideoFrameProcessor(
         recognizer.close()
         detector.close()
         sourceEmbedding.fill(0f)
-        tracks.values.forEach { it.embedding.fill(0f) }
+        tracks.values.forEach { it.embedding.fill(0f); it.colorSmoother.reset() }
         tracks.clear()
     }
 
