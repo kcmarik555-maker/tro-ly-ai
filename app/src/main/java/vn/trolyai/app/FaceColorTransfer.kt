@@ -13,8 +13,11 @@ internal object FaceColorTransfer {
         feather: Double,
         strength: Double = 0.65
     ): Double {
-        require(listOf(value, sourceMean, sourceStd, targetMean, targetStd, feather, strength)
-            .all { it.isFinite() })
+        // This function runs once per color channel per pixel; avoid allocating
+        // a temporary List in the hot video-frame loop.
+        require(value.isFinite() && sourceMean.isFinite() && sourceStd.isFinite() &&
+            targetMean.isFinite() && targetStd.isFinite() && feather.isFinite() &&
+            strength.isFinite())
         require(sourceStd >= 0.0 && targetStd >= 0.0)
         val amount = (feather.coerceIn(0.0, 1.0) * strength.coerceIn(0.0, 1.0))
         if (amount == 0.0) return value
