@@ -193,22 +193,29 @@ internal object FaceSwapYuv420Converter {
                 val rV = redFromV[vCode]
                 val gUV = greenFromV[vCode] + greenFromU[uCode]
                 val bU = blueFromU[uCode]
-                val pixels = intArrayOf(
-                    topLumaRow + leftX,
-                    topLumaRow + leftX + 1,
-                    bottomLumaRow + leftX,
-                    bottomLumaRow + leftX + 1
-                )
-                for (pixel in pixels) {
-                    val y = yLookup[nv21[pixel].toInt() and 0xff]
-                    val out = pixel * 3
-                    output[out] = toByte(y + bU)
-                    output[out + 1] = toByte(y + gUV)
-                    output[out + 2] = toByte(y + rV)
-                }
+                writePixel(output, nv21, yLookup, topLumaRow + leftX, bU, gUV, rV)
+                writePixel(output, nv21, yLookup, topLumaRow + leftX + 1, bU, gUV, rV)
+                writePixel(output, nv21, yLookup, bottomLumaRow + leftX, bU, gUV, rV)
+                writePixel(output, nv21, yLookup, bottomLumaRow + leftX + 1, bU, gUV, rV)
             }
         }
         return output
+    }
+
+    private fun writePixel(
+        output: ByteArray,
+        nv21: ByteArray,
+        yLookup: FloatArray,
+        pixel: Int,
+        blueContribution: Float,
+        greenContribution: Float,
+        redContribution: Float
+    ) {
+        val y = yLookup[nv21[pixel].toInt() and 0xff]
+        val out = pixel * 3
+        output[out] = toByte(y + blueContribution)
+        output[out + 1] = toByte(y + greenContribution)
+        output[out + 2] = toByte(y + redContribution)
     }
 
     private fun toByte(value: Float): Byte =
