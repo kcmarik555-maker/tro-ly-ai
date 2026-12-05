@@ -44,8 +44,12 @@ internal class FaceLandmarkVideoAnalyzer(
     // Reuse native image buffers and the Android bitmap across sequential frames.
     // analyze() and close() are synchronized, so these buffers are never shared
     // concurrently with MediaPipe or another decoder thread.
-    private val rgbaScratch = Mat()
-    private val scaledScratch = Mat()
+    // Allocate native Mats lazily: if MediaPipe model initialization fails,
+    // construction aborts before an instance exists to close these buffers.
+    private val rgbaScratchDelegate = lazy(LazyThreadSafetyMode.NONE) { Mat() }
+    private val scaledScratchDelegate = lazy(LazyThreadSafetyMode.NONE) { Mat() }
+    private val rgbaScratch: Mat by rgbaScratchDelegate
+    private val scaledScratch: Mat by scaledScratchDelegate
     private var reusableBitmap: Bitmap? = null
 
     init {
@@ -134,8 +138,8 @@ internal class FaceLandmarkVideoAnalyzer(
         } finally {
             reusableBitmap?.recycle()
             reusableBitmap = null
-            scaledScratch.release()
-            rgbaScratch.release()
+            if (scaledScratchDelegate.isInitialized()) scaledScratch.release()
+            if (rgbaScratchDelegate.isInitialized()) rgbaScratch.release()
         }
     }
 }
