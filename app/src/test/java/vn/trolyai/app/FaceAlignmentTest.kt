@@ -56,6 +56,28 @@ class FaceAlignmentTest {
         }
     }
 
+    @Test fun defaultRansacThresholdMatchesFaceFusionPermissiveCropTolerance() {
+        val source = listOf(
+            FaceAlignment.Point(20f, 20f), FaceAlignment.Point(80f, 20f),
+            FaceAlignment.Point(50f, 55f), FaceAlignment.Point(30f, 90f),
+            FaceAlignment.Point(70f, 90f)
+        )
+        val noisy = source.mapIndexed { index, point ->
+            FaceAlignment.Point(
+                point.x * 1.4f + 12f + if (index == 2) 8f else 0f,
+                point.y * 1.4f - 8f
+            )
+        }
+        val expected = FaceAlignment.estimateSimilarity(source, noisy)
+        val actual = FaceAlignment.estimateSimilarityRobust(source, noisy)
+        source.forEach { point ->
+            val expectedPoint = expected.map(point)
+            val actualPoint = actual.map(point)
+            assertEquals(expectedPoint.x, actualPoint.x, 1e-3f)
+            assertEquals(expectedPoint.y, actualPoint.y, 1e-3f)
+        }
+    }
+
     @Test fun rejectsDegenerateLandmarks() {
         val same = List(5) { FaceAlignment.Point(1f, 1f) }
         assertThrows(IllegalArgumentException::class.java) {
