@@ -23,8 +23,26 @@ internal object AlphaFaceCompositor {
     private const val MASK_RADIUS_Y = 112.0
     // Signed-distance feather is symmetric around the ellipse boundary.
     private const val MASK_FEATHER_WIDTH = 24.0
-    private const val MASK_BLUR_SUPPORT = MASK_FEATHER_WIDTH / 2.0
     private const val ROI_PADDING = 2.0
+
+
+    private fun findMaskBounds(mask: ByteArray): IntArray {
+        var left = 256
+        var top = 256
+        var right = -1
+        var bottom = -1
+        for (y in 0 until 256) {
+            for (x in 0 until 256) {
+                if ((mask[y * 256 + x].toInt() and 0xff) == 0) continue
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+        }
+        require(right >= left && bottom >= top) { "Mặt nạ ghép không có vùng alpha hợp lệ." }
+        return intArrayOf(left, top, right, bottom)
+    }
 
     fun paste(
         targetBgr: Mat,
@@ -43,6 +61,18 @@ internal object AlphaFaceCompositor {
         val cropToFrame = Mat(2, 3, CvType.CV_64F)
         val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
         val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
+        val maskBytes = adaptiveMask?.also {
+            require(it.size == 256 * 256) { "Mặt nạ Face Mesh phải có kích thước 256×256." }
+        } ?: FaceMaskAlpha.create(
+            width = 256,
+            height = 256,
+            centerX = MASK_CENTER_X,
+            centerY = MASK_CENTER_Y,
+            radiusX = MASK_RADIUS_X,
+            radiusY = MASK_RADIUS_Y,
+            featherWidth = MASK_FEATHER_WIDTH
+        )
+        val maskBounds = findMaskBounds(maskBytes)
         val targetAlignedCrop = Mat()
         var frameFaceRoi: Mat? = null
         var frameMaskRoi: Mat? = null
@@ -66,12 +96,10 @@ internal object AlphaFaceCompositor {
 
             // The feathered oval, including its signed-distance transition band,
             // bounds all pixels that can contribute to the composite.
-            val marginX = MASK_RADIUS_X + MASK_BLUR_SUPPORT
-            val marginY = MASK_RADIUS_Y + MASK_BLUR_SUPPORT
-            val leftCrop = MASK_CENTER_X - marginX
-            val rightCrop = MASK_CENTER_X + marginX
-            val topCrop = MASK_CENTER_Y - marginY
-            val bottomCrop = MASK_CENTER_Y + marginY
+            val leftCrop = maskBounds[0].toDouble()
+            val topCrop = maskBounds[1].toDouble()
+            val rightCrop = maskBounds[2].toDouble()
+            val bottomCrop = maskBounds[3].toDouble()
             val matrix = cropToFrame.get(0, 0)
                 ?: error("Không đọc được ma trận biến đổi khuôn mặt.")
             val corners = arrayOf(
@@ -124,17 +152,6 @@ internal object AlphaFaceCompositor {
             // Smooth signed-distance feather avoids a hard oval seam. The
             // feather width is measured in crop pixels and remains consistent
             // across the ellipse's horizontal and vertical axes.
-            val maskBytes = adaptiveMask?.also {
-                require(it.size == 256 * 256) { "Mặt nạ Face Mesh phải có kích thước 256×256." }
-            } ?: FaceMaskAlpha.create(
-                width = 256,
-                height = 256,
-                centerX = MASK_CENTER_X,
-                centerY = MASK_CENTER_Y,
-                radiusX = MASK_RADIUS_X,
-                radiusY = MASK_RADIUS_Y,
-                featherWidth = MASK_FEATHER_WIDTH
-            )
             check(cropMask.put(0, 0, maskBytes) == maskBytes.size) {
                 "Không tạo đủ dữ liệu mặt nạ khuôn mặt."
             }
