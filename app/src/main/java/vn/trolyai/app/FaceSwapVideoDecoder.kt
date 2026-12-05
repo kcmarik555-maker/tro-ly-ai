@@ -27,7 +27,9 @@ internal class FaceSwapVideoDecoder {
         val width: Int,
         val height: Int,
         /** Rotation metadata from the imported source; pixels are not rotated here. */
-        val rotationDegrees: Int
+        val rotationDegrees: Int,
+        /** Color metadata reported by the decoder output format; null means unspecified. */
+        val colorProfile: FaceSwapColorProfile?
     )
 
     interface FrameConsumer {
@@ -96,6 +98,7 @@ internal class FaceSwapVideoDecoder {
         var outputEnded = false
         var frameLimitReached = false
         var noProgressLoops = 0
+        var outputColorProfile: FaceSwapColorProfile? = null
 
         try {
             extractor.setDataSource(file.absolutePath)
@@ -114,6 +117,7 @@ internal class FaceSwapVideoDecoder {
             if (videoTrackIndex < 0) throw IOException("Video không có track hình ảnh.")
             val mime = videoMime ?: throw IOException("Không xác định được codec video.")
             val selectedFormat = extractor.getTrackFormat(videoTrackIndex)
+            outputColorProfile = FaceSwapColorProfile.fromFormat(selectedFormat)
             val codedWidth = if (selectedFormat.containsKey(MediaFormat.KEY_WIDTH)) {
                 selectedFormat.getInteger(MediaFormat.KEY_WIDTH)
             } else 0
@@ -276,7 +280,8 @@ internal class FaceSwapVideoDecoder {
                                         presentationTimeUs = info.presentationTimeUs,
                                         width = image.width,
                                         height = image.height,
-                                        rotationDegrees = rotationDegrees
+                                        rotationDegrees = rotationDegrees,
+                                        colorProfile = outputColorProfile
                                     )
                                     if (!consumer.onFrame(image, frameInfo)) {
                                         cancelled = true
@@ -295,6 +300,10 @@ internal class FaceSwapVideoDecoder {
                         }
                     }
                     outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        // Decoder output format may refine or add color metadata.
+                        // Keep the last explicit profile; absent keys do not erase it.
+                        outputColorProfile = FaceSwapColorProfile.fromFormat(decoder.outputFormat)
+                            ?: outputColorProfile
                         // Do not reject based only on KEY_COLOR_FORMAT here.
                         // Android's getOutputImage() is the authoritative check:
                         // some codecs expose an Image even when the reported
