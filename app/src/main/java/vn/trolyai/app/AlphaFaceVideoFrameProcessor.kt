@@ -47,6 +47,8 @@ internal class AlphaFaceVideoFrameProcessor(
         var embedding: FloatArray,
         var landmarks: List<FaceAlignment.Point>,
         val colorSmoother: FaceColorTemporalSmoother = FaceColorTemporalSmoother(),
+        var velocityX: Float = 0f,
+        var velocityY: Float = 0f,
         var missedFrames: Int = 0
     )
 
@@ -161,6 +163,13 @@ internal class AlphaFaceVideoFrameProcessor(
                 continue
             }
             val detection = detections[detectionIndex]
+            val elapsedFrames = track.missedFrames + 1
+            val velocity = FaceTrackMotion.updateVelocity(
+                track.box, detection.box, elapsedFrames,
+                track.velocityX, track.velocityY
+            )
+            track.velocityX = velocity.first
+            track.velocityY = velocity.second
             track.box = detection.box.copyOf()
             track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
             track.missedFrames = 0
@@ -211,9 +220,12 @@ internal class AlphaFaceVideoFrameProcessor(
         val trackIds = tracks.keys.toList()
         val scores = trackIds.map { trackId ->
             val track = tracks.getValue(trackId)
+            val predictedBox = FaceTrackMotion.predictBox(
+                track.box, track.velocityX, track.velocityY, track.missedFrames + 1
+            )
             detections.mapIndexed { index, detection ->
                 FaceTrackScoring.score(
-                    track.box,
+                    predictedBox,
                     detection.box,
                     FaceIdentityMatcher.cosineSimilarity(track.embedding, embeddings[index])
                 )
