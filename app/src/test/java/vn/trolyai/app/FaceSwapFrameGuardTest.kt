@@ -1,0 +1,43 @@
+package vn.trolyai.app
+
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import java.io.IOException
+
+class FaceSwapFrameGuardTest {
+    @Test
+    fun acceptsFrameWhenEverySelectedFaceWasSwapped() {
+        FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+            AlphaFaceVideoFrameProcessor.FrameResult(
+                detectedFaces = 3,
+                swappedTrackIds = listOf(4, 7),
+                lostTrackIds = emptyList()
+            ),
+            expectedFaceCount = 2
+        )
+    }
+
+    @Test
+    fun rejectsFrameWhenASelectedFaceWasNotSwapped() {
+        assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(
+                    detectedFaces = 2,
+                    swappedTrackIds = listOf(4),
+                    lostTrackIds = listOf(7)
+                ),
+                expectedFaceCount = 2
+            )
+        }
+    }
+
+    @Test
+    fun rejectsEmptySelection() {
+        assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(0, emptyList(), emptyList()),
+                expectedFaceCount = 0
+            )
+        }
+    }
+}
