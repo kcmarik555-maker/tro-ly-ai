@@ -3,8 +3,9 @@ package vn.trolyai.app
 import java.io.IOException
 
 /**
- * Prevents a seemingly successful export when a selected face silently drops
- * out of tracking or is not swapped in any decoded frame.
+ * Accounts for every selected track on every frame. A short detector miss is
+ * tolerated while the tracker retains the identity; export fails once a track
+ * expires or the result cannot account for every selected face.
  */
 internal object FaceSwapFrameGuard {
     @Throws(IOException::class)
@@ -12,10 +13,22 @@ internal object FaceSwapFrameGuard {
         result: AlphaFaceVideoFrameProcessor.FrameResult,
         expectedFaceCount: Int
     ) {
-        if (expectedFaceCount <= 0 || result.swappedTrackIds.size != expectedFaceCount) {
+        val swapped = result.swappedTrackIds
+        val temporarilyLost = result.lostTrackIds
+        val accountedIds = swapped.toSet() + temporarilyLost.toSet()
+        val hasDuplicateOrOverlap =
+            swapped.distinct().size != swapped.size ||
+                temporarilyLost.distinct().size != temporarilyLost.size ||
+                swapped.any { it in temporarilyLost }
+        if (
+            expectedFaceCount <= 0 ||
+            hasDuplicateOrOverlap ||
+            accountedIds.size != expectedFaceCount ||
+            swapped.size + temporarilyLost.size != expectedFaceCount
+        ) {
             throw IOException(
-                "Không hoán đổi đủ khuôn mặt đã chọn trong khung hình " +
-                    "(${result.swappedTrackIds.size}/$expectedFaceCount); đã dừng để tránh xuất video không hoàn chỉnh."
+                "Không còn theo dõi đủ khuôn mặt đã chọn " +
+                    "(${accountedIds.size}/$expectedFaceCount); đã dừng để tránh đổi nhầm người hoặc xuất video thiếu."
             )
         }
     }

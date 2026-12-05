@@ -39,7 +39,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <label>3. Video MP4</label>
 <button class="pick" type="button" id="pickVideo">Chọn video MP4</button>
 <button class="pick" type="button" id="pickGif" style="margin-top:8px">Chọn ảnh GIF động</button>
-<p class="filemeta">GIF sẽ được chuyển thành MP4 20 fps rồi xử lý bằng cùng mô hình AlphaFace. Giới hạn GIF: 60 giây, 100 MB.</p>
+<p class="filemeta">Tạo video xem trước để chọn khuôn mặt; khi hoán đổi, AlphaFace xử lý trực tiếp từng khung GIF theo thời gian gốc (không ép 20 FPS). Giới hạn GIF: 60 giây, 100 MB.</p>
 <input id="videoFile" type="file" accept="video/mp4">
 <img id="videoPreview" class="videopreview" alt="Khung hình xem trước video"><button id="playVideo" class="play" type="button">▶ Xem video</button><p id="videoFileMeta" class="filemeta">Chưa có video.</p><p id="videoInfo" class="status">Nhập video để nhận diện khuôn mặt ở khung hình đầu tiên.</p>
 <p id="videoStatus" class="status" aria-live="polite">Chưa chọn video.</p>
