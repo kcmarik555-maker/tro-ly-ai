@@ -155,55 +155,66 @@ internal class AlphaFaceVideoFrameProcessor(
         val assignments = match.assignments
         val swapped = mutableListOf<Int>()
         val lost = mutableListOf<Int>()
-        for ((trackId, track) in tracks) {
-            val detectionIndex = assignments[trackId]
-            if (detectionIndex == null) {
-                track.missedFrames++
-                lost += trackId
-                continue
-            }
-            val detection = detections[detectionIndex]
-            val elapsedFrames = track.missedFrames + 1
-            val velocity = FaceTrackMotion.updateVelocity(
-                track.box, detection.box, elapsedFrames,
-                track.velocityX, track.velocityY
-            )
-            track.velocityX = velocity.first
-            track.velocityY = velocity.second
-            track.box = detection.box.copyOf()
-            track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
-            track.missedFrames = 0
-            val rawLandmarks = detection.landmarks.toAlignmentPoints()
-            val faceDiagonal = hypot(
-                (detection.box[2] - detection.box[0]).toDouble(),
-                (detection.box[3] - detection.box[1]).toDouble()
-            ).toFloat().coerceAtLeast(1f)
-            val landmarks = FaceLandmarkSmoother.smooth(
-                track.landmarks, rawLandmarks,
-                currentWeight = LANDMARK_CURRENT_WEIGHT,
-                resetThresholdPx = faceDiagonal * LANDMARK_RESET_DIAGONAL_RATIO
-            )
-            track.landmarks = landmarks
-            val crop = FaceCropWarper.warpAlphaFaceBgr(frameBgr, landmarks)
-            try {
-                val inference = swapper.swapAlignedCrop(crop, sourceEmbedding)
-                val bytes = AlphaFacePostprocessor.outputRgbNchwToBgr8(inference.outputNchw)
-                val swappedCrop = Mat(256, 256, CvType.CV_8UC3)
-                try {
-                    swappedCrop.put(0, 0, bytes)
-                    compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother)
-                } finally {
-                    swappedCrop.release()
+        try {
+            for ((trackId, track) in tracks) {
+                val detectionIndex = assignments[trackId]
+                if (detectionIndex == null) {
+                    track.missedFrames++
+                    lost += trackId
+                    continue
                 }
-            } finally {
-                crop.release()
+                val detection = detections[detectionIndex]
+                val elapsedFrames = track.missedFrames + 1
+                val velocity = FaceTrackMotion.updateVelocity(
+                    track.box, detection.box, elapsedFrames,
+                    track.velocityX, track.velocityY
+                )
+                track.velocityX = velocity.first
+                track.velocityY = velocity.second
+                track.box = detection.box.copyOf()
+                track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
+                track.missedFrames = 0
+                val rawLandmarks = detection.landmarks.toAlignmentPoints()
+                val faceDiagonal = hypot(
+                    (detection.box[2] - detection.box[0]).toDouble(),
+                    (detection.box[3] - detection.box[1]).toDouble()
+                ).toFloat().coerceAtLeast(1f)
+                val landmarks = FaceLandmarkSmoother.smooth(
+                    track.landmarks, rawLandmarks,
+                    currentWeight = LANDMARK_CURRENT_WEIGHT,
+                    resetThresholdPx = faceDiagonal * LANDMARK_RESET_DIAGONAL_RATIO
+                )
+                track.landmarks = landmarks
+                val crop = FaceCropWarper.warpAlphaFaceBgr(frameBgr, landmarks)
+                try {
+                    val inference = swapper.swapAlignedCrop(crop, sourceEmbedding)
+                    val bytes = AlphaFacePostprocessor.outputRgbNchwToBgr8(inference.outputNchw)
+                    val swappedCrop = Mat(256, 256, CvType.CV_8UC3)
+                    try {
+                        swappedCrop.put(0, 0, bytes)
+                        compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother)
+                    } finally {
+                        swappedCrop.release()
+                    }
+                } finally {
+                    crop.release()
+                }
+                swapped += trackId
             }
-            swapped += trackId
+        } finally {
+            // Per-frame ArcFace descriptors are transient; only the smoothed
+            // descriptor retained by each live track survives this frame.
+            match.detectionEmbeddings.forEach { it.fill(0f) }
         }
         // A face that disappears for too long is dropped rather than reassigned
         // to a different person after an extended occlusion.
         val expired = tracks.values.filter { it.missedFrames > MAX_MISSED_FRAMES }.map { it.id }
-        expired.forEach { tracks.remove(it) }
+        expired.forEach { trackId ->
+            tracks.remove(trackId)?.let { expiredTrack ->
+                expiredTrack.embedding.fill(0f)
+                expiredTrack.colorSmoother.reset()
+            }
+        }
         return FrameResult(detections.size, swapped, lost.filter { it !in expired })
     }
 
