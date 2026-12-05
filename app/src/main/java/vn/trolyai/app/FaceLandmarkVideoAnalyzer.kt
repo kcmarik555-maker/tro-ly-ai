@@ -12,6 +12,8 @@ import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Timestamped multi-face Face Mesh extraction for decoded video frames.
@@ -27,11 +29,13 @@ internal class FaceLandmarkVideoAnalyzer(
         val landmarks: List<FaceLandmarkAnalyzer.Point>
     )
 
-    private val modelBuffer = RandomAccessFile(modelFile, "r").use { file ->
+    private val modelBuffer = run {
         require(modelFile.isFile && modelFile.length() > 0L) {
             "Chưa có mô hình Face Landmarker."
         }
-        file.channel.map(FileChannel.MapMode.READ_ONLY, 0L, file.length())
+        RandomAccessFile(modelFile, "r").use { file ->
+            file.channel.map(FileChannel.MapMode.READ_ONLY, 0L, file.length())
+        }
     }
     private val landmarker: FaceLandmarker
     private var lastTimestampMs = -1L
