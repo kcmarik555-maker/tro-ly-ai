@@ -1,6 +1,7 @@
 package vn.trolyai.app
 
 import android.graphics.Bitmap
+import android.content.Context
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
@@ -32,7 +33,9 @@ internal class AlphaFaceVideoFrameProcessor(
     arcFaceModel: File,
     alphaFaceModel: File,
     intraOpThreads: Int = 2,
-    private val maxTrackedFaces: Int = 5
+    private val maxTrackedFaces: Int = 5,
+    landmarkContext: Context? = null,
+    faceLandmarkerModel: File? = null
 ) : AutoCloseable {
 
     data class FrameResult(
@@ -61,6 +64,9 @@ internal class AlphaFaceVideoFrameProcessor(
     private val recognizer: ArcFaceRecognizer
     private val swapper: AlphaFaceSwapper
     private val sourceEmbedding: FloatArray
+    private val faceMeshAnalyzer: FaceLandmarkVideoAnalyzer? = if (landmarkContext != null && faceLandmarkerModel != null) {
+        FaceLandmarkVideoAnalyzer(landmarkContext, faceLandmarkerModel, maxTrackedFaces)
+    } else null
     private val tracks = linkedMapOf<Int, Track>()
     private var nextTrackId = 0
     private var initialized = false
@@ -112,7 +118,7 @@ internal class AlphaFaceVideoFrameProcessor(
      * Selection IDs remain stable even when SCRFD changes result ordering.
      */
     @Synchronized
-    fun processFirstFrame(frameBgr: Mat, selectedTargetIndices: Set<Int>): FrameResult {
+    fun processFirstFrame(frameBgr: Mat, selectedTargetIndices: Set<Int>, timestampMs: Long = 0L): FrameResult {
         check(!closed) { "Video frame processor đã đóng." }
         check(!initialized) { "Đã khởi tạo theo dõi khuôn mặt từ khung hình đầu tiên." }
         require(selectedTargetIndices.isNotEmpty() && selectedTargetIndices.size <= maxTrackedFaces) {
@@ -134,23 +140,29 @@ internal class AlphaFaceVideoFrameProcessor(
             nextTrackId++
         }
         initialized = true
-        return swapTracked(frameBgr, detections)
+        return swapTracked(frameBgr, detections, timestampMs)
     }
 
     /** Process the next decoded frame; unmatched tracks are temporarily skipped. */
     @Synchronized
-    fun processFrame(frameBgr: Mat): FrameResult {
+    fun processFrame(frameBgr: Mat, timestampMs: Long): FrameResult {
         check(!closed) { "Video frame processor đã đóng." }
         check(initialized) { "Phải chọn khuôn mặt đích ở khung hình đầu tiên." }
         validateFrame(frameBgr)
         val detections = detect(frameBgr)
-        return swapTracked(frameBgr, detections)
+        return swapTracked(frameBgr, detections, timestampMs)
     }
 
     private fun swapTracked(
         frameBgr: Mat,
-        detections: List<ScrfdDecoder.Detection>
+        detections: List<ScrfdDecoder.Detection>,
+        timestampMs: Long
     ): FrameResult {
+        val meshFaces = faceMeshAnalyzer?.analyze(frameBgr, timestampMs).orEmpty()
+        val meshAssignments = if (meshFaces.isEmpty() || detections.isEmpty()) IntArray(detections.size) { -1 }
+            else FaceTrackAssignment.solve(detections.map { detection ->
+                meshFaces.map { mesh -> boxIou(detection.box, mesh.bounds).takeIf { it >= MIN_MESH_IOU } }
+            })
         val match = matchTracks(frameBgr, detections)
         val assignments = match.assignments
         val swapped = mutableListOf<Int>()
@@ -192,7 +204,17 @@ internal class AlphaFaceVideoFrameProcessor(
                     val swappedCrop = Mat(256, 256, CvType.CV_8UC3)
                     try {
                         swappedCrop.put(0, 0, bytes)
-                        compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother)
+                        val meshIndex = meshAssignments.getOrNull(detectionIndex) ?: -1
+                        val adaptiveMask = if (meshIndex >= 0) {
+                            val transform = FaceAlignment.estimateSimilarityRobust(
+                                landmarks, FaceAlignment.arcFace128Template(256, 256)
+                            )
+                            FaceMeshMaskAlpha.create(
+                                meshFaces[meshIndex].landmarks,
+                                frameBgr.cols(), frameBgr.rows(), transform
+                            )
+                        } else null
+                        compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother, adaptiveMask)
                     } finally {
                         swappedCrop.release()
                     }
@@ -276,9 +298,10 @@ internal class AlphaFaceVideoFrameProcessor(
         swappedCrop: Mat,
         landmarks: List<FaceAlignment.Point>,
         box: FloatArray,
-        colorSmoother: FaceColorTemporalSmoother
+        colorSmoother: FaceColorTemporalSmoother,
+        adaptiveMask: ByteArray?
     ) {
-        AlphaFaceCompositor.paste(targetBgr, swappedCrop, landmarks, colorSmoother)
+        AlphaFaceCompositor.paste(targetBgr, swappedCrop, landmarks, colorSmoother, adaptiveMask)
     }
 
     private fun validateFrame(frame: Mat) {
@@ -289,6 +312,16 @@ internal class AlphaFaceVideoFrameProcessor(
             frame.cols().toLong() * frame.rows() <= MAX_FRAME_PIXELS) {
             "Khung hình vượt giới hạn xử lý hiện tại (tối đa 4K hoặc 8 MP)."
         }
+    }
+
+    private fun boxIou(a: FloatArray, b: FloatArray): Float {
+        val left = max(a[0], b[0]); val top = max(a[1], b[1])
+        val right = kotlin.math.min(a[2], b[2]); val bottom = kotlin.math.min(a[3], b[3])
+        val intersection = (right - left).coerceAtLeast(0f) * (bottom - top).coerceAtLeast(0f)
+        val areaA = (a[2] - a[0]).coerceAtLeast(0f) * (a[3] - a[1]).coerceAtLeast(0f)
+        val areaB = (b[2] - b[0]).coerceAtLeast(0f) * (b[3] - b[1]).coerceAtLeast(0f)
+        val union = areaA + areaB - intersection
+        return if (union > 0f) intersection / union else 0f
     }
 
     private fun iou(a: FloatArray, b: FloatArray): Float {
@@ -306,6 +339,7 @@ internal class AlphaFaceVideoFrameProcessor(
     override fun close() {
         if (closed) return
         closed = true
+        faceMeshAnalyzer?.close()
         swapper.close()
         recognizer.close()
         detector.close()
@@ -333,5 +367,6 @@ internal class AlphaFaceVideoFrameProcessor(
         private const val LANDMARK_CURRENT_WEIGHT = 0.65f
         private const val LANDMARK_RESET_DIAGONAL_RATIO = 0.45f
         private const val MAX_FRAME_PIXELS = 8_000_000L
+        private const val MIN_MESH_IOU = 0.015f
     }
 }
