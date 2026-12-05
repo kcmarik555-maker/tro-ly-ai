@@ -81,6 +81,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
+    @Volatile private var faceSwapGifUri: android.net.Uri? = null
     @Volatile private var videoEditorUri: android.net.Uri? = null
     @Volatile private var activeVideoTransformer: Transformer? = null
     private val prefs by lazy { getSharedPreferences("assistant", MODE_PRIVATE) }
@@ -1138,6 +1139,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapVideoStatus", "Hãy nhập ảnh nguồn và video trước.")
                 return
             }
+            val gifUri = faceSwapGifUri
             val targetIndices = try {
                 val array = JSONArray(targetIndicesJson)
                 require(array.length() in 1..5) { "Chọn từ 1 đến 5 khuôn mặt đích." }
@@ -1155,11 +1157,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             latestFaceSwapVideoOutputPath = null
-            post("onFaceSwapVideoStatus", "Đang xử lý video bằng AlphaFace. Thời gian phụ thuộc độ dài video và tốc độ máy...")
+            post("onFaceSwapVideoStatus", if (gifUri != null)
+                "Đang hoán đổi trực tiếp từng khung GIF bằng AlphaFace, giữ thời gian từng khung..."
+            else
+                "Đang xử lý video bằng AlphaFace. Thời gian phụ thuộc độ dài video và tốc độ máy..."
+            )
             mediaExecutor.execute {
                 var sourceBitmap: android.graphics.Bitmap? = null
                 var processor: AlphaFaceVideoFrameProcessor? = null
                 var pipeline: FaceSwapVideoPipeline? = null
+                var gifTranscoder: FaceSwapGifTranscoder? = null
                 try {
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceFaceImagePath))
                     post("onFaceSwapVideoStatus", "Đang kiểm tra mô hình Face Mesh để bám đường viền khuôn mặt theo từng khung hình...")
@@ -1178,26 +1185,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         landmarkContext = applicationContext,
                         faceLandmarkerModel = faceMeshModel
                     )
-                    val fps = (request.frameRate ?: 30).coerceIn(1, 60)
-                    val estimatedBitrate = (request.width.toLong() * request.height.toLong() * fps * 0.12)
-                        .toLong().coerceIn(2_500_000L, 20_000_000L).toInt()
-                    pipeline = FaceSwapVideoPipeline(
-                        outputDirectory = File(filesDir, "face_swap/video_results"),
-                        outputWidth = request.width,
-                        outputHeight = request.height,
-                        frameRate = fps,
-                        bitrate = estimatedBitrate
-                    )
-                    activeFaceSwapVideoPipeline = pipeline
-                    val result = pipeline!!.process(request, processor!!, targetIndices)
-                    processor = null
-                    latestFaceSwapVideoOutputPath = result.outputFile.absolutePath
+
+                    val outputFile: File
+                    val decodedFrames: Int
+                    val lastPresentationTimeUs: Long
+                    if (gifUri != null) {
+                        val transcoder = FaceSwapGifTranscoder(
+                            contentResolver,
+                            File(cacheDir, "face_swap/gif_sources"),
+                            File(filesDir, "face_swap/gif_video_results")
+                        )
+                        gifTranscoder = transcoder
+                        activeFaceSwapGifTranscoder = transcoder
+                        // The GIF overload owns the processor and closes it even
+                        // when decoding, Face Mesh, inference, or encoding fails.
+                        val ownedProcessor = processor!!
+                        processor = null
+                        val result = transcoder.transcode(gifUri, ownedProcessor, targetIndices) { done, total ->
+                            if (done % 5 == 0 || done == total) {
+                                post("onFaceSwapVideoStatus", "Đang hoán đổi GIF: $done/$total khung hình...")
+                            }
+                        }
+                        outputFile = result.mp4File
+                        decodedFrames = result.frameCount
+                        lastPresentationTimeUs = result.durationMs * 1_000L
+                    } else {
+                        val fps = (request.frameRate ?: 30).coerceIn(1, 60)
+                        val estimatedBitrate = (request.width.toLong() * request.height.toLong() * fps * 0.12)
+                            .toLong().coerceIn(2_500_000L, 20_000_000L).toInt()
+                        pipeline = FaceSwapVideoPipeline(
+                            outputDirectory = File(filesDir, "face_swap/video_results"),
+                            outputWidth = request.width,
+                            outputHeight = request.height,
+                            frameRate = fps,
+                            bitrate = estimatedBitrate
+                        )
+                        activeFaceSwapVideoPipeline = pipeline
+                        val ownedProcessor = processor!!
+                        processor = null
+                        val result = pipeline!!.process(request, ownedProcessor, targetIndices)
+                        outputFile = result.outputFile
+                        decodedFrames = result.decodedFrames
+                        lastPresentationTimeUs = result.lastPresentationTimeUs
+                    }
+
+                    latestFaceSwapVideoOutputPath = outputFile.absolutePath
                     val payload = JSONObject().apply {
-                        put("previewData", faceSwapPreviewDataUri(result.outputFile, video = true))
-                        put("fileName", result.outputFile.name)
-                        put("decodedFrames", result.decodedFrames)
-                        put("lastPresentationTimeUs", result.lastPresentationTimeUs)
-                        put("message", "AlphaFace đã xử lý " + result.decodedFrames + " khung hình video.")
+                        put("previewData", faceSwapPreviewDataUri(outputFile, video = true))
+                        put("fileName", outputFile.name)
+                        put("decodedFrames", decodedFrames)
+                        put("lastPresentationTimeUs", lastPresentationTimeUs)
+                        put("message", if (gifUri != null)
+                            "AlphaFace đã hoán đổi trực tiếp $decodedFrames khung GIF theo thời gian gốc."
+                        else
+                            "AlphaFace đã xử lý $decodedFrames khung hình video."
+                        )
                     }
                     post("onFaceSwapVideoComplete", payload.toString())
                     post("onFaceSwapVideoStatus", "Đã xuất video hoán đổi. Hãy xem lại toàn bộ video trước khi lưu.")
@@ -1206,6 +1248,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } finally {
                     try { processor?.close() } catch (_: Exception) { }
                     if (activeFaceSwapVideoPipeline === pipeline) activeFaceSwapVideoPipeline = null
+                    if (activeFaceSwapGifTranscoder === gifTranscoder) activeFaceSwapGifTranscoder = null
                     try { pipeline?.close() } catch (_: Exception) { }
                     sourceBitmap?.recycle()
                 }
@@ -1292,6 +1335,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapRequest = null
             faceSwapVideoRequest = null
             faceSwapVideoUri = null
+            faceSwapGifUri = null
             latestFaceSwapVideoOutputPath = null
             faceSwapMode = FaceSwapSession.Mode.AUTO
             mediaExecutor.execute {
@@ -1882,6 +1926,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun acceptFaceSwapVideo(uri: android.net.Uri) {
+        faceSwapGifUri = null
         faceSwapVideoUri = uri
         val sourceUri = faceSwapSourceUri
         post("onFaceSwapVideoStatus", "Đã chọn video; đang tạo ảnh xem trước...")
@@ -1987,7 +2032,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 val previous = faceSwapVideoRequest
                 faceSwapVideoRequest = request
-                faceSwapVideoUri = null // GIF is transcoded to an app-private MP4; do not launch the original GIF as video/*.
+                faceSwapVideoUri = null // GIF is not launched as video/*.
+                faceSwapGifUri = uri
                 previous?.let {
                     if (it.sourceFaceImagePath != request.sourceFaceImagePath) File(it.sourceFaceImagePath).delete()
                     if (it.targetVideoPath != request.targetVideoPath) File(it.targetVideoPath).delete()
