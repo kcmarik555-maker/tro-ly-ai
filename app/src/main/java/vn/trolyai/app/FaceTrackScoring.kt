@@ -9,6 +9,21 @@ import kotlin.math.max
  * similarity, because that can silently swap a neighboring person's face.
  */
 internal object FaceTrackScoring {
+    /**
+     * A track must not be forced onto one of two nearly identical identity
+     * candidates. Returning true lets the caller leave that track unmatched
+     * for this frame rather than risk swapping the wrong person.
+     */
+    fun hasAmbiguousIdentityCandidates(
+        similarities: List<Float?>,
+        minimumMargin: Float
+    ): Boolean {
+        require(minimumMargin.isFinite() && minimumMargin in 0f..2f)
+        val ranked = similarities.filterNotNull().filter { it.isFinite() }
+            .sortedDescending()
+        return ranked.size >= 2 && ranked[0] - ranked[1] < minimumMargin
+    }
+
     fun score(trackBox: FloatArray, candidateBox: FloatArray, identitySimilarity: Float): Float? {
         require(trackBox.size == 4 && candidateBox.size == 4)
         require(trackBox.all { it.isFinite() } && candidateBox.all { it.isFinite() })
