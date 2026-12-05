@@ -27,7 +27,8 @@ internal class FaceSwapSurfaceVideoEncoder(
     private val frameRate: Int,
     private val bitrate: Int,
     private val rotationDegrees: Int = 0,
-    private val audioTrackFormat: MediaFormat? = null
+    private val audioTrackFormat: MediaFormat? = null,
+    private val colorProfile: FaceSwapColorProfile? = null
 ) : Closeable {
 
     companion object {
@@ -136,6 +137,18 @@ internal class FaceSwapSurfaceVideoEncoder(
                     setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                     setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                    colorProfile?.let { profile ->
+                        setInteger(MediaFormat.KEY_COLOR_STANDARD, when (profile.matrix) {
+                            FaceSwapColorProfile.Matrix.BT601 -> MediaFormat.COLOR_STANDARD_BT601_NTSC
+                            FaceSwapColorProfile.Matrix.BT709 -> MediaFormat.COLOR_STANDARD_BT709
+                            FaceSwapColorProfile.Matrix.BT2020_NCL -> MediaFormat.COLOR_STANDARD_BT2020
+                        })
+                        setInteger(MediaFormat.KEY_COLOR_RANGE, when (profile.range) {
+                            FaceSwapColorProfile.Range.LIMITED -> MediaFormat.COLOR_RANGE_LIMITED
+                            FaceSwapColorProfile.Range.FULL -> MediaFormat.COLOR_RANGE_FULL
+                        })
+                        profile.transfer?.let { setInteger(MediaFormat.KEY_COLOR_TRANSFER, it) }
+                    }
                 }
                 candidateCodec = MediaCodec.createByCodecName(candidate.name)
                 candidateCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
