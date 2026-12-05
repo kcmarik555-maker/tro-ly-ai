@@ -1,0 +1,65 @@
+package vn.trolyai.app
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Test
+
+class FaceMeshAssignmentTest {
+    @Test
+    fun assignsClearlyOverlappingContoursToDetections() {
+        val result = FaceMeshAssignment.solve(
+            detectionBoxes = listOf(
+                floatArrayOf(0f, 0f, 100f, 100f),
+                floatArrayOf(120f, 0f, 220f, 100f)
+            ),
+            meshBoxes = listOf(
+                floatArrayOf(2f, 0f, 102f, 100f),
+                floatArrayOf(122f, 0f, 222f, 100f)
+            )
+        )
+        assertArrayEquals(intArrayOf(0, 1), result)
+    }
+
+    @Test
+    fun leavesDetectionUnmatchedWhenTwoContoursHaveNearEqualOverlap() {
+        val result = FaceMeshAssignment.solve(
+            detectionBoxes = listOf(floatArrayOf(0f, 0f, 100f, 100f)),
+            meshBoxes = listOf(
+                floatArrayOf(0f, 0f, 100f, 100f),
+                floatArrayOf(2f, 0f, 102f, 100f)
+            )
+        )
+        assertArrayEquals(intArrayOf(-1), result)
+    }
+
+    @Test
+    fun rejectsWeakOverlapInsteadOfBorrowingUnrelatedContour() {
+        val result = FaceMeshAssignment.solve(
+            detectionBoxes = listOf(floatArrayOf(0f, 0f, 100f, 100f)),
+            meshBoxes = listOf(floatArrayOf(300f, 300f, 400f, 400f))
+        )
+        assertArrayEquals(intArrayOf(-1), result)
+    }
+
+    @Test
+    fun neverAssignsOneMeshContourToTwoDetections() {
+        val result = FaceMeshAssignment.solve(
+            detectionBoxes = listOf(
+                floatArrayOf(0f, 0f, 100f, 100f),
+                floatArrayOf(10f, 0f, 110f, 100f)
+            ),
+            meshBoxes = listOf(floatArrayOf(0f, 0f, 100f, 100f))
+        )
+        assertArrayEquals(1, result.filter { it >= 0 }.distinct().size)
+    }
+
+    @Test
+    fun returnsUnmatchedEntriesWhenNoMeshFacesExist() {
+        assertArrayEquals(
+            intArrayOf(-1, -1),
+            FaceMeshAssignment.solve(
+                listOf(floatArrayOf(0f, 0f, 10f, 10f), floatArrayOf(20f, 0f, 30f, 10f)),
+                emptyList()
+            )
+        )
+    }
+}
