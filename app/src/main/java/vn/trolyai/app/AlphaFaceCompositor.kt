@@ -60,7 +60,6 @@ internal object AlphaFaceCompositor {
         )
         val cropToFrame = Mat(2, 3, CvType.CV_64F)
         val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
-        val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
         val maskBytes = adaptiveMask?.also {
             require(it.size == 256 * 256) { "Mặt nạ Face Mesh phải có kích thước 256×256." }
         } ?: FaceMaskAlpha.create(
@@ -73,6 +72,7 @@ internal object AlphaFaceCompositor {
             featherWidth = MASK_FEATHER_WIDTH
         )
         val maskBounds = findMaskBounds(maskBytes)
+        val cropMask = Mat.zeros(256, 256, CvType.CV_8UC1)
         val targetAlignedCrop = Mat()
         var frameFaceRoi: Mat? = null
         var frameMaskRoi: Mat? = null
