@@ -49,7 +49,9 @@ internal object AlphaFaceCompositor {
         swappedCropBgr: Mat,
         landmarks: List<FaceAlignment.Point>,
         temporalColorSmoother: FaceColorTemporalSmoother? = null,
-        adaptiveMask: ByteArray? = null
+        adaptiveMask: ByteArray? = null,
+        /** FaceOcc logits already projected into the same AlphaFace 256x256 crop. */
+        visibleFaceLogits: FloatArray? = null
     ) {
         require(!targetBgr.empty() && targetBgr.type() == CvType.CV_8UC3)
         require(!swappedCropBgr.empty() && swappedCropBgr.type() == CvType.CV_8UC3)
@@ -58,17 +60,31 @@ internal object AlphaFaceCompositor {
         val transform = FaceAlignment.estimateSimilarityRobust(
             landmarks, FaceAlignment.arcFace128Template(256, 256)
         )
-        val maskBytes = adaptiveMask?.also {
-            require(it.size == 256 * 256) { "Mặt nạ Face Mesh phải có kích thước 256×256." }
-        } ?: FaceMaskAlpha.create(
-            width = 256,
-            height = 256,
-            centerX = MASK_CENTER_X,
-            centerY = MASK_CENTER_Y,
-            radiusX = MASK_RADIUS_X,
-            radiusY = MASK_RADIUS_Y,
-            featherWidth = MASK_FEATHER_WIDTH
-        )
+        val maskBytes = if (adaptiveMask != null) {
+            require(adaptiveMask.size == 256 * 256) {
+                "Mặt nạ Face Mesh phải có kích thước 256×256."
+            }
+            // FaceOcc logits are accepted only with a crop-aligned geometric
+            // mask. Never apply segmentation logits to the legacy oval fallback.
+            if (visibleFaceLogits != null) {
+                FaceOccMaskRefiner.refineAlpha(adaptiveMask, visibleFaceLogits)
+            } else {
+                adaptiveMask
+            }
+        } else {
+            require(visibleFaceLogits == null) {
+                "FaceOcc cần mặt nạ Face Mesh đã căn chỉnh cùng crop."
+            }
+            FaceMaskAlpha.create(
+                width = 256,
+                height = 256,
+                centerX = MASK_CENTER_X,
+                centerY = MASK_CENTER_Y,
+                radiusX = MASK_RADIUS_X,
+                radiusY = MASK_RADIUS_Y,
+                featherWidth = MASK_FEATHER_WIDTH
+            )
+        }
         val maskBounds = findMaskBounds(maskBytes)
         val cropToFrame = Mat(2, 3, CvType.CV_64F)
         val adjustedCropToRoi = Mat(2, 3, CvType.CV_64F)
