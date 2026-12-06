@@ -339,30 +339,15 @@ internal class AlphaFaceVideoFrameProcessor(
                 val identitySimilarities = embeddings.map { candidateEmbedding ->
                     FaceIdentityMatcher.cosineSimilarity(track.embedding, candidateEmbedding)
                 }
-                // First apply the joint identity + motion gate. Only candidates
-                // that are geometrically plausible for this track should count
-                // toward identity ambiguity; a visually similar face far away
-                // must not block an otherwise unambiguous nearby match.
-                val candidateScores = detections.mapIndexed { index, detection ->
-                    FaceTrackScoring.score(
-                        predictedBox, detection.box, identitySimilarities[index]
-                    )
-                }
-                val plausibleIdentitySimilarities = identitySimilarities.mapIndexed { index, similarity ->
-                    if (candidateScores[index] != null) similarity else null
-                }
-                // If two plausible detections remain almost equally likely,
-                // leave this track unmatched rather than guessing.
-                if (FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                        plausibleIdentitySimilarities,
-                        MIN_IDENTITY_SIMILARITY,
-                        MIN_IDENTITY_MATCH_MARGIN
-                    )
-                ) {
-                    List(detections.size) { null }
-                } else {
-                    candidateScores
-                }
+                // A visually similar but motion-impossible face must not
+                // make two otherwise distinct candidates appear ambiguous.
+                FaceTrackScoring.scoreCandidates(
+                    predictedBox,
+                    detections.map { it.box },
+                    identitySimilarities,
+                    MIN_IDENTITY_SIMILARITY,
+                    MIN_IDENTITY_MATCH_MARGIN
+                )
             }
 
             // Solve the complete assignment globally; greedy matching can steal
