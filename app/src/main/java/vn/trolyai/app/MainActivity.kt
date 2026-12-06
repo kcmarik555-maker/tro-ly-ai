@@ -408,7 +408,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         // OpenCV 4.10 ships its native library in the APK; load it before any Mat/Imgproc call.
         openCvInitialized = runCatching { OpenCVLoader.initLocal() }.getOrDefault(false)
-        tts = TextToSpeech(this, this)
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -436,38 +435,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         web.addJavascriptInterface(Bridge(), "Android")
         setContentView(web)
-        web.loadUrl("file:///android_asset/index.html")
-        executor.execute {
-            try {
-                if (NativeAi.isAvailable) {
-                    val info = NativeAi.runtimeInfo(applicationInfo.nativeLibraryDir)
-                    nativeBackendInitialized = true
-                    post("onNativeRuntimeStatus", "llama.cpp đã sẵn sàng: " + info.take(140))
-                    recoverModelFiles()?.let { post("onNativeRuntimeStatus", it) }
-                    val savedModel = prefs.getString("model_path", null)
-                    if (!savedModel.isNullOrBlank() && File(savedModel).isFile) {
-                        // Do not perform a multi-minute model load during app startup.
-                        // The model is loaded on demand after the user sends the first
-                        // Offline message or explicitly runs the self-test.
-                        post("onNativeRuntimeStatus",
-                            "Engine đã sẵn sàng. Đã tìm thấy mô hình " +
-                            File(savedModel).name +
-                            "; chưa nạp vào RAM để tránh treo giao diện khi mở ứng dụng.")
-                    } else if (!savedModel.isNullOrBlank()) {
-                        prefs.edit().remove("model_path").apply()
-                        post("onNativeRuntimeStatus",
-                            "Không tìm thấy tệp GGUF đã chọn trước đây. Hãy chọn lại mô hình ngoại tuyến.")
-                    } else {
-                        post("onNativeRuntimeStatus",
-                            "Engine CPU đã sẵn sàng. Chọn tệp GGUF trong Cài đặt để bắt đầu.")
-                    }
-                } else {
-                    post("onNativeRuntimeStatus", "Chưa nạp được thư viện AI trên thiết bị này")
-                }
-            } catch (e: Exception) {
-                post("onNativeRuntimeStatus", "Lỗi khởi tạo AI trên thiết bị: " + (e.message ?: "không rõ"))
-            }
-        }
+        web.loadUrl("file:///android_asset/face-swap-prototype.html")
+        // Face Swap is the only active product surface. Heavy language-model
+        // initialization is intentionally not run during app startup.
         // Request microphone permission only when the user taps the microphone.
     }
 
@@ -476,7 +446,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runOnUiThread { if (!isFinishing && !isDestroyed) web.loadUrl("file:///android_asset/face-swap-prototype.html") }
         }
         @JavascriptInterface fun closeFaceSwap() {
-            runOnUiThread { if (!isFinishing && !isDestroyed) web.loadUrl("file:///android_asset/index.html") }
+            runOnUiThread { if (!isFinishing && !isDestroyed) web.loadUrl("file:///android_asset/face-swap-prototype.html") }
         }
 
         @JavascriptInterface fun getConfig(): String = JSONObject().apply {
