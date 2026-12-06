@@ -114,18 +114,36 @@ internal class AlphaFaceImagePipeline(
                 check(outputDirectory.mkdirs()) { "Không tạo được thư mục ảnh kết quả." }
             }
             val outputFile = File(outputDirectory, "alphaface_${UUID.randomUUID()}.jpg")
+            val temporaryFile = File.createTempFile("alphaface-image-", ".part", outputDirectory)
             val outputRgba = Mat()
             val outputBitmap = Bitmap.createBitmap(
                 targetBgr.cols(), targetBgr.rows(), Bitmap.Config.ARGB_8888
             )
             try {
-                Imgproc.cvtColor(targetBgr, outputRgba, Imgproc.COLOR_BGR2RGBA)
-                Utils.matToBitmap(outputRgba, outputBitmap)
-                FileOutputStream(outputFile).use { stream ->
-                    check(outputBitmap.compress(Bitmap.CompressFormat.JPEG, 94, stream)) {
-                        "Không mã hóa được ảnh Face Swap."
+                try {
+                    Imgproc.cvtColor(targetBgr, outputRgba, Imgproc.COLOR_BGR2RGBA)
+                    Utils.matToBitmap(outputRgba, outputBitmap)
+                    FileOutputStream(temporaryFile).use { stream ->
+                        check(outputBitmap.compress(Bitmap.CompressFormat.JPEG, 94, stream)) {
+                            "Không mã hóa được ảnh Face Swap."
+                        }
+                        stream.fd.sync()
                     }
-                    stream.fd.sync()
+                    try {
+                        java.nio.file.Files.move(
+                            temporaryFile.toPath(),
+                            outputFile.toPath(),
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (unsupported: java.nio.file.AtomicMoveNotSupportedException) {
+                        throw IllegalStateException(
+                            "Bộ nhớ không hỗ trợ lưu ảnh Face Swap nguyên tử; đã hủy tệp tạm.",
+                            unsupported
+                        )
+                    }
+                } catch (error: Exception) {
+                    temporaryFile.delete()
+                    throw error
                 }
             } finally {
                 outputRgba.release()
