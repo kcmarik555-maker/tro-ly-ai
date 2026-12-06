@@ -33,7 +33,7 @@ internal class AlphaFaceSwapper(
                 SOURCE_INPUT, longArrayOf(-1, 512), input = true
             )
             model.requireFloatTensorContract(
-                OUTPUT_NAME, longArrayOf(-1, 3, -1, -1), input = false
+                OUTPUT_NAME, longArrayOf(-1, 3, 256, 256), input = false
             )
         } catch (error: Exception) {
             model.close()
