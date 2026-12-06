@@ -1,5 +1,15 @@
 package vn.trolyai.app
 
+/**
+ * Compares ONNX tensor shapes. A -1 in the expected shape means that
+ * dimension is dynamic in the model and is validated by runtime input/output
+ * checks instead of being rejected at session initialization.
+ */
+internal fun onnxShapeMatches(actual: LongArray, expected: LongArray): Boolean =
+    actual.size == expected.size && expected.indices.all { index ->
+        expected[index] == -1L || actual[index] == expected[index]
+    }
+
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
@@ -100,11 +110,7 @@ internal class OnnxModelSession(
         require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
             "Tensor '$name' phải là FLOAT, nhận được ${info.type}."
         }
-        require(info.shape.size == expectedShape.size &&
-            expectedShape.indices.all { index ->
-                expectedShape[index] == -1L || info.shape[index] == expectedShape[index]
-            }
-        ) {
+        require(onnxShapeMatches(info.shape, expectedShape)) {
             "Tensor '$name' sai shape: cần ${expectedShape.contentToString()} " +
                 "(-1 = chiều động), nhận ${info.shape.contentToString()}."
         }
