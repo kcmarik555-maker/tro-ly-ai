@@ -119,4 +119,37 @@ class FaceTrackScoringTest {
         )
         assertTrue(scores.all { it == null })
     }
+
+    @Test
+    fun nonFiniteSimilarityValuesCannotCreateFalseIdentityAmbiguity() {
+        assertTrue(
+            !FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(Float.NaN, Float.POSITIVE_INFINITY, 0.91f, 0.70f),
+                minimumSimilarity = 0.18f,
+                minimumMargin = 0.05f
+            )
+        )
+    }
+
+    @Test
+    fun exactIdentityMarginIsNotConsideredAmbiguous() {
+        assertTrue(
+            !FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(0.90f, 0.85f),
+                minimumSimilarity = 0.18f,
+                minimumMargin = 0.05f
+            )
+        )
+    }
+
+    @Test
+    fun candidateBelowIdentityThresholdIsNotEligibleForAmbiguityCheck() {
+        assertTrue(
+            !FaceTrackScoring.hasAmbiguousIdentityCandidates(
+                listOf(0.90f, 0.17f),
+                minimumSimilarity = 0.18f,
+                minimumMargin = 0.05f
+            )
+        )
+    }
 }
