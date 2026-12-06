@@ -27,6 +27,36 @@ internal object FaceTrackScoring {
         return ranked.size >= 2 && ranked[0] - ranked[1] < minimumMargin
     }
 
+    /**
+     * Score candidate boxes and reject only when two motion-plausible detections
+     * have nearly indistinguishable identity similarity for this track.
+     */
+    fun scoreCandidates(
+        trackBox: FloatArray,
+        candidateBoxes: List<FloatArray>,
+        identitySimilarities: List<Float>,
+        minimumSimilarity: Float,
+        minimumMargin: Float
+    ): List<Float?> {
+        require(candidateBoxes.size == identitySimilarities.size) {
+            "Candidate boxes and identity similarities must have equal sizes."
+        }
+        val scores = candidateBoxes.mapIndexed { index, box ->
+            score(trackBox, box, identitySimilarities[index])
+        }
+        val plausibleSimilarities = identitySimilarities.mapIndexed { index, similarity ->
+            if (scores[index] != null) similarity else null
+        }
+        return if (hasAmbiguousIdentityCandidates(
+                plausibleSimilarities, minimumSimilarity, minimumMargin
+            )
+        ) {
+            List(candidateBoxes.size) { null }
+        } else {
+            scores
+        }
+    }
+
     fun score(trackBox: FloatArray, candidateBox: FloatArray, identitySimilarity: Float): Float? {
         require(trackBox.size == 4 && candidateBox.size == 4)
         require(trackBox.all { it.isFinite() } && candidateBox.all { it.isFinite() })
