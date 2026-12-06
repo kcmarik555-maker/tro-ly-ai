@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Reproducible FaceOcc SafeTensors -> ONNX export with PyTorch parity check.
 
+Inspected upstream source: mertakinstd/FaceOcc@8d86c9a2c1a0094dbc1a1e5467413b49f8936b32
+Canonical HF checkpoint revision: mertakin/FaceOcc@056d92f
+
 The exported graph accepts ImageNet-normalized RGB float32 NCHW tensors.
 The Android FaceOccPreprocessor performs the same normalization before inference.
 No checkpoint is downloaded by this script; pass a separately verified file.

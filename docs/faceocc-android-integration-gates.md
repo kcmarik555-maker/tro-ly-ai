@@ -8,6 +8,9 @@ from the image/video/GIF swap pipelines until every gate below is satisfied.
 
 Canonical public model contract (FaceOcc v1.0.0):
 
+- Source implementation revision inspected: `mertakinstd/FaceOcc@8d86c9a2c1a0094dbc1a1e5467413b49f8936b32`.
+- Hugging Face model release revision: `mertakin/FaceOcc@056d92f` (pin and independently hash the downloaded checkpoint before conversion).
+
 - U-Net with ResNet18 encoder.
 - RGB input, 256 x 256.
 - Convert pixels to [0, 1], then ImageNet-normalize:
