@@ -2,6 +2,18 @@ name: AlphaFace ONNX model audit
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/face-swap-dimensity1200
+    paths:
+      - '.github/workflows/alphaface-model-audit.yml'
+      - 'tools/inspect_alphaface_onnx.py'
+      - 'tools/test_inspect_alphaface_onnx.py'
+      - 'app/src/main/java/vn/trolyai/app/AlphaFaceSwapper.kt'
+      - 'app/src/main/java/vn/trolyai/app/AlphaFacePreprocessor.kt'
+      - 'app/src/main/java/vn/trolyai/app/AlphaFacePostprocessor.kt'
+      - 'app/src/test/java/vn/trolyai/app/AlphaFacePreprocessorTest.kt'
+      - 'app/src/test/java/vn/trolyai/app/AlphaFacePostprocessorTest.kt'
 
 permissions:
   contents: read
