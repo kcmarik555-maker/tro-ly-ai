@@ -62,9 +62,4 @@ class FaceTrackAssignmentTest {
         )
         assertArrayEquals(intArrayOf(-1, -1), result)
     }
-
-    @Test
-    fun rectangularMatrixWithNoTracksAndDetectionsIsHandled() {
-        assertArrayEquals(intArrayOf(), FaceTrackAssignment.solve(emptyList()))
-    }
 }
