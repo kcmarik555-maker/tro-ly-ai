@@ -183,7 +183,7 @@ jobs:
           report["runtime_smoke_test"] = summary
           with open("alphaface-graph-report.json", "w", encoding="utf-8") as file:
               json.dump(report, file, ensure_ascii=False, indent=2)
-              file.write("\\n")
+              file.write("\n")
           PY
       - name: Upload ONNX graph report
         uses: actions/upload-artifact@v4
