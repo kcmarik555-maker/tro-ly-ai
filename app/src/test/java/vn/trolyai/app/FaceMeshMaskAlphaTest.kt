@@ -119,6 +119,25 @@ class FaceMeshMaskAlphaTest {
         )
     }
 
+
+    @Test
+    fun rejectsCollinearOverlappingNonAdjacentEdges() {
+        val a = FaceAlignment.Point(0f, 0f)
+        val b = FaceAlignment.Point(4f, 0f)
+        val c = FaceAlignment.Point(2f, 0f)
+        val d = FaceAlignment.Point(6f, 0f)
+        assertTrue(FaceMeshMaskAlpha.segmentsIntersect(a, b, c, d))
+    }
+
+    @Test
+    fun acceptsDisjointCollinearEdges() {
+        val a = FaceAlignment.Point(0f, 0f)
+        val b = FaceAlignment.Point(2f, 0f)
+        val c = FaceAlignment.Point(3f, 0f)
+        val d = FaceAlignment.Point(5f, 0f)
+        assertTrue(!FaceMeshMaskAlpha.segmentsIntersect(a, b, c, d))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsIncompleteMesh() {
         FaceMeshMaskAlpha.create(
