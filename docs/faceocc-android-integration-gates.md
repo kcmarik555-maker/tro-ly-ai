@@ -127,8 +127,8 @@ or alter any existing swap pipeline.
 - This is not yet a production crop path: the canonical MAT values are
   bundled in a pinned Kotlin source asset and the alignment adapter has a
   default overload using them. Image resampling parity, reflected-border and
-  blur parity, and real-image overlay comparisons still need validation. The mask warp
-  is also experimental and not yet pipeline-integrated.
+  blur parity, and real-image overlay comparisons still need validation. The mask warp is
+  also experimental and not yet pipeline-integrated.
 
 
 ## Experimental segmentation-mask warper added
@@ -157,5 +157,5 @@ or alter any existing swap pipeline.
 - This is an experimental Kotlin approximation, not yet pixel-identical to
   OpenCV/Pillow. OpenCV's interpolation lookup/rounding and Pillow's nearest
   mask resampling still require fixture-based parity tests against the pinned
-  upstream implementation. The exact 3D MAT template values are now bundled;
+  upstream implementation. The exact 3D MAT template values are now bundled.
 - The crop warper is not connected to the active AlphaFace or video pipeline.
