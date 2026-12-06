@@ -56,7 +56,28 @@ class FaceAlignmentTest {
         }
     }
 
-    @Test fun defaultRansacThresholdMatchesFaceFusionPermissiveCropTolerance() {
+    @Test fun rejectsModeratelyDisplacedLandmarkInsteadOfFittingAllFive() {
+        val source = listOf(
+            FaceAlignment.Point(20f, 20f), FaceAlignment.Point(80f, 20f),
+            FaceAlignment.Point(50f, 55f), FaceAlignment.Point(30f, 90f),
+            FaceAlignment.Point(70f, 90f)
+        )
+        val expected = source.map {
+            FaceAlignment.Point(it.x * 1.4f + 12f, it.y * 1.4f - 8f)
+        }.toMutableList()
+        // A 55px crop-space displacement was previously hidden by the 100px
+        // threshold, pulling the fitted alignment away from four good points.
+        expected[2] = FaceAlignment.Point(expected[2].x + 55f, expected[2].y - 11f)
+
+        val matrix = FaceAlignment.estimateSimilarityRobust(source, expected)
+        for (index in listOf(0, 1, 3, 4)) {
+            val actual = matrix.map(source[index])
+            assertEquals(expected[index].x, actual.x, 1e-3f)
+            assertEquals(expected[index].y, actual.y, 1e-3f)
+        }
+    }
+
+    @Test fun defaultRansacThresholdKeepsOrdinaryLandmarkJitter() {
         val source = listOf(
             FaceAlignment.Point(20f, 20f), FaceAlignment.Point(80f, 20f),
             FaceAlignment.Point(50f, 55f), FaceAlignment.Point(30f, 90f),
