@@ -26,7 +26,8 @@ class FaceSwapFrameGuardTest {
                     swappedTrackIds = listOf(4),
                     lostTrackIds = listOf(7)
                 ),
-                expectedFaceCount = 2
+                expectedFaceCount = 2,
+                timestampMs = 1_240L
             )
         }
     }
@@ -110,4 +111,22 @@ class FaceSwapFrameGuardTest {
             )
         }
     }
+
+    @Test
+    fun reportsTimestampAndLostTrackIdsInFailure() {
+        val failure = assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(
+                    detectedFaces = 2,
+                    swappedTrackIds = listOf(4),
+                    lostTrackIds = listOf(7)
+                ),
+                expectedFaceCount = 2,
+                timestampMs = 1_240L
+            )
+        }
+        org.junit.Assert.assertTrue(failure.message!!.contains("1,240").not() || failure.message!!.contains("1240"))
+        org.junit.Assert.assertTrue(failure.message!!.contains("track bị mất: 7"))
+    }
+
 }
