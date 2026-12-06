@@ -75,6 +75,7 @@ internal class AlphaFaceVideoFrameProcessor(
     private var nextTrackId = 0
     private var initialized = false
     private var closed = false
+    private var lastFrameTimestampMs: Long? = null
 
     init {
         require(!sourceBitmap.isRecycled && sourceBitmap.width > 0 && sourceBitmap.height > 0) {
@@ -148,6 +149,7 @@ internal class AlphaFaceVideoFrameProcessor(
         require(selectedTargetIndices.isNotEmpty() && selectedTargetIndices.size <= maxTrackedFaces) {
             "Chọn từ 1 đến $maxTrackedFaces khuôn mặt đích trên khung hình đầu tiên."
         }
+        require(timestampMs >= 0L) { "Timestamp khung hình đầu tiên không hợp lệ." }
         validateFrame(frameBgr)
         val detections = detect(frameBgr)
         val invalid = selectedTargetIndices.filter { it !in detections.indices }
@@ -170,6 +172,7 @@ internal class AlphaFaceVideoFrameProcessor(
                 nextTrackId++
             }
             initialized = true
+            lastFrameTimestampMs = timestampMs
             return swapTracked(frameBgr, detections, timestampMs, initialDetectionEmbeddings)
         } finally {
             // The track owns its own embedding; temporary association copies do not.
@@ -182,9 +185,12 @@ internal class AlphaFaceVideoFrameProcessor(
     fun processFrame(frameBgr: Mat, timestampMs: Long): FrameResult {
         check(!closed) { "Video frame processor đã đóng." }
         check(initialized) { "Phải chọn khuôn mặt đích ở khung hình đầu tiên." }
+        FaceTrackTimestampPolicy.requireNonDecreasing(lastFrameTimestampMs, timestampMs)
         validateFrame(frameBgr)
         val detections = detect(frameBgr)
-        return swapTracked(frameBgr, detections, timestampMs)
+        val result = swapTracked(frameBgr, detections, timestampMs)
+        lastFrameTimestampMs = timestampMs
+        return result
     }
 
     private fun swapTracked(
