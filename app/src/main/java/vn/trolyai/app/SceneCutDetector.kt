@@ -1,31 +1,27 @@
 package vn.trolyai.app
 
-import kotlin.math.abs
-
 /**
- * Conservative cut detector over a small grayscale frame signature.
+ * Conservative scene-cut detector over a sparse grayscale frame signature.
  *
- * It is intentionally fail-closed: a detected cut stops the export so tracks
- * selected in the previous shot cannot be assigned to faces in a new shot.
- * It does not attempt to identify or carry identities across scene boundaries.
+ * Pixel-wise differences alone are deliberately not treated as a cut: camera
+ * motion and moving subjects can rearrange sample values while the scene's
+ * luminance distribution remains similar. A cut requires both a substantial
+ * mean-luma change and a histogram change.
  */
 internal class SceneCutDetector(
     private val meanDifferenceThreshold: Float = 0.36f,
-    private val histogramDistanceThreshold: Float = 0.32f,
-    private val hardDifferenceThreshold: Float = 0.58f
+    private val histogramDistanceThreshold: Float = 0.32f
 ) {
     private var previous: IntArray? = null
 
     init {
         require(meanDifferenceThreshold in 0f..1f)
         require(histogramDistanceThreshold in 0f..1f)
-        require(hardDifferenceThreshold in 0f..1f)
-        require(hardDifferenceThreshold >= meanDifferenceThreshold)
     }
 
     /**
-     * Returns true when the new signature is sufficiently different to be
-     * treated as a scene cut. Signatures contain 8-bit luma samples.
+     * Returns true when the signature distribution changes sharply enough to
+     * stop export. Signatures contain 8-bit luma samples.
      */
     fun observe(lumaSamples: IntArray): Boolean {
         require(lumaSamples.isNotEmpty()) { "Scene signature cannot be empty." }
@@ -40,16 +36,15 @@ internal class SceneCutDetector(
 
         var absoluteDifference = 0L
         for (index in old.indices) {
-            absoluteDifference += abs(old[index] - lumaSamples[index]).toLong()
+            absoluteDifference += kotlin.math.abs(old[index] - lumaSamples[index]).toLong()
         }
         val meanDifference = absoluteDifference.toFloat() / (old.size * 255f)
         val histogramDistance = chiSquareHistogramDistance(old, lumaSamples)
-        val isCut = meanDifference >= hardDifferenceThreshold ||
-            (meanDifference >= meanDifferenceThreshold &&
-                histogramDistance >= histogramDistanceThreshold)
+        val isCut = meanDifference >= meanDifferenceThreshold &&
+            histogramDistance >= histogramDistanceThreshold
 
-        // Do not replace the baseline on a cut: the caller is expected to stop
-        // the export, not silently begin tracking a different scene.
+        // Do not replace the baseline on a cut: the caller stops export rather
+        // than silently beginning a new identity-tracking segment.
         if (!isCut) previous = lumaSamples.copyOf()
         return isCut
     }
