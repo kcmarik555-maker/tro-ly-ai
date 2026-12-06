@@ -1144,6 +1144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             latestFaceSwapVideoOutputPath = null
+            post("onFaceSwapVideoProgress", "0")
             faceSwapVideoSwapPreparationCancelled = false
             faceSwapVideoSwapPreparing = true
             post("onFaceSwapVideoStatus", if (gifUri != null)
@@ -1194,6 +1195,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val ownedProcessor = processor!!
                         processor = null
                         val result = transcoder.transcode(gifUri, ownedProcessor, targetIndices) { done, total ->
+                            val percent = (done * 100L / total.coerceAtLeast(1)).toInt()
+                            post("onFaceSwapVideoProgress", percent.toString())
                             if (done % 5 == 0 || done == total) {
                                 post("onFaceSwapVideoStatus", "Đang hoán đổi GIF: $done/$total khung hình...")
                             }
@@ -1215,7 +1218,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         activeFaceSwapVideoPipeline = pipeline
                         val ownedProcessor = processor!!
                         processor = null
-                        val result = pipeline!!.process(request, ownedProcessor, targetIndices)
+                        val result = pipeline!!.process(request, ownedProcessor, targetIndices) { percent ->
+                            post("onFaceSwapVideoProgress", percent.toString())
+                        }
                         outputFile = result.outputFile
                         decodedFrames = result.decodedFrames
                         lastPresentationTimeUs = result.lastPresentationTimeUs
