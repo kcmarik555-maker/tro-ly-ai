@@ -69,6 +69,20 @@ internal object FaceOccAlignment {
      * mean-face template to five 2D landmarks, then use
      * s=(||R1||+||R2||)/2 and scale=116/s to centre the 256px crop.
      */
+    /** Uses the pinned canonical FaceOcc mean-face asset bundled with the app. */
+    fun estimate(
+        sourceTopLeft: List<Point2>,
+        imageHeight: Int,
+        targetSize: Int = 256,
+        referenceScale: Double = 116.0
+    ): Matrix2x3 = estimate(
+        sourceTopLeft = sourceTopLeft,
+        meanFace3d = FaceOccCanonicalTemplate.meanFace5,
+        imageHeight = imageHeight,
+        targetSize = targetSize,
+        referenceScale = referenceScale
+    )
+
     fun estimate(
         sourceTopLeft: List<Point2>,
         meanFace3d: List<Point3>,
