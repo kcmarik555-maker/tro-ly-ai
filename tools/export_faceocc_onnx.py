@@ -6,7 +6,8 @@ Canonical HF checkpoint revision: mertakin/FaceOcc@056d92f
 
 The exported graph accepts ImageNet-normalized RGB float32 NCHW tensors.
 The Android FaceOccPreprocessor performs the same normalization before inference.
-No checkpoint is downloaded by this script; pass a separately verified file.
+No checkpoint is downloaded by this script; pass a separately verified file and
+its independently obtained SHA-256. Hash verification is mandatory.
 """
 from __future__ import annotations
 
@@ -72,7 +73,7 @@ def main() -> None:
     parser.add_argument("--opset", type=int, default=17)
     parser.add_argument("--atol", type=float, default=1e-4)
     parser.add_argument("--rtol", type=float, default=1e-4)
-    parser.add_argument("--expected-checkpoint-sha256", type=str)
+    parser.add_argument("--expected-checkpoint-sha256", required=True, type=str)
     args = parser.parse_args()
 
     if not args.checkpoint.is_file():
@@ -84,18 +85,17 @@ def main() -> None:
     if args.atol < 0 or args.rtol < 0:
         raise SystemExit("Tolerances must be non-negative.")
 
+    expected_digest = args.expected_checkpoint_sha256.lower()
+    if len(expected_digest) != 64 or any(
+        character not in "0123456789abcdef" for character in expected_digest
+    ):
+        raise SystemExit("Expected checkpoint SHA-256 must be 64 hexadecimal characters.")
     checkpoint_digest = sha256(args.checkpoint)
-    if args.expected_checkpoint_sha256:
-        expected_digest = args.expected_checkpoint_sha256.lower()
-        if len(expected_digest) != 64 or any(
-            character not in "0123456789abcdef" for character in expected_digest
-        ):
-            raise SystemExit("Expected checkpoint SHA-256 must be 64 hexadecimal characters.")
-        if checkpoint_digest != expected_digest:
-            raise SystemExit(
-                "Checkpoint SHA-256 mismatch: "
-                f"expected {expected_digest}, got {checkpoint_digest}."
-            )
+    if checkpoint_digest != expected_digest:
+        raise SystemExit(
+            "Checkpoint SHA-256 mismatch: "
+            f"expected {expected_digest}, got {checkpoint_digest}."
+        )
 
     torch.set_num_threads(1)
     model = build_model()
@@ -152,11 +152,11 @@ def main() -> None:
 
     max_abs = float(np.max(np.abs(actual - reference)))
     print(f"checkpoint_sha256={checkpoint_digest}")
-    print(f"checkpoint_hash_verified={args.expected_checkpoint_sha256 is not None}")
+    print("checkpoint_hash_verified=True")
     print(f"onnx_sha256={sha256(args.output)}")
     print(f"onnx_bytes={args.output.stat().st_size}")
     print("input=input [1,3,256,256] float32 ImageNet-normalized RGB")
-    print(f"output= logits [1,1,256,256] float32")
+    print("output=logits [1,1,256,256] float32")
     print(f"opset={args.opset}")
     print(f"pytorch_onnx_max_abs_error={max_abs:.9g}")
     print(f"parity_atol={args.atol} parity_rtol={args.rtol}")
