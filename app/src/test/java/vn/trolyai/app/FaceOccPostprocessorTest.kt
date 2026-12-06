@@ -6,12 +6,12 @@ import org.junit.Test
 
 class FaceOccPostprocessorTest {
     @Test
-    fun convertsZeroLogitToHalfProbabilityAndVisibleMask() {
+    fun zeroLogitMatchesCanonicalStrictThresholdAsNotVisible() {
         val logits = FloatArray(FaceOccPostprocessor.MASK_ELEMENTS)
         val probabilities = FaceOccPostprocessor.probabilitiesFromLogits(logits)
         val mask = FaceOccPostprocessor.visibleMaskFromLogits(logits)
         assertEquals(0.5f, probabilities[0], 0.000001f)
-        assertEquals(255, mask[0].toInt() and 0xff)
+        assertEquals(0, mask[0].toInt() and 0xff)
     }
 
     @Test

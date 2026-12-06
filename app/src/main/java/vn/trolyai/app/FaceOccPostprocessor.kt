@@ -33,7 +33,7 @@ internal object FaceOccPostprocessor {
         }
         val probabilities = probabilitiesFromLogits(logits)
         return ByteArray(MASK_ELEMENTS) { index ->
-            if (probabilities[index] >= probabilityThreshold) 0xff.toByte() else 0
+            if (probabilities[index] > probabilityThreshold) 0xff.toByte() else 0
         }
     }
 

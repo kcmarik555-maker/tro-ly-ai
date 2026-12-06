@@ -13,7 +13,7 @@ Canonical public model contract (FaceOcc v1.0.0):
 - Convert pixels to [0, 1], then ImageNet-normalize:
   mean [0.485, 0.456, 0.406], std [0.229, 0.224, 0.225].
 - One-channel 256 x 256 visible-face logits.
-- Logit >= 0 is equivalent to probability >= 0.5.
+- Canonical evaluation uses the strict comparison `logit > 0` (equivalent to probability > 0.5); a zero logit is background.
 - Checkpoint is distributed as SafeTensors, not ONNX.
 - The visible-face target is 1; background and occluder are 0.
 
@@ -88,7 +88,7 @@ or alter any existing swap pipeline.
 ## Current status
 
 - Input adapter: experimental, not pipeline-integrated.
-- Output adapter: experimental, not pipeline-integrated.
+- Output adapter: experimental, not pipeline-integrated; threshold follows the upstream strict `logit > 0` comparison.
 - ONNX conversion: not yet performed.
 - Model parity validation: not yet performed.
 - Redmi K40 Gaming validation: not yet performed.
