@@ -109,7 +109,7 @@ def main() -> None:
     print(f"checkpoint_sha256={sha256(args.checkpoint)}")
     print(f"onnx_sha256={sha256(args.output)}")
     print(f"onnx_bytes={args.output.stat().st_size}")
-    print(f"input= input [1,3,256,256] float32 ImageNet-normalized RGB")
+    print("input=input [1,3,256,256] float32 ImageNet-normalized RGB")
     print(f"output= logits [1,1,256,256] float32")
     print(f"opset={args.opset}")
     print(f"pytorch_onnx_max_abs_error={max_abs:.9g}")
