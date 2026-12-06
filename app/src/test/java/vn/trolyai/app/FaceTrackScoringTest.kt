@@ -90,4 +90,33 @@ class FaceTrackScoringTest {
         assertTrue(identical!! in 0f..1f)
         assertNull(opposite)
     }
+
+    @Test
+    fun distantSimilarFaceDoesNotMakeNearbyCandidateAmbiguous() {
+        val nearby = floatArrayOf(15f, 12f, 115f, 112f)
+        val distant = floatArrayOf(500f, 500f, 600f, 600f)
+        val scores = FaceTrackScoring.scoreCandidates(
+            sameBox,
+            listOf(nearby, distant),
+            listOf(0.45f, 0.44f),
+            minimumSimilarity = 0.18f,
+            minimumMargin = 0.05f
+        )
+        assertNotNull(scores[0])
+        assertNull(scores[1])
+    }
+
+    @Test
+    fun twoMotionPlausibleSimilarFacesRemainAmbiguous() {
+        val first = floatArrayOf(12f, 10f, 112f, 110f)
+        val second = floatArrayOf(14f, 11f, 114f, 111f)
+        val scores = FaceTrackScoring.scoreCandidates(
+            sameBox,
+            listOf(first, second),
+            listOf(0.82f, 0.80f),
+            minimumSimilarity = 0.18f,
+            minimumMargin = 0.05f
+        )
+        assertTrue(scores.all { it == null })
+    }
 }
