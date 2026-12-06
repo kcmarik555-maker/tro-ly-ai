@@ -1,0 +1,95 @@
+# FaceOcc Android integration gates
+
+## Decision
+
+FaceOcc is an experimental visible-face segmentation candidate, not an enabled
+production dependency. Do not download its weights into the APK or invoke it
+from the image/video/GIF swap pipelines until every gate below is satisfied.
+
+Canonical public model contract (FaceOcc v1.0.0):
+
+- U-Net with ResNet18 encoder.
+- RGB input, 256 x 256.
+- Convert pixels to [0, 1], then ImageNet-normalize:
+  mean [0.485, 0.456, 0.406], std [0.229, 0.224, 0.225].
+- One-channel 256 x 256 visible-face logits.
+- Logit >= 0 is equivalent to probability >= 0.5.
+- Checkpoint is distributed as SafeTensors, not ONNX.
+- The visible-face target is 1; background and occluder are 0.
+
+References:
+- Model card: https://huggingface.co/mertakin/FaceOcc
+- Implementation: https://github.com/mertakinstd/FaceOcc
+- Original paper: https://arxiv.org/abs/2201.08425
+
+The software release identifies an MIT license, but this does not grant rights
+to redistribute third-party datasets, pretrained resources, or artifacts.
+Preserve upstream attribution and review every artifact's terms separately.
+
+## Current app compatibility
+
+The Android app already has ONNX Runtime and a reusable OnnxModelSession.
+That helper supports a single named FLOAT input and named FLOAT output copying,
+and can prefer NNAPI with CPU fallback. Its provider description is not proof
+that the graph actually executes on GPU/NPU.
+
+This change adds only experimental input/output adapters and JVM unit tests.
+It does not add model weights, convert the checkpoint, create an ONNX session,
+or alter any existing swap pipeline.
+
+## Required gates before integration
+
+1. **Reproducible conversion**
+   - Pin the exact upstream repository commit and model artifact revision.
+   - Load the SafeTensors checkpoint with the canonical architecture.
+   - Export a fixed-shape ONNX graph with input [1,3,256,256] and output
+     [1,1,256,256] (or explicitly document any verified exporter variation).
+   - Record source revision, weight SHA-256, exporter versions, ONNX opset,
+     ONNX file SHA-256, and conversion command.
+   - Compare PyTorch and ONNX logits on a fixed, licensed validation corpus.
+     Require a documented numerical tolerance and no NaN/Inf values.
+
+2. **Preprocessing and alignment**
+   - Confirm RGB channel order, ImageNet normalization, resize/crop, and
+     landmark alignment against the canonical FaceOcc inference path.
+   - Do not assume the app's AlphaFace 256 crop is geometrically equivalent.
+   - Compare masks on unoccluded faces and on hands, glasses, masks, scarves,
+     microphones, profile poses, and low-light samples.
+
+3. **Runtime and device**
+   - Benchmark cold session creation, warm inference median/P95, peak memory,
+     thermal behavior, and frame throughput on the Redmi K40 Gaming / Dimensity
+     1200.
+   - Test NNAPI and CPU separately. Record actual provider placement where
+     observable; do not label a session GPU-accelerated based only on NNAPI
+     preference.
+   - Test sustained video runs, cancellation, and resource cleanup.
+
+4. **Temporal and compositing safety**
+   - Treat the output as a visible-face mask, not a face detector, identity
+     verifier, or occluder classifier.
+   - Preserve hands/objects in front of the face by suppressing replacement in
+     predicted occluded regions.
+   - Stabilize masks across frames without carrying stale masks across track
+     loss or scene cuts.
+   - Validate mask boundaries, feathering, pose changes, and A/V timing.
+   - If mask confidence or alignment is uncertain, do not silently guess; retain
+     the conservative export guard.
+
+5. **Release and licensing**
+   - Keep model download user-initiated, app-private, HTTPS-only, and
+     SHA-256-pinned.
+   - Include required MIT notice and FaceOcc paper attribution if distributed.
+   - Review all separately licensed datasets and upstream assets; do not bundle
+     training data.
+   - Only enable the feature after unit tests, model parity tests, APK build,
+     and real-device visual/performance validation pass.
+
+## Current status
+
+- Input adapter: experimental, not pipeline-integrated.
+- Output adapter: experimental, not pipeline-integrated.
+- ONNX conversion: not yet performed.
+- Model parity validation: not yet performed.
+- Redmi K40 Gaming validation: not yet performed.
+- Production feature flag: disabled / absent.
