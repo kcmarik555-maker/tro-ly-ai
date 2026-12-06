@@ -45,6 +45,25 @@ FaceFusion 3.9.0 face_helper.py calls OpenCV estimateAffinePartial2D with method
 
 The Android default is now 100 crop pixels to match the upstream tolerance. The estimator remains a deterministic Kotlin approximation, not bit-for-bit OpenCV RANSAC; numerical parity still requires comparing affine matrices on the same landmark fixtures. A regression test verifies that modest landmark jitter is retained while a gross displaced landmark is rejected.
 
+## Per-track temporal alpha-mask stabilization
+
+- The video frame processor now keeps a `FaceMaskTemporalSmoother` per
+  selected face track and applies it to the crop-aligned Face Mesh alpha mask
+  immediately before compositing.
+- Small per-pixel fluctuations are blended to reduce edge shimmer. Large
+  changes are accepted immediately, so a newly appearing occluder does not
+  leave a long-lived translucent trail.
+- Mask history resets when a track is lost, a mask cannot be generated, or
+  the track is released. This avoids carrying stale alpha geometry through
+  occlusion gaps or track reassociation.
+- JVM tests cover first-frame pass-through/copy isolation, small jitter,
+  abrupt occlusion changes, track-gap reset, dimension changes, and empty
+  masks.
+- This stabilizes the existing Face Mesh mask only. It does not activate
+  FaceOcc; FaceOcc inference, mask parity, and real-device performance gates
+  remain open. The smoothing constants still require visual calibration on
+  consented video footage before release.
+
 ## Release status
 
 This review narrows the implementation contract and identifies the next quality work. It does not certify model inference, visual quality, device performance, or APK readiness.
