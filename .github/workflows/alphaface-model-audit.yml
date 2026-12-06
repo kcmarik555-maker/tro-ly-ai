@@ -35,6 +35,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Test AlphaFace ONNX inspection contract
+        run: python -m unittest discover -s tools -p 'test_*.py' -v
+
       - name: Download pinned FaceFusion AlphaFace model
         env:
           MODEL_URL: https://huggingface.co/facefusion/models-3.9.0/resolve/d7d7b8ae2d3dda1ac514df46c01881f0f220b192/alphaface_256.onnx
@@ -49,7 +52,7 @@ jobs:
 
       - name: Inspect actual graph and write report
         run: |
-          python tools/inspect_alphaface_onnx.py alphaface_256.onnx --output alphaface-graph-report.json
+          python tools/inspect_alphaface_onnx.py alphaface_256.onnx --validate-android-contract --output alphaface-graph-report.json
           python - <<'PY'
           import json
           report = json.load(open("alphaface-graph-report.json", encoding="utf-8"))
