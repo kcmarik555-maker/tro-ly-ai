@@ -55,6 +55,15 @@ or alter any existing swap pipeline.
 2. **Preprocessing and alignment**
    - Confirm RGB channel order, ImageNet normalization, resize/crop, and
      landmark alignment against the canonical FaceOcc inference path.
+   - Upstream `face_align/align.py` reduces 68 landmarks to five points,
+     fits a similarity transform to its bundled 3D mean-face template using
+     `POS`, and uses `scale = 116 / s` to place the face in a 256x256 crop.
+     Its border handling reflects pixels and blurs the padded region.
+   - The app currently uses `FaceAlignment.arcFace128Template` with SCRFD's
+     five landmarks. These are not interchangeable just because both use five
+     points: their target templates and resulting crop geometry differ.
+     A dedicated FaceOcc alignment adapter must reproduce the upstream 3D
+     template and POS transform, then pass crop/landmark overlay comparisons.
    - Do not assume the app's AlphaFace 256 crop is geometrically equivalent.
    - Compare masks on unoccluded faces and on hands, glasses, masks, scarves,
      microphones, profile poses, and low-light samples.
