@@ -15,6 +15,17 @@ class FaceOccPostprocessorTest {
     }
 
     @Test
+    fun tinyPositiveLogitRemainsVisibleDespiteFloatProbabilityRounding() {
+        val logits = FloatArray(FaceOccPostprocessor.MASK_ELEMENTS)
+        logits[0] = Float.MIN_VALUE
+        logits[1] = -Float.MIN_VALUE
+        val probabilities = FaceOccPostprocessor.probabilitiesFromLogits(logits)
+        assertEquals(0.5f, probabilities[0], 0f)
+        assertEquals(255, FaceOccPostprocessor.visibleMaskFromLogits(logits)[0].toInt() and 0xff)
+        assertEquals(0, FaceOccPostprocessor.visibleMaskFromLogits(logits)[1].toInt() and 0xff)
+    }
+
+    @Test
     fun separatesVisibleAndOccludedPixelsAtHalfThreshold() {
         val logits = FloatArray(FaceOccPostprocessor.MASK_ELEMENTS)
         logits[0] = 4f
@@ -22,6 +33,14 @@ class FaceOccPostprocessorTest {
         val mask = FaceOccPostprocessor.visibleMaskFromLogits(logits)
         assertEquals(255, mask[0].toInt() and 0xff)
         assertEquals(0, mask[1].toInt() and 0xff)
+    }
+
+    @Test
+    fun thresholdEndpointsHaveMathematicallyStrictBehavior() {
+        val logits = FloatArray(FaceOccPostprocessor.MASK_ELEMENTS)
+        logits[0] = 1f
+        assertEquals(255, FaceOccPostprocessor.visibleMaskFromLogits(logits, 0f)[0].toInt() and 0xff)
+        assertEquals(0, FaceOccPostprocessor.visibleMaskFromLogits(logits, 1f)[0].toInt() and 0xff)
     }
 
     @Test
@@ -38,6 +57,9 @@ class FaceOccPostprocessorTest {
     fun rejectsWrongOutputSize() {
         assertThrows(IllegalArgumentException::class.java) {
             FaceOccPostprocessor.probabilitiesFromLogits(FloatArray(10))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceOccPostprocessor.visibleMaskFromLogits(FloatArray(10))
         }
     }
 

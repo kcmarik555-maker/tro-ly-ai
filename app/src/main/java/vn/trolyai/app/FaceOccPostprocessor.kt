@@ -28,12 +28,25 @@ internal object FaceOccPostprocessor {
         logits: FloatArray,
         probabilityThreshold: Float = 0.5f
     ): ByteArray {
+        require(logits.size == MASK_ELEMENTS) {
+            "FaceOcc phải trả về đúng 256×256 logits."
+        }
         require(probabilityThreshold.isFinite() && probabilityThreshold in 0f..1f) {
             "Ngưỡng mặt nạ FaceOcc phải nằm trong khoảng [0, 1]."
         }
-        val probabilities = probabilitiesFromLogits(logits)
+        // Compare in logit space. Converting tiny positive logits to Float
+        // probabilities can round them to exactly 0.5f and violate the
+        // canonical strict logit > 0 decision at the boundary.
+        val logitThreshold = when (probabilityThreshold) {
+            0f -> Double.NEGATIVE_INFINITY
+            1f -> Double.POSITIVE_INFINITY
+            else -> kotlin.math.ln(probabilityThreshold.toDouble()) -
+                kotlin.math.ln1p(-probabilityThreshold.toDouble())
+        }
         return ByteArray(MASK_ELEMENTS) { index ->
-            if (probabilities[index] > probabilityThreshold) 0xff.toByte() else 0
+            val logit = logits[index]
+            require(logit.isFinite()) { "FaceOcc logits chứa giá trị không hữu hạn." }
+            if (logit.toDouble() > logitThreshold) 0xff.toByte() else 0
         }
     }
 
