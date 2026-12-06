@@ -193,6 +193,28 @@ internal class AlphaFaceVideoFrameProcessor(
         timestampMs: Long,
         precomputedDetectionEmbeddings: Map<Int, FloatArray> = emptyMap()
     ): FrameResult {
+        // Expire stale identities BEFORE ArcFace/Hungarian association. If this
+        // runs after matching, a face returning after the 1s retention window
+        // could revive its old track merely because its embedding is similar.
+        val expiredBeforeAssociation = tracks.values.filter { track ->
+            TrackOcclusionPolicy.shouldExpire(
+                missedFrames = track.missedFrames,
+                lastSeenTimestampMs = track.lastSeenTimestampMs,
+                currentTimestampMs = timestampMs,
+                maxMissedFrames = MAX_MISSED_FRAMES,
+                maxGapMs = MAX_MISSED_DURATION_MS
+            )
+        }.map { it.id }
+        expiredBeforeAssociation.forEach { trackId ->
+            tracks.remove(trackId)?.let { expiredTrack ->
+                expiredTrack.embedding.fill(0f)
+                expiredTrack.colorSmoother.reset()
+                expiredTrack.maskSmoother.reset()
+                expiredTrack.landmarks = emptyList()
+                expiredTrack.meshLandmarks = null
+            }
+        }
+
         val meshFaces = try {
             faceMeshAnalyzer?.analyze(frameBgr, timestampMs).orEmpty()
         } catch (failure: Exception) {
