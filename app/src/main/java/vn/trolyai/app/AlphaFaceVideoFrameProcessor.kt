@@ -72,6 +72,7 @@ internal class AlphaFaceVideoFrameProcessor(
     // guarded initialization block so every later failure can close MediaPipe.
     private var faceMeshAnalyzer: FaceLandmarkVideoAnalyzer? = null
     private val tracks = linkedMapOf<Int, Track>()
+    private val sceneCutDetector = SceneCutDetector()
     private var nextTrackId = 0
     private var initialized = false
     private var closed = false
@@ -151,6 +152,7 @@ internal class AlphaFaceVideoFrameProcessor(
         }
         require(timestampMs >= 0L) { "Timestamp khung hình đầu tiên không hợp lệ." }
         validateFrame(frameBgr)
+        sceneCutDetector.observe(sampleSceneLuma(frameBgr))
         val detections = detect(frameBgr)
         val invalid = selectedTargetIndices.filter { it !in detections.indices }
         require(invalid.isEmpty()) {
@@ -187,6 +189,11 @@ internal class AlphaFaceVideoFrameProcessor(
         check(initialized) { "Phải chọn khuôn mặt đích ở khung hình đầu tiên." }
         FaceTrackTimestampPolicy.requireNonDecreasing(lastFrameTimestampMs, timestampMs)
         validateFrame(frameBgr)
+        if (sceneCutDetector.observe(sampleSceneLuma(frameBgr))) {
+            throw IllegalStateException(
+                "Phát hiện cảnh video đã thay đổi tại $timestampMs ms; đã dừng để tránh ghép nhầm danh tính. Hãy tách video tại điểm chuyển cảnh và chọn lại khuôn mặt."
+            )
+        }
         val detections = detect(frameBgr)
         val result = swapTracked(frameBgr, detections, timestampMs)
         lastFrameTimestampMs = timestampMs
@@ -454,6 +461,32 @@ internal class AlphaFaceVideoFrameProcessor(
         adaptiveMask: ByteArray?
     ) {
         AlphaFaceCompositor.paste(targetBgr, swappedCrop, landmarks, colorSmoother, adaptiveMask)
+    }
+
+    /**
+     * Sample a small, evenly spaced grayscale signature using nine native row
+     * reads per frame rather than allocating/downscaling a full image.
+     */
+    private fun sampleSceneLuma(frame: Mat): IntArray {
+        val sampleColumns = 16
+        val sampleRows = 9
+        val rowBytes = ByteArray(frame.cols() * 3)
+        val samples = IntArray(sampleColumns * sampleRows)
+        var outputIndex = 0
+        for (sampleY in 0 until sampleRows) {
+            val y = sampleY * (frame.rows() - 1) / (sampleRows - 1)
+            val bytesRead = frame.get(y, 0, rowBytes)
+            check(bytesRead >= rowBytes.size) { "Không đọc được dữ liệu khung hình để kiểm tra chuyển cảnh." }
+            for (sampleX in 0 until sampleColumns) {
+                val x = sampleX * (frame.cols() - 1) / (sampleColumns - 1)
+                val offset = x * 3
+                val blue = rowBytes[offset].toInt() and 0xff
+                val green = rowBytes[offset + 1].toInt() and 0xff
+                val red = rowBytes[offset + 2].toInt() and 0xff
+                samples[outputIndex++] = (29 * blue + 150 * green + 77 * red) shr 8
+            }
+        }
+        return samples
     }
 
     private fun validateFrame(frame: Mat) {
