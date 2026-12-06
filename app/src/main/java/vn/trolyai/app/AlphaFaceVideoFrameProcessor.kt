@@ -475,8 +475,8 @@ internal class AlphaFaceVideoFrameProcessor(
         var outputIndex = 0
         for (sampleY in 0 until sampleRows) {
             val y = sampleY * (frame.rows() - 1) / (sampleRows - 1)
-            val bytesRead = frame.get(y, 0, rowBytes)
-            check(bytesRead >= rowBytes.size) { "Không đọc được dữ liệu khung hình để kiểm tra chuyển cảnh." }
+            val elementsRead = frame.get(y, 0, rowBytes)
+            check(elementsRead > 0) { "Không đọc được dữ liệu khung hình để kiểm tra chuyển cảnh." }
             for (sampleX in 0 until sampleColumns) {
                 val x = sampleX * (frame.cols() - 1) / (sampleColumns - 1)
                 val offset = x * 3
