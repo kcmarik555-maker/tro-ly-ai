@@ -44,6 +44,18 @@ class GifFrameTimingTest {
     }
 
     @Test
+    fun rejectsPlainTextGraphicExtensionInsteadOfMisaligningFrameTiming() {
+        val plainText = byteArrayOf(
+            0x21, 0x01, 12,
+            0, 0, 0, 0, 1, 0, 1, 0, 8, 8, 0, 0,
+            0x3b
+        )
+        assertThrows(IOException::class.java) {
+            GifFrameTiming.parse(gif(gce(25) + plainText + image()).inputStream())
+        }
+    }
+
+    @Test
     fun enforcesFrameAndDurationLimits() {
         assertThrows(IOException::class.java) {
             GifFrameTiming.parse(gif(image(), image()).inputStream(), maxFrames = 1)
