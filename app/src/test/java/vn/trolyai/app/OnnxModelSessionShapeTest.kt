@@ -6,6 +6,19 @@ import org.junit.Test
 
 class OnnxModelSessionShapeTest {
     @Test
+    fun acceptsDynamicDimensionsInExpectedContract() {
+        assertTrue(onnxExpectedShapeIsValid(longArrayOf(-1, 3, 256, 256)))
+        assertTrue(onnxExpectedShapeIsValid(longArrayOf(-1, 512)))
+    }
+
+    @Test
+    fun rejectsZeroAndOtherNegativeExpectedDimensions() {
+        assertFalse(onnxExpectedShapeIsValid(longArrayOf(1, 0, 256, 256)))
+        assertFalse(onnxExpectedShapeIsValid(longArrayOf(1, -2, 256, 256)))
+        assertFalse(onnxExpectedShapeIsValid(longArrayOf()))
+    }
+
+    @Test
     fun acceptsStaticAlphaFaceSpatialDimensionsWithDynamicBatch() {
         assertTrue(
             onnxShapeMatches(
