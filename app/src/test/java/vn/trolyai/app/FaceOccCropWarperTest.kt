@@ -49,4 +49,12 @@ class FaceOccCropWarperTest {
             FaceOccCropWarper.warpBgr(4, 4, ByteArray(4 * 4 * 3), shear, 4)
         }
     }
+    @Test
+    fun rejectsTargetDimensionsThatOverflowBufferSize() {
+        val identity = FaceOccAlignment.Matrix2x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+        assertThrows(ArithmeticException::class.java) {
+            FaceOccCropWarper.warpBgr(2, 2, ByteArray(12), identity, Int.MAX_VALUE)
+        }
+    }
+
 }
