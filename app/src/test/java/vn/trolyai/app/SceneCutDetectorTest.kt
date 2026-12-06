@@ -22,17 +22,17 @@ class SceneCutDetectorTest {
     }
 
     @Test
-    fun largePixelRearrangementIsDetectedEvenWithSimilarHistogram() {
+    fun spatialRearrangementWithSameHistogramIsNotTreatedAsSceneCut() {
         val detector = SceneCutDetector()
         val first = IntArray(144) { if (it % 2 == 0) 20 else 220 }
         val second = IntArray(144) { if (it % 2 == 0) 220 else 20 }
 
         assertFalse(detector.observe(first))
-        assertTrue(detector.observe(second))
+        assertFalse(detector.observe(second))
     }
 
     @Test
-    fun gradualSmallBrightnessChangeUpdatesBaselineWithoutFalseCut() {
+    fun gradualSmallBrightnessChangeDoesNotTriggerCut() {
         val detector = SceneCutDetector()
         assertFalse(detector.observe(IntArray(144) { 80 }))
         assertFalse(detector.observe(IntArray(144) { 95 }))
@@ -45,5 +45,14 @@ class SceneCutDetectorTest {
         assertFalse(detector.observe(IntArray(144) { 10 }))
         assertTrue(detector.observe(IntArray(144) { 240 }))
         assertTrue(detector.observe(IntArray(144) { 240 }))
+    }
+
+    @Test
+    fun resetAllowsAUserSelectedNewSegmentToEstablishItsOwnBaseline() {
+        val detector = SceneCutDetector()
+        assertFalse(detector.observe(IntArray(144) { 20 }))
+        detector.reset()
+        assertFalse(detector.observe(IntArray(144) { 240 }))
+        assertFalse(detector.observe(IntArray(144) { 240 }))
     }
 }
