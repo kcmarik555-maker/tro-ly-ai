@@ -148,7 +148,7 @@ internal object FaceMeshMaskAlpha {
         return true
     }
 
-    private fun segmentsIntersect(
+    internal fun segmentsIntersect(
         a: FaceAlignment.Point, b: FaceAlignment.Point,
         c: FaceAlignment.Point, d: FaceAlignment.Point
     ): Boolean {
