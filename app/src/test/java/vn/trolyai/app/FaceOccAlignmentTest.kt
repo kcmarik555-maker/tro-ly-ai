@@ -100,7 +100,7 @@ class FaceOccAlignmentTest {
         val source = canonical.map {
             FaceOccAlignment.Point2(210.0 + it.x * 180.0, height - 1.0 - (360.0 + it.y * 180.0))
         }
-        val matrix = FaceOccAlignment.estimate(source, canonical, height)
+        val matrix = FaceOccAlignment.estimate(source, height)
         assertEquals(116.0 / 180.0, matrix.m00, 1e-6)
         assertEquals(0.0, matrix.m01, 0.0)
         assertEquals(0.0, matrix.m10, 0.0)
