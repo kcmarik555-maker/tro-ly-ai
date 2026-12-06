@@ -100,12 +100,61 @@ def inspect_model(model_path: str | Path) -> dict[str, Any]:
     }
 
 
+def validate_android_contract(report: dict[str, Any]) -> None:
+    """Fail if the inspected graph disagrees with the Android AlphaFace adapter."""
+    expected = {
+        "inputs": {
+            "target": (1, [3, 256, 256]),
+            "source": (1, [512]),
+        },
+        "outputs": {
+            "output": (1, [3, 256, 256]),
+        },
+    }
+    for direction, contracts in expected.items():
+        tensors = report[direction]
+        actual = {item["name"]: item for item in tensors}
+        if set(actual) != set(contracts):
+            raise ValueError(
+                f"AlphaFace {direction} names mismatch: "
+                f"expected {sorted(contracts)}, got {sorted(actual)}"
+            )
+        for name, (float_type, tail_shape) in contracts.items():
+            tensor = actual[name]
+            if tensor["element_type"] != float_type:
+                raise ValueError(
+                    f"AlphaFace tensor {name!r} must be FLOAT (1), "
+                    f"got {tensor['element_type']}"
+                )
+            shape = tensor["shape"]
+            if len(shape) != len(tail_shape) + 1 or shape[1:] != tail_shape:
+                raise ValueError(
+                    f"AlphaFace tensor {name!r} shape mismatch: "
+                    f"expected [batch,{','.join(map(str, tail_shape))}], got {shape}"
+                )
+            batch = shape[0]
+            if not (
+                (isinstance(batch, int) and batch > 0)
+                or (isinstance(batch, str) and bool(batch))
+            ):
+                raise ValueError(
+                    f"AlphaFace tensor {name!r} has invalid batch dimension {batch!r}"
+                )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, help="Path to alphaface_256.onnx")
     parser.add_argument("--output", type=Path, help="Optional JSON report path")
+    parser.add_argument(
+        "--validate-android-contract",
+        action="store_true",
+        help="Fail unless real graph names, FLOAT types and shapes match the Android adapter",
+    )
     args = parser.parse_args()
     report = inspect_model(args.model)
+    if args.validate_android_contract:
+        validate_android_contract(report)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
