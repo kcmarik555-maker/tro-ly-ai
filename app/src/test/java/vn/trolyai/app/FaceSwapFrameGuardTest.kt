@@ -18,15 +18,17 @@ class FaceSwapFrameGuardTest {
     }
 
     @Test
-    fun allowsBriefOcclusionWhileTheTrackIsRetained() {
-        FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
-            AlphaFaceVideoFrameProcessor.FrameResult(
-                detectedFaces = 2,
-                swappedTrackIds = listOf(4),
-                lostTrackIds = listOf(7)
-            ),
-            expectedFaceCount = 2
-        )
+    fun rejectsAnyFrameWhereASelectedFaceWasNotSwapped() {
+        assertThrows(IOException::class.java) {
+            FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                AlphaFaceVideoFrameProcessor.FrameResult(
+                    detectedFaces = 2,
+                    swappedTrackIds = listOf(4),
+                    lostTrackIds = listOf(7)
+                ),
+                expectedFaceCount = 2
+            )
+        }
     }
 
     @Test
