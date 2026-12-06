@@ -419,18 +419,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val uri = request?.url ?: return true
                 // Match the complete canonical asset URL; path-only checks can
                 // accidentally admit file URLs with an authority, query or fragment.
-                return uri.toString() !in setOf(
-                    "file:///android_asset/index.html",
-                    "file:///android_asset/face-swap-prototype.html"
-                )
+                return uri.toString() != "file:///android_asset/face-swap-prototype.html"
             }
 
             @Suppress("DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                return url !in setOf(
-                    "file:///android_asset/index.html",
-                    "file:///android_asset/face-swap-prototype.html"
-                )
+                return url != "file:///android_asset/face-swap-prototype.html"
             }
         }
         web.addJavascriptInterface(Bridge(), "Android")
