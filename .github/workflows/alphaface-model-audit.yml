@@ -83,4 +83,3 @@ jobs:
           path: alphaface-graph-report.json
           if-no-files-found: error
           retention-days: 14
-          if-no-files-found: error
