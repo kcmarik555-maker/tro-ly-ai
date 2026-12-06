@@ -46,6 +46,25 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def validate_tensor_contract(value_info: onnx.ValueInfoProto, name: str,
+                            expected_shape: tuple[int, ...]) -> None:
+    if value_info.name != name:
+        raise RuntimeError(f"Expected tensor {name!r}, got {value_info.name!r}.")
+    if value_info.type.WhichOneof("value") != "tensor_type":
+        raise RuntimeError(f"{name} is not a tensor value.")
+    tensor = value_info.type.tensor_type
+    if tensor.elem_type != onnx.TensorProto.FLOAT:
+        raise RuntimeError(f"{name} must be float32, ONNX elem_type={tensor.elem_type}.")
+    dimensions = tuple(
+        dim.dim_value if dim.HasField("dim_value") else None
+        for dim in tensor.shape.dim
+    )
+    if dimensions != expected_shape:
+        raise RuntimeError(
+            f"{name} shape must be {expected_shape}, graph declares {dimensions}."
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", required=True, type=Path)
@@ -53,6 +72,7 @@ def main() -> None:
     parser.add_argument("--opset", type=int, default=17)
     parser.add_argument("--atol", type=float, default=1e-4)
     parser.add_argument("--rtol", type=float, default=1e-4)
+    parser.add_argument("--expected-checkpoint-sha256", type=str)
     args = parser.parse_args()
 
     if not args.checkpoint.is_file():
@@ -63,6 +83,19 @@ def main() -> None:
         raise SystemExit("Use ONNX opset 17 or newer.")
     if args.atol < 0 or args.rtol < 0:
         raise SystemExit("Tolerances must be non-negative.")
+
+    checkpoint_digest = sha256(args.checkpoint)
+    if args.expected_checkpoint_sha256:
+        expected_digest = args.expected_checkpoint_sha256.lower()
+        if len(expected_digest) != 64 or any(
+            character not in "0123456789abcdef" for character in expected_digest
+        ):
+            raise SystemExit("Expected checkpoint SHA-256 must be 64 hexadecimal characters.")
+        if checkpoint_digest != expected_digest:
+            raise SystemExit(
+                "Checkpoint SHA-256 mismatch: "
+                f"expected {expected_digest}, got {checkpoint_digest}."
+            )
 
     torch.set_num_threads(1)
     model = build_model()
@@ -93,10 +126,17 @@ def main() -> None:
     onnx.checker.check_model(graph)
     inputs = graph.graph.input
     outputs = graph.graph.output
-    if len(inputs) != 1 or inputs[0].name != "input":
-        raise RuntimeError("Exported graph does not have the expected named input.")
-    if len(outputs) != 1 or outputs[0].name != "logits":
-        raise RuntimeError("Exported graph does not have the expected named output.")
+    if len(inputs) != 1 or len(outputs) != 1:
+        raise RuntimeError("Exported graph must have exactly one input and one output.")
+    validate_tensor_contract(inputs[0], "input", (1, 3, 256, 256))
+    validate_tensor_contract(outputs[0], "logits", (1, 1, 256, 256))
+    default_opsets = [
+        item.version for item in graph.opset_import if item.domain in ("", "ai.onnx")
+    ]
+    if len(default_opsets) != 1 or default_opsets[0] != args.opset:
+        raise RuntimeError(
+            f"Expected default ONNX opset {args.opset}, graph declares {default_opsets}."
+        )
 
     session = ort.InferenceSession(
         str(args.output), providers=["CPUExecutionProvider"]
@@ -104,12 +144,15 @@ def main() -> None:
     actual = session.run(["logits"], {"input": sample.numpy()})[0]
     if actual.shape != (1, 1, 256, 256):
         raise RuntimeError(f"Unexpected ONNX output shape: {actual.shape}")
+    if actual.dtype != np.float32:
+        raise RuntimeError(f"ONNX output must be float32, got {actual.dtype}.")
     if not np.isfinite(actual).all():
         raise RuntimeError("ONNX output contains NaN or infinity.")
     np.testing.assert_allclose(actual, reference, rtol=args.rtol, atol=args.atol)
 
     max_abs = float(np.max(np.abs(actual - reference)))
-    print(f"checkpoint_sha256={sha256(args.checkpoint)}")
+    print(f"checkpoint_sha256={checkpoint_digest}")
+    print(f"checkpoint_hash_verified={args.expected_checkpoint_sha256 is not None}")
     print(f"onnx_sha256={sha256(args.output)}")
     print(f"onnx_bytes={args.output.stat().st_size}")
     print("input=input [1,3,256,256] float32 ImageNet-normalized RGB")
