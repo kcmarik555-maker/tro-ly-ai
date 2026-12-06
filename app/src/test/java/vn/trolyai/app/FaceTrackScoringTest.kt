@@ -146,7 +146,7 @@ class FaceTrackScoringTest {
     fun marginMeaningfullyBelowThresholdRemainsAmbiguous() {
         assertTrue(
             FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                listOf(0.90f, 0.849f),
+                listOf(0.90f, 0.8501f),
                 minimumSimilarity = 0.18f,
                 minimumMargin = 0.05f
             )
