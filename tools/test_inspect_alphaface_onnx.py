@@ -1,6 +1,51 @@
 import unittest
 
-from tools.inspect_alphaface_onnx import _initializer_consumers, _shape_from_value_info
+from tools.inspect_alphaface_onnx import (
+    _initializer_consumers,
+    _shape_from_value_info,
+    validate_android_contract,
+)
+
+
+class AndroidTensorContractTests(unittest.TestCase):
+    @staticmethod
+    def report():
+        return {
+            "inputs": [
+                {"name": "target", "element_type": 1, "shape": ["batch", 3, 256, 256]},
+                {"name": "source", "element_type": 1, "shape": [1, 512]},
+            ],
+            "outputs": [
+                {"name": "output", "element_type": 1, "shape": ["batch", 3, 256, 256]},
+            ],
+        }
+
+    def test_accepts_static_and_dynamic_batch_dimensions(self):
+        validate_android_contract(self.report())
+
+    def test_rejects_wrong_tensor_names(self):
+        report = self.report()
+        report["inputs"][0]["name"] = "image"
+        with self.assertRaisesRegex(ValueError, "names mismatch"):
+            validate_android_contract(report)
+
+    def test_rejects_non_float_tensor(self):
+        report = self.report()
+        report["inputs"][1]["element_type"] = 6
+        with self.assertRaisesRegex(ValueError, "must be FLOAT"):
+            validate_android_contract(report)
+
+    def test_rejects_wrong_crop_dimensions(self):
+        report = self.report()
+        report["inputs"][0]["shape"] = ["batch", 3, 112, 112]
+        with self.assertRaisesRegex(ValueError, "shape mismatch"):
+            validate_android_contract(report)
+
+    def test_rejects_unknown_batch_dimension(self):
+        report = self.report()
+        report["inputs"][1]["shape"] = [None, 512]
+        with self.assertRaisesRegex(ValueError, "invalid batch"):
+            validate_android_contract(report)
 
 
 class DimensionInspectionTests(unittest.TestCase):
