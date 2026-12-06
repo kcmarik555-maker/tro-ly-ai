@@ -101,45 +101,69 @@ def inspect_model(model_path: str | Path) -> dict[str, Any]:
 
 
 def validate_android_contract(report: dict[str, Any]) -> None:
-    """Fail if the inspected graph disagrees with the Android AlphaFace adapter."""
-    expected = {
-        "inputs": {
-            "target": (1, [3, 256, 256]),
-            "source": (1, [512]),
-        },
-        "outputs": {
-            "output": (1, [3, 256, 256]),
-        },
+    """Fail if the real graph disagrees with AlphaFace's Android tensor adapter."""
+    expected_inputs = {
+        "target": [3, 256, 256],
+        "source": [512],
     }
-    for direction, contracts in expected.items():
-        tensors = report[direction]
-        actual = {item["name"]: item for item in tensors}
-        if set(actual) != set(contracts):
+    inputs = {item["name"]: item for item in report["inputs"]}
+    if set(inputs) != set(expected_inputs):
+        raise ValueError(
+            f"AlphaFace input names mismatch: expected {sorted(expected_inputs)}, "
+            f"got {sorted(inputs)}"
+        )
+
+    for name, tail_shape in expected_inputs.items():
+        tensor = inputs[name]
+        if tensor["element_type"] != 1:
             raise ValueError(
-                f"AlphaFace {direction} names mismatch: "
-                f"expected {sorted(contracts)}, got {sorted(actual)}"
+                f"AlphaFace input {name!r} must be FLOAT (1), "
+                f"got {tensor['element_type']}"
             )
-        for name, (float_type, tail_shape) in contracts.items():
-            tensor = actual[name]
-            if tensor["element_type"] != float_type:
-                raise ValueError(
-                    f"AlphaFace tensor {name!r} must be FLOAT (1), "
-                    f"got {tensor['element_type']}"
-                )
-            shape = tensor["shape"]
-            if len(shape) != len(tail_shape) + 1 or shape[1:] != tail_shape:
-                raise ValueError(
-                    f"AlphaFace tensor {name!r} shape mismatch: "
-                    f"expected [batch,{','.join(map(str, tail_shape))}], got {shape}"
-                )
-            batch = shape[0]
-            if not (
-                (isinstance(batch, int) and batch > 0)
-                or (isinstance(batch, str) and bool(batch))
-            ):
-                raise ValueError(
-                    f"AlphaFace tensor {name!r} has invalid batch dimension {batch!r}"
-                )
+        shape = tensor["shape"]
+        if len(shape) != len(tail_shape) + 1 or shape[1:] != tail_shape:
+            raise ValueError(
+                f"AlphaFace input {name!r} shape mismatch: "
+                f"expected [batch,{','.join(map(str, tail_shape))}], got {shape}"
+            )
+        batch = shape[0]
+        if not (
+            (isinstance(batch, int) and batch > 0)
+            or (isinstance(batch, str) and bool(batch))
+        ):
+            raise ValueError(
+                f"AlphaFace input {name!r} has invalid batch dimension {batch!r}"
+            )
+
+    outputs = {item["name"]: item for item in report["outputs"]}
+    if set(outputs) != {"output"}:
+        raise ValueError(
+            f"AlphaFace output names mismatch: expected ['output'], got {sorted(outputs)}"
+        )
+    output = outputs["output"]
+    if output["element_type"] != 1:
+        raise ValueError(
+            f"AlphaFace output 'output' must be FLOAT (1), got {output['element_type']}"
+        )
+    shape = output["shape"]
+    if len(shape) != 4 or shape[1] != 3:
+        raise ValueError(
+            f"AlphaFace output must be rank-4 NCHW with 3 channels, got {shape}"
+        )
+    batch = shape[0]
+    if not (
+        (isinstance(batch, int) and batch > 0)
+        or (isinstance(batch, str) and bool(batch))
+    ):
+        raise ValueError(f"AlphaFace output has invalid batch dimension {batch!r}")
+    for axis, dimension in zip(("height", "width"), shape[2:]):
+        if not (
+            (isinstance(dimension, int) and dimension > 0)
+            or (isinstance(dimension, str) and bool(dimension))
+        ):
+            raise ValueError(
+                f"AlphaFace output has invalid dynamic {axis} dimension {dimension!r}"
+            )
 
 
 def main() -> int:
