@@ -100,9 +100,13 @@ internal class OnnxModelSession(
         require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
             "Tensor '$name' phải là FLOAT, nhận được ${info.type}."
         }
-        require(info.shape.contentEquals(expectedShape)) {
-            "Tensor '$name' sai shape: cần ${expectedShape.contentToString()}, " +
-                "nhận ${info.shape.contentToString()}."
+        require(info.shape.size == expectedShape.size &&
+            expectedShape.indices.all { index ->
+                expectedShape[index] == -1L || info.shape[index] == expectedShape[index]
+            }
+        ) {
+            "Tensor '$name' sai shape: cần ${expectedShape.contentToString()} " +
+                "(-1 = chiều động), nhận ${info.shape.contentToString()}."
         }
     }
 
