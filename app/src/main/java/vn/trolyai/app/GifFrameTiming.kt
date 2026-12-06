@@ -61,6 +61,9 @@ internal object GifFrameTiming {
                 TRAILER -> trailerFound = true
                 EXTENSION_INTRODUCER -> {
                     when (val label = reader.readUnsignedByte()) {
+                        PLAIN_TEXT_LABEL -> throw IOException(
+                            "GIF chứa Plain Text Extension; hiện chưa hỗ trợ dựng chính xác khung chữ này."
+                        )
                         GRAPHIC_CONTROL_LABEL -> {
                             val blockSize = reader.readUnsignedByte()
                             if (blockSize != 4) throw IOException("Khối Graphic Control Extension sai kích thước.")
@@ -147,6 +150,7 @@ internal object GifFrameTiming {
     private const val MIN_FRAME_DELAY_MS = 10
     private const val EXTENSION_INTRODUCER = 0x21
     private const val GRAPHIC_CONTROL_LABEL = 0xf9
+    private const val PLAIN_TEXT_LABEL = 0x01
     private const val IMAGE_SEPARATOR = 0x2c
     private const val TRAILER = 0x3b
 }
