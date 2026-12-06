@@ -49,13 +49,13 @@ internal object FaceAlignment {
     /**
      * Deterministic RANSAC over all ten two-landmark samples. Each candidate
      * is scored in 256px crop coordinates; the best set (at least three points)
-     * is refit by least squares so one displaced SCRFD landmark cannot skew
-     * the whole face crop or the inverse-warp composite.
+     * is refit by least squares. A 32px residual rejects gross landmark
+     * displacement without treating ordinary detector jitter as an outlier.
      */
     fun estimateSimilarityRobust(
         source: List<Point>,
         target: List<Point>,
-        inlierThresholdPx: Double = 100.0
+        inlierThresholdPx: Double = 32.0
     ): Matrix2x3 {
         require(source.size == 5 && target.size == 5) {
             "RANSAC căn chỉnh cần đúng 5 cặp landmark."
