@@ -13,7 +13,8 @@ internal object FaceSwapFrameGuard {
     @Throws(IOException::class)
     fun requireAllSelectedFacesSwapped(
         result: AlphaFaceVideoFrameProcessor.FrameResult,
-        expectedFaceCount: Int
+        expectedFaceCount: Int,
+        timestampMs: Long? = null
     ) {
         val swapped = result.swappedTrackIds
         val temporarilyLost = result.lostTrackIds
@@ -30,9 +31,12 @@ internal object FaceSwapFrameGuard {
             swapped.size != expectedFaceCount ||
             accountedIds.size != expectedFaceCount
         ) {
+            val timeLabel = timestampMs?.let { " tại ${it} ms" } ?: ""
+            val lostLabel = if (temporarilyLost.isEmpty()) "" else
+                "; track bị mất: ${temporarilyLost.joinToString() }"
             throw IOException(
-                "Không hoán đổi được đầy đủ khuôn mặt đã chọn trong frame " +
-                    "(${swapped.size}/$expectedFaceCount); đã dừng xuất để tránh nhấp nháy hoặc bỏ sót khuôn mặt."
+                "Không hoán đổi đủ khuôn mặt đã chọn$timeLabel " +
+                    "(${swapped.size}/$expectedFaceCount)$lostLabel; đã dừng xuất để tránh nhấp nháy hoặc bỏ sót khuôn mặt."
             )
         }
     }
