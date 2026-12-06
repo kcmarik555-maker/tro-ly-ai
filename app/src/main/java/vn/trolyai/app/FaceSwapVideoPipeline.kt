@@ -244,7 +244,8 @@ internal class FaceSwapVideoPipeline(
                                     activeFrameProcessor.processFrame(frameBgr, info.presentationTimeUs / 1_000L)
                                 }
                                 FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
-                                    frameResult, selectedTargetIndices.size
+                                    frameResult, selectedTargetIndices.size,
+                                    info.presentationTimeUs / 1_000L
                                 )
                                 activeRenderer.renderBgr(frameBgr, info.presentationTimeUs, info.rotationDegrees)
                             } finally {
