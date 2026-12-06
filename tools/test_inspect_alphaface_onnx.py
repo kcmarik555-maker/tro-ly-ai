@@ -35,6 +35,23 @@ class AndroidTensorContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be FLOAT"):
             validate_android_contract(report)
 
+    def test_accepts_symbolic_output_spatial_dimensions(self):
+        report = self.report()
+        report["outputs"][0]["shape"] = ["batch", 3, "batch", "Divoutput_dim_3"]
+        validate_android_contract(report)
+
+    def test_rejects_wrong_output_channel_count(self):
+        report = self.report()
+        report["outputs"][0]["shape"] = ["batch", 4, "height", "width"]
+        with self.assertRaisesRegex(ValueError, "3 channels"):
+            validate_android_contract(report)
+
+    def test_rejects_unknown_output_spatial_dimension(self):
+        report = self.report()
+        report["outputs"][0]["shape"] = ["batch", 3, None, "width"]
+        with self.assertRaisesRegex(ValueError, "invalid dynamic height"):
+            validate_android_contract(report)
+
     def test_rejects_wrong_crop_dimensions(self):
         report = self.report()
         report["inputs"][0]["shape"] = ["batch", 3, 112, 112]
