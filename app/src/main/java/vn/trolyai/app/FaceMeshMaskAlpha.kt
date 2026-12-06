@@ -43,6 +43,9 @@ internal object FaceMeshMaskAlpha {
         require(polygon.all { it.x.isFinite() && it.y.isFinite() }) {
             "Không thể chiếu Face Mesh vào vùng căn chỉnh."
         }
+        require(isValidContour(polygon)) {
+            "Đường viền Face Mesh bị suy biến hoặc tự giao nhau; từ chối tạo mặt nạ."
+        }
 
         val output = ByteArray(width * height)
         val halfFeather = featherWidth / 2f
@@ -117,6 +120,50 @@ internal object FaceMeshMaskAlpha {
         return output
     }
 
+    /** Reject collapsed or self-crossing contours before rasterization. */
+    private fun isValidContour(points: List<FaceAlignment.Point>): Boolean {
+        if (points.size < 3) return false
+        var twiceArea = 0.0
+        for (index in points.indices) {
+            val a = points[index]
+            val b = points[(index + 1) % points.size]
+            twiceArea += a.x.toDouble() * b.y - b.x.toDouble() * a.y
+        }
+        if (!twiceArea.isFinite() || kotlin.math.abs(twiceArea) < MIN_CONTOUR_TWICE_AREA) {
+            return false
+        }
+
+        for (first in points.indices) {
+            val firstNext = (first + 1) % points.size
+            for (second in first + 1 until points.size) {
+                val secondNext = (second + 1) % points.size
+                // Adjacent edges share a legitimate endpoint.
+                if (first == second || firstNext == second || secondNext == first) continue
+                if (segmentsIntersect(
+                        points[first], points[firstNext], points[second], points[secondNext]
+                    )
+                ) return false
+            }
+        }
+        return true
+    }
+
+    private fun segmentsIntersect(
+        a: FaceAlignment.Point, b: FaceAlignment.Point,
+        c: FaceAlignment.Point, d: FaceAlignment.Point
+    ): Boolean {
+        fun orientation(p: FaceAlignment.Point, q: FaceAlignment.Point, r: FaceAlignment.Point): Double =
+            (q.x - p.x).toDouble() * (r.y - p.y) -
+                (q.y - p.y).toDouble() * (r.x - p.x)
+
+        val abC = orientation(a, b, c)
+        val abD = orientation(a, b, d)
+        val cdA = orientation(c, d, a)
+        val cdB = orientation(c, d, b)
+        return ((abC > 0.0 && abD < 0.0) || (abC < 0.0 && abD > 0.0)) &&
+            ((cdA > 0.0 && cdB < 0.0) || (cdA < 0.0 && cdB > 0.0))
+    }
+
     private fun contains(points: List<FaceAlignment.Point>, x: Float, y: Float): Boolean {
         var inside = false
         var j = points.lastIndex
@@ -144,4 +191,5 @@ internal object FaceMeshMaskAlpha {
     }
 
     private const val MAX_MASK_PIXELS = 4_194_304L
+    private const val MIN_CONTOUR_TWICE_AREA = 128.0
 }
