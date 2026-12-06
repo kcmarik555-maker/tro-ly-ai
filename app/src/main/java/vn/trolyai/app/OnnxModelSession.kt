@@ -77,6 +77,35 @@ internal class OnnxModelSession(
         return session.outputNames.toSet()
     }
 
+    /**
+     * Fails during model initialization when a named graph tensor does not
+     * match the model-specific FLOAT shape contract expected by its adapter.
+     * This prevents a successful session open from being mistaken for a
+     * compatible model.
+     */
+    fun requireFloatTensorContract(
+        name: String,
+        expectedShape: LongArray,
+        input: Boolean
+    ) {
+        check(!closed.get()) { "ONNX session đã đóng." }
+        require(expectedShape.isNotEmpty() && expectedShape.all { it > 0L }) {
+            "Tensor contract phải có shape tĩnh dương."
+        }
+        val nodes = if (input) session.inputInfo else session.outputInfo
+        val node = nodes[name]
+            ?: throw IllegalArgumentException("Không tìm thấy tensor ONNX '$name'.")
+        val info = node.info as? TensorInfo
+            ?: throw IllegalArgumentException("Tensor '$name' không phải tensor ONNX.")
+        require(info.type == ai.onnxruntime.OnnxJavaType.FLOAT) {
+            "Tensor '$name' phải là FLOAT, nhận được ${info.type}."
+        }
+        require(info.shape.contentEquals(expectedShape)) {
+            "Tensor '$name' sai shape: cần ${expectedShape.contentToString()}, " +
+                "nhận ${info.shape.contentToString()}."
+        }
+    }
+
     fun describeIO(): String {
         check(!closed.get()) { "ONNX session đã đóng." }
         val inputs = describeNodes(session.inputInfo)
