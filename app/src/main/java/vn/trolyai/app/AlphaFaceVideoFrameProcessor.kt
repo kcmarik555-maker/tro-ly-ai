@@ -339,20 +339,29 @@ internal class AlphaFaceVideoFrameProcessor(
                 val identitySimilarities = embeddings.map { candidateEmbedding ->
                     FaceIdentityMatcher.cosineSimilarity(track.embedding, candidateEmbedding)
                 }
-                // If two detections look almost equally likely to be this
-                // identity, do not let geometry force a potentially wrong swap.
-                // The selected track stays unmatched and can recover next frame.
+                // First apply the joint identity + motion gate. Only candidates
+                // that are geometrically plausible for this track should count
+                // toward identity ambiguity; a visually similar face far away
+                // must not block an otherwise unambiguous nearby match.
+                val candidateScores = detections.mapIndexed { index, detection ->
+                    FaceTrackScoring.score(
+                        predictedBox, detection.box, identitySimilarities[index]
+                    )
+                }
+                val plausibleIdentitySimilarities = identitySimilarities.mapIndexed { index, similarity ->
+                    if (candidateScores[index] != null) similarity else null
+                }
+                // If two plausible detections remain almost equally likely,
+                // leave this track unmatched rather than guessing.
                 if (FaceTrackScoring.hasAmbiguousIdentityCandidates(
-                        identitySimilarities, MIN_IDENTITY_SIMILARITY, MIN_IDENTITY_MATCH_MARGIN
+                        plausibleIdentitySimilarities,
+                        MIN_IDENTITY_SIMILARITY,
+                        MIN_IDENTITY_MATCH_MARGIN
                     )
                 ) {
                     List(detections.size) { null }
                 } else {
-                    detections.mapIndexed { index, detection ->
-                        FaceTrackScoring.score(
-                            predictedBox, detection.box, identitySimilarities[index]
-                        )
-                    }
+                    candidateScores
                 }
             }
 
