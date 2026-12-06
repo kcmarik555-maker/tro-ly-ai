@@ -355,6 +355,10 @@ internal class AlphaFaceVideoFrameProcessor(
                     ?: recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
             }
             val trackIds = tracks.keys.toList()
+            // Detection geometry is immutable for this frame. Build it once,
+            // not once per selected track, to reduce short-lived allocations
+            // and GC pressure on long clips with multiple tracked faces.
+            val detectionBoxes = detections.map { it.box }
             val scores = trackIds.map { trackId ->
                 val track = tracks.getValue(trackId)
                 val predictedBox = FaceTrackMotion.predictBox(
@@ -367,7 +371,7 @@ internal class AlphaFaceVideoFrameProcessor(
                 // make two otherwise distinct candidates appear ambiguous.
                 FaceTrackScoring.scoreCandidates(
                     predictedBox,
-                    detections.map { it.box },
+                    detectionBoxes,
                     identitySimilarities,
                     MIN_IDENTITY_SIMILARITY,
                     MIN_IDENTITY_MATCH_MARGIN
