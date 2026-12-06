@@ -46,8 +46,11 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
 
 1. **Reproducible conversion**
    - Pin the exact upstream repository commit and model artifact revision.
-   - Obtain the checkpoint SHA-256 independently from the pinned artifact and
-     verify the downloaded file against it before loading weights.
+   - Hugging Face's pinned v1.0.0 `model.safetensors` file page publishes
+     SHA-256 `5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6`
+     for revision `056d92f`. Verify the downloaded bytes against this digest
+     locally before loading weights; the remote metadata is not a substitute
+     for hashing the actual downloaded file.
    - The exporter now requires `--expected-checkpoint-sha256`; it refuses to
      export if the expected digest is absent, malformed, or mismatched.
    - Load the SafeTensors checkpoint with the canonical architecture.
@@ -109,7 +112,10 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
 - Output adapter: experimental, not pipeline-integrated; threshold follows the upstream strict `logit > 0` comparison.
 - ONNX conversion: not yet performed.
 - Model parity validation: not yet performed.
-- Checkpoint SHA-256: not independently verified; conversion is blocked until supplied.
+- Checkpoint SHA-256: official Hugging Face file metadata reports
+  `5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6`
+  at revision `056d92f`; local download/hash verification and ONNX conversion
+  are still pending.
 - Redmi K40 Gaming validation: not yet performed.
 - Production feature flag: disabled / absent.
 
