@@ -26,13 +26,13 @@ class FaceTrackCrossingTest {
         )
         val boxes = listOf(detectionB, detectionA)
         val scores = listOf(trackA, trackB).mapIndexed { trackIndex, trackBox ->
-            boxes.mapIndexed { detectionIndex, detectionBox ->
-                FaceTrackScoring.score(
-                    trackBox,
-                    detectionBox,
-                    similarity[trackIndex][detectionIndex]
-                )
-            }
+            FaceTrackScoring.scoreCandidates(
+                trackBox,
+                boxes,
+                similarity[trackIndex],
+                minimumSimilarity = 0.18f,
+                minimumMargin = 0.05f
+            )
         }
 
         assertNull(scores[0][0])
@@ -49,5 +49,22 @@ class FaceTrackCrossingTest {
 
         // Even almost-perfect overlap must not cause a silent identity switch.
         assertNull(FaceTrackScoring.score(original, neighboringPerson, 0.12f))
+    }
+
+    @Test
+    fun distantLookalikeDoesNotBlockCrossingTrackReacquisition() {
+        val predicted = floatArrayOf(0f, 0f, 100f, 100f)
+        val plausible = floatArrayOf(8f, 0f, 108f, 100f)
+        val distantLookalike = floatArrayOf(500f, 500f, 600f, 600f)
+        val scores = FaceTrackScoring.scoreCandidates(
+            predicted,
+            listOf(plausible, distantLookalike),
+            listOf(0.47f, 0.46f),
+            minimumSimilarity = 0.18f,
+            minimumMargin = 0.05f
+        )
+        assertNotNull(scores[0])
+        assertNull(scores[1])
+        assertArrayEquals(intArrayOf(0), FaceTrackAssignment.solve(listOf(scores)))
     }
 }
