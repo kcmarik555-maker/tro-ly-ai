@@ -1,0 +1,82 @@
+name: FaceOcc checkpoint verification and ONNX export
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faceocc-export-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Verify canonical checkpoint and compare PyTorch / ONNX
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Download pinned FaceOcc checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .cache/faceocc build/faceocc
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://huggingface.co/mertakin/FaceOcc/resolve/056d92f/model.safetensors?download=true" \
+            --output .cache/faceocc/model.safetensors
+          echo "5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6  .cache/faceocc/model.safetensors" \
+            | sha256sum --check --strict
+
+      - name: Install pinned CPU export dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.6.0 torchvision==0.21.0 \
+            --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install \
+            numpy==2.2.6 \
+            segmentation-models-pytorch==0.5.0 \
+            safetensors==0.5.3 \
+            onnx==1.17.0 \
+            onnxruntime==1.20.1
+
+      - name: Export ONNX and verify numerical parity
+        run: |
+          python tools/export_faceocc_onnx.py \
+            --checkpoint .cache/faceocc/model.safetensors \
+            --output build/faceocc/faceocc-256.onnx \
+            --opset 17 \
+            --atol 1e-4 \
+            --rtol 1e-4 \
+            --expected-checkpoint-sha256 5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6
+
+      - name: Record export provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "FaceOcc source revision: 8d86c9a2c1a0094dbc1a1e5467413b49f8936b32"
+            echo "Hugging Face revision: 056d92f"
+            echo "Checkpoint SHA-256: 5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6"
+            echo "Exporter: tools/export_faceocc_onnx.py"
+            echo "ONNX opset: 17"
+            echo "Parity tolerances: atol=1e-4, rtol=1e-4"
+            sha256sum build/faceocc/faceocc-256.onnx
+          } > build/faceocc/PROVENANCE.txt
+          cat build/faceocc/PROVENANCE.txt
+
+      - name: Upload experimental ONNX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: faceocc-onnx-experimental
+          path: build/faceocc/
+          if-no-files-found: error
+          retention-days: 14
