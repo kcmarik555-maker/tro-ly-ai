@@ -1,6 +1,7 @@
 package vn.trolyai.app
 
 import kotlin.math.hypot
+import kotlin.math.min
 
 /**
  * Short-horizon constant-velocity prediction for frame-to-frame face matching.
@@ -18,26 +19,28 @@ internal object FaceTrackMotion {
         require(box[2] > box[0] && box[3] > box[1])
         if (steps == 0) return box.copyOf()
 
-        val diagonal = hypot(
-            (box[2] - box[0]).toDouble(),
-            (box[3] - box[1]).toDouble()
-        ).toFloat().coerceAtLeast(1f)
-        val maxStep = diagonal * MAX_STEP_DIAGONALS
-        val speed = hypot(velocityX.toDouble(), velocityY.toDouble()).toFloat()
-        val scale = if (speed > maxStep) maxStep / speed else 1f
-        // A long occlusion must not extrapolate a face several screen widths
-        // away. Keep the per-frame speed bound, then cap the accumulated
-        // prediction horizon to 1.25 face diagonals.
-        var dx = velocityX * scale * steps
-        var dy = velocityY * scale * steps
-        val displacement = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        val maxDisplacement = diagonal * MAX_TOTAL_PREDICTION_DIAGONALS
-        if (displacement > maxDisplacement) {
-            val totalScale = maxDisplacement / displacement
-            dx *= totalScale
-            dy *= totalScale
-        }
-        return floatArrayOf(box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
+        // Keep all intermediate arithmetic in Double. Multiplying a capped
+        // Float velocity by a very long occlusion can still overflow to
+        // infinity; infinity * a later zero scale would then become NaN.
+        val width = box[2].toDouble() - box[0].toDouble()
+        val height = box[3].toDouble() - box[1].toDouble()
+        val diagonal = hypot(width, height).coerceAtLeast(1.0)
+        val speed = hypot(velocityX.toDouble(), velocityY.toDouble())
+        if (speed == 0.0) return box.copyOf()
+
+        val cappedSpeed = min(speed, diagonal * MAX_STEP_DIAGONALS.toDouble())
+        val distance = min(
+            cappedSpeed * steps.toDouble(),
+            diagonal * MAX_TOTAL_PREDICTION_DIAGONALS.toDouble()
+        )
+        val dx = velocityX.toDouble() / speed * distance
+        val dy = velocityY.toDouble() / speed * distance
+        return floatArrayOf(
+            (box[0].toDouble() + dx).toFloat(),
+            (box[1].toDouble() + dy).toFloat(),
+            (box[2].toDouble() + dx).toFloat(),
+            (box[3].toDouble() + dy).toFloat()
+        )
     }
 
     /** Blend measured per-frame center displacement into the running velocity. */
@@ -55,24 +58,28 @@ internal object FaceTrackMotion {
         require(elapsedFrames > 0 && oldVelocityX.isFinite() && oldVelocityY.isFinite())
 
         val measuredX = (
-            (currentBox[0] + currentBox[2]) - (previousBox[0] + previousBox[2])
-            ) * 0.5f / elapsedFrames
+            (currentBox[0].toDouble() + currentBox[2].toDouble()) -
+                (previousBox[0].toDouble() + previousBox[2].toDouble())
+            ) * 0.5 / elapsedFrames.toDouble()
         val measuredY = (
-            (currentBox[1] + currentBox[3]) - (previousBox[1] + previousBox[3])
-            ) * 0.5f / elapsedFrames
-        val diagonal = kotlin.math.hypot(
-            (currentBox[2] - currentBox[0]).toDouble(),
-            (currentBox[3] - currentBox[1]).toDouble()
-        ).toFloat().coerceAtLeast(1f)
-        val maxSpeed = diagonal * MAX_STEP_DIAGONALS
-        val measuredSpeed = hypot(measuredX.toDouble(), measuredY.toDouble()).toFloat()
-        val scale = if (measuredSpeed > maxSpeed) maxSpeed / measuredSpeed else 1f
-        val x = oldVelocityX * OLD_VELOCITY_WEIGHT + measuredX * scale * (1f - OLD_VELOCITY_WEIGHT)
-        val y = oldVelocityY * OLD_VELOCITY_WEIGHT + measuredY * scale * (1f - OLD_VELOCITY_WEIGHT)
-        return x to y
+            (currentBox[1].toDouble() + currentBox[3].toDouble()) -
+                (previousBox[1].toDouble() + previousBox[3].toDouble())
+            ) * 0.5 / elapsedFrames.toDouble()
+        val width = currentBox[2].toDouble() - currentBox[0].toDouble()
+        val height = currentBox[3].toDouble() - currentBox[1].toDouble()
+        val maxSpeed = hypot(width, height).coerceAtLeast(1.0) * MAX_STEP_DIAGONALS
+        val measuredSpeed = hypot(measuredX, measuredY)
+        val measuredScale = if (measuredSpeed > maxSpeed) maxSpeed / measuredSpeed else 1.0
+        val blendedX = oldVelocityX.toDouble() * OLD_VELOCITY_WEIGHT +
+            measuredX * measuredScale * (1.0 - OLD_VELOCITY_WEIGHT)
+        val blendedY = oldVelocityY.toDouble() * OLD_VELOCITY_WEIGHT +
+            measuredY * measuredScale * (1.0 - OLD_VELOCITY_WEIGHT)
+        val blendedSpeed = hypot(blendedX, blendedY)
+        val finalScale = if (blendedSpeed > maxSpeed) maxSpeed / blendedSpeed else 1.0
+        return (blendedX * finalScale).toFloat() to (blendedY * finalScale).toFloat()
     }
 
-    private const val MAX_STEP_DIAGONALS = 0.5f
-    private const val MAX_TOTAL_PREDICTION_DIAGONALS = 1.25f
-    private const val OLD_VELOCITY_WEIGHT = 0.5f
+    private const val MAX_STEP_DIAGONALS = 0.5
+    private const val MAX_TOTAL_PREDICTION_DIAGONALS = 1.25
+    private const val OLD_VELOCITY_WEIGHT = 0.5
 }
