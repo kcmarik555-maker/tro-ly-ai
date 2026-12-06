@@ -12,10 +12,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * dimension is dynamic in the model and is validated by runtime input/output
  * checks instead of being rejected at session initialization.
  */
+internal fun onnxExpectedShapeIsValid(expected: LongArray): Boolean =
+    expected.isNotEmpty() && expected.all { it > 0L || it == -1L }
+
 internal fun onnxShapeMatches(actual: LongArray, expected: LongArray): Boolean =
-    actual.size == expected.size && expected.indices.all { index ->
-        expected[index] == -1L || actual[index] == expected[index]
-    }
+    onnxExpectedShapeIsValid(expected) &&
+        actual.size == expected.size && expected.indices.all { index ->
+            expected[index] == -1L || actual[index] == expected[index]
+        }
 
 /**
  * Small reusable CPU ONNX session holder.
@@ -99,7 +103,7 @@ internal class OnnxModelSession(
         input: Boolean
     ) {
         check(!closed.get()) { "ONNX session đã đóng." }
-        require(expectedShape.isNotEmpty() && expectedShape.all { it > 0L }) {
+        require(onnxExpectedShapeIsValid(expectedShape)) {
             "Tensor contract phải có shape tĩnh dương."
         }
         val nodes = if (input) session.inputInfo else session.outputInfo
