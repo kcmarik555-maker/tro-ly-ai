@@ -53,6 +53,18 @@ class FaceMeshMaskAlphaTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsCollapsedFaceContour() {
+        val points = ellipseLandmarks().toMutableList()
+        ovalIndices.forEach { index ->
+            points[index] = FaceLandmarkAnalyzer.Point(0.5f, 0.5f, 0f)
+        }
+        FaceMeshMaskAlpha.create(
+            points, 256, 256,
+            FaceAlignment.Matrix2x3(1f, 0f, 0f, 0f, 1f, 0f)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsIncompleteMesh() {
         FaceMeshMaskAlpha.create(
             landmarks = emptyList(),
