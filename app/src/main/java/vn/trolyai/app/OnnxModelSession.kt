@@ -54,9 +54,24 @@ internal class OnnxModelSession(
                 nnapiOptions.addNnapi()
                 selectedSession = environment.createSession(modelFile.absolutePath, nnapiOptions)
                 selectedOptions = nnapiOptions
-                selectedBackend = "NNAPI preferred (CPU fallback permitted)"
+                selectedBackend = "NNAPI requested (actual GPU/NPU placement unverified; CPU fallback possible)"
             } catch (_: Exception) {
                 runCatching { nnapiOptions.close() }
+            }
+        }
+
+        // XNNPACK is a useful optimized CPU backend on ARM. Try it when NNAPI
+        // cannot initialize; it does not imply GPU/NPU execution.
+        if (selectedSession == null) {
+            val xnnpackOptions = OrtSession.SessionOptions()
+            try {
+                xnnpackOptions.setIntraOpNumThreads(intraOpThreads)
+                xnnpackOptions.addXnnpack(emptyMap())
+                selectedSession = environment.createSession(modelFile.absolutePath, xnnpackOptions)
+                selectedOptions = xnnpackOptions
+                selectedBackend = "XNNPACK (optimized CPU; graph placement not independently verified)"
+            } catch (_: Exception) {
+                runCatching { xnnpackOptions.close() }
             }
         }
 
@@ -69,7 +84,7 @@ internal class OnnxModelSession(
                 selectedBackend = "CPU"
             } catch (e: Exception) {
                 runCatching { cpuOptions.close() }
-                throw IllegalStateException("Không mở được mô hình ONNX bằng NNAPI hoặc CPU: ${e.message}", e)
+                throw IllegalStateException("Không mở được mô hình ONNX bằng NNAPI, XNNPACK hoặc CPU: ${e.message}", e)
             }
         }
 
