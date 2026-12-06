@@ -148,6 +148,17 @@ class FaceMeshMaskAlphaTest {
         )
     }
 
+    @Test
+    fun ignoresNonFiniteLandmarksOutsideTheFaceOvalContour() {
+        val points = ellipseLandmarks().toMutableList()
+        points[468] = FaceLandmarkAnalyzer.Point(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN)
+        val result = FaceMeshMaskAlpha.create(
+            points, 256, 256,
+            FaceAlignment.Matrix2x3(1f, 0f, 0f, 0f, 1f, 0f)
+        )
+        assertEquals(255, result[128 * 256 + 128].toInt() and 0xff)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNonFiniteLandmarks() {
         val points = ellipseLandmarks().toMutableList()
