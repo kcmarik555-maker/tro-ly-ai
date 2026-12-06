@@ -2,6 +2,12 @@ name: FaceOcc checkpoint verification and ONNX export
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/face-swap-dimensity1200
+    paths:
+      - '.github/workflows/faceocc-export.yml'
+      - 'tools/export_faceocc_onnx.py'
 
 permissions:
   contents: read
