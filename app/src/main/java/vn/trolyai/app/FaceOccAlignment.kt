@@ -29,6 +29,41 @@ internal object FaceOccAlignment {
     }
 
     /**
+     * Reduces the canonical 68-point 3D mean face exactly as FaceOcc's
+     * face_align/align.py does (1-based landmark indices converted to 0-based).
+     * Output order is left eye centre, right eye centre, nose, left mouth,
+     * right mouth. This helper does not load or approximate the MAT asset.
+     */
+    fun reduceMeanFace68(landmarks68: List<Point3>): List<Point3> {
+        require(landmarks68.size == 68) {
+            "Template 3D FaceOcc phải có đúng 68 landmark."
+        }
+        require(landmarks68.all {
+            it.x.isFinite() && it.y.isFinite() && it.z.isFinite()
+        }) { "Template 3D FaceOcc chứa giá trị không hữu hạn." }
+
+        fun average(a: Int, b: Int): Point3 {
+            val first = landmarks68[a]
+            val second = landmarks68[b]
+            return Point3(
+                (first.x + second.x) / 2.0,
+                (first.y + second.y) / 2.0,
+                (first.z + second.z) / 2.0
+            )
+        }
+
+        // Upstream indices: [31, 37, 40, 43, 46, 49, 55] (1-based),
+        // then reorder the two eye centres before the nose and mouth corners.
+        return listOf(
+            average(36, 39),
+            average(42, 45),
+            landmarks68[30],
+            landmarks68[48],
+            landmarks68[54]
+        )
+    }
+
+    /**
      * Mirrors upstream POS + process_img geometry:
      * flip source landmark y into bottom-left coordinates, fit the 3D
      * mean-face template to five 2D landmarks, then use
