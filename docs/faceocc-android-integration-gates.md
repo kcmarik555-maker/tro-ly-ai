@@ -9,8 +9,7 @@ from the image/video/GIF swap pipelines until every gate below is satisfied.
 Canonical public model contract (FaceOcc v1.0.0):
 
 - Source implementation revision inspected: `mertakinstd/FaceOcc@8d86c9a2c1a0094dbc1a1e5467413b49f8936b32`.
-- Hugging Face model release revision: `mertakin/FaceOcc@056d92f` (pin and independently hash the downloaded checkpoint before conversion).
-
+- Hugging Face model release revision: `mertakin/FaceOcc@056d92f`.
 - U-Net with ResNet18 encoder.
 - RGB input, 256 x 256.
 - Convert pixels to [0, 1], then ImageNet-normalize:
@@ -37,7 +36,7 @@ and can prefer NNAPI with CPU fallback. Its provider description is not proof
 that the graph actually executes on GPU/NPU.
 
 This change adds experimental input/output adapters, JVM unit tests, and a
-`FaceOccSegmenter` runtime wrapper around the existing `OnnxModelSession`.
+FaceOccSegmenter runtime wrapper around the existing OnnxModelSession.
 The wrapper validates the named FLOAT tensor contract and can execute the
 provided ONNX file, but no FaceOcc ONNX weights are currently bundled or
 converted from the upstream SafeTensors checkpoint. It is not invoked by any
@@ -47,6 +46,10 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
 
 1. **Reproducible conversion**
    - Pin the exact upstream repository commit and model artifact revision.
+   - Obtain the checkpoint SHA-256 independently from the pinned artifact and
+     verify the downloaded file against it before loading weights.
+   - The exporter now requires `--expected-checkpoint-sha256`; it refuses to
+     export if the expected digest is absent, malformed, or mismatched.
    - Load the SafeTensors checkpoint with the canonical architecture.
    - Export a fixed-shape ONNX graph with input [1,3,256,256] and output
      [1,1,256,256] (or explicitly document any verified exporter variation).
@@ -106,9 +109,9 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
 - Output adapter: experimental, not pipeline-integrated; threshold follows the upstream strict `logit > 0` comparison.
 - ONNX conversion: not yet performed.
 - Model parity validation: not yet performed.
+- Checkpoint SHA-256: not independently verified; conversion is blocked until supplied.
 - Redmi K40 Gaming validation: not yet performed.
 - Production feature flag: disabled / absent.
-
 
 ## Experimental POS adapter added
 
@@ -116,7 +119,7 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
   system with a Householder QR solver and produces the source-image to crop
   matrix, including the upstream y-axis convention and 116-pixel reference
   scale.
-- `FaceOccCanonicalTemplate.meanFace5` now bundles the exact five-point 3D
+- `FaceOccCanonicalTemplate.meanFace5` bundles the exact five-point 3D
   mean-face values extracted from the pinned upstream MAT asset. Source MAT
   SHA-256: `53b83ce6e35c50ddc3e97603650cef4970320c157e75c241c844f29c1dcba65a`.
   Values retain the source float32 precision promoted to Double.
@@ -128,12 +131,9 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
   canonical 3D asset.
 - Synthetic geometry tests cover the fitted scale/translation, invalid
   landmark counts, non-finite coordinates, and rank-deficient templates.
-- This is not yet a production crop path: the canonical MAT values are
-  bundled in a pinned Kotlin source asset and the alignment adapter has a
-  default overload using them. Image resampling parity, reflected-border and
-  blur parity, and real-image overlay comparisons still need validation. The mask warp is
-  also experimental and not yet pipeline-integrated.
-
+- This is not yet a production crop path: image resampling parity, reflected
+  border and blur parity, and real-image overlay comparisons still need
+  validation. The mask warp is also experimental and not yet pipeline-integrated.
 
 ## Experimental visible-face mask refinement added
 
@@ -164,8 +164,8 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
 
 ## Experimental crop warper added
 
-- `FaceOccCropWarper` now consumes the POS source-to-crop matrix and creates
-  a 256x256 BGR crop using inverse-coordinate bilinear sampling with
+- `FaceOccCropWarper` consumes the POS source-to-crop matrix and creates a
+  256x256 BGR crop using inverse-coordinate bilinear sampling with
   BORDER_REFLECT_101-style edge reflection.
 - It applies a 10x10 box blur only to the padded region, following the
   upstream FaceOcc crop policy. The blur uses reflected borders.
