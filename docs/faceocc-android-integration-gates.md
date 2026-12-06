@@ -36,9 +36,12 @@ That helper supports a single named FLOAT input and named FLOAT output copying,
 and can prefer NNAPI with CPU fallback. Its provider description is not proof
 that the graph actually executes on GPU/NPU.
 
-This change adds only experimental input/output adapters and JVM unit tests.
-It does not add model weights, convert the checkpoint, create an ONNX session,
-or alter any existing swap pipeline.
+This change adds experimental input/output adapters, JVM unit tests, and a
+`FaceOccSegmenter` runtime wrapper around the existing `OnnxModelSession`.
+The wrapper validates the named FLOAT tensor contract and can execute the
+provided ONNX file, but no FaceOcc ONNX weights are currently bundled or
+converted from the upstream SafeTensors checkpoint. It is not invoked by any
+existing swap pipeline and does not enable FaceOcc segmentation in the app.
 
 ## Required gates before integration
 
