@@ -1314,6 +1314,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapVideoRequest = null
             faceSwapVideoUri = null
             faceSwapGifUri = null
+            latestFaceSwapOutputPath = null
             latestFaceSwapVideoOutputPath = null
             faceSwapMode = FaceSwapSession.Mode.AUTO
             mediaExecutor.execute {
