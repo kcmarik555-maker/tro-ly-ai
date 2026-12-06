@@ -32,8 +32,10 @@ internal class AlphaFaceSwapper(
             model.requireFloatTensorContract(
                 SOURCE_INPUT, longArrayOf(-1, 512), input = true
             )
+            // The ONNX graph declares output height/width symbolically. The
+            // inference adapter verifies the concrete result is exactly 256x256.
             model.requireFloatTensorContract(
-                OUTPUT_NAME, longArrayOf(-1, 3, 256, 256), input = false
+                OUTPUT_NAME, longArrayOf(-1, 3, -1, -1), input = false
             )
         } catch (error: Exception) {
             model.close()
