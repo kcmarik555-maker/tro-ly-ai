@@ -102,7 +102,12 @@ internal class AlphaFaceImagePipeline(
                 faceLandmarkerModel = faceLandmarkerModel,
                 requireFaceMesh = true
             ).use { processor ->
-                processor.processFirstFrame(targetBgr, targetFaceIndices)
+                val frameResult = processor.processFirstFrame(targetBgr, targetFaceIndices)
+                // A still image is a one-frame video: enforce the same fail-closed
+                // guarantee as MP4/GIF so an incomplete first-frame swap is never saved.
+                FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
+                    frameResult, targetFaceIndices.size
+                )
             }
 
             if (!outputDirectory.exists()) {
