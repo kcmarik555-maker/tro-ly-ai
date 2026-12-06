@@ -114,8 +114,12 @@ or alter any existing swap pipeline.
   matrix, including the upstream y-axis convention and 116-pixel reference
   scale.
 - It requires the exact five-point 3D mean-face template as an injected
-  dependency. The adapter does not substitute an ArcFace/InsightFace 2D
-  template.
+  dependency. `reduceMeanFace68()` now reproduces the upstream MAT reduction
+  from 68 3D points: eye centres from indices (37,40) and (43,46), nose
+  index 31, mouth corners 49 and 55 (all indices are 1-based upstream).
+  The reduction helper is unit-tested, but it does not load the MAT asset and
+  cannot establish the canonical numeric values by itself. The adapter does
+  not substitute an ArcFace/InsightFace 2D template.
 - Synthetic geometry tests cover the fitted scale/translation, invalid
   landmark counts, non-finite coordinates, and rank-deficient templates.
 - This is not yet a production crop path: the canonical MAT template has not
