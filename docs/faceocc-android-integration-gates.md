@@ -124,10 +124,10 @@ or alter any existing swap pipeline.
   an ArcFace/InsightFace 2D template.
 - Synthetic geometry tests cover the fitted scale/translation, invalid
   landmark counts, non-finite coordinates, and rank-deficient templates.
-- This is not yet a production crop path: the canonical MAT template has not
-  yet been converted into a verified Android resource, and image resampling,
-  reflected borders, blur padding, and real-image overlay comparisons remain
-  unimplemented.
+- This is not yet a production crop path: the canonical MAT values are
+  bundled in a pinned Kotlin source asset and the alignment adapter has a
+  default overload using them. Image resampling parity, reflected-border and
+  blur parity, and real-image overlay comparisons still need validation.
 
 
 ## Experimental crop warper added
