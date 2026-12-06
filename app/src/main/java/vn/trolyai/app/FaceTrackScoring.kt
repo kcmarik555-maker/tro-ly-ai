@@ -24,7 +24,10 @@ internal object FaceTrackScoring {
         val ranked = similarities.filterNotNull()
             .filter { it.isFinite() && it >= minimumSimilarity }
             .sortedDescending()
-        return ranked.size >= 2 && ranked[0] - ranked[1] < minimumMargin
+        // Float32 decimal values can land a few ULPs below an exact margin
+        // (for example, 0.90f - 0.85f). Keep the boundary inclusive without
+        // masking a genuinely smaller, meaningful identity margin.
+        return ranked.size >= 2 && ranked[0] - ranked[1] < minimumMargin - IDENTITY_MARGIN_EPSILON
     }
 
     /**
@@ -108,6 +111,7 @@ internal object FaceTrackScoring {
         return if (union > 0f) intersection / union else 0f
     }
 
+    private const val IDENTITY_MARGIN_EPSILON = 0.000001f
     private const val MIN_TRACK_IOU = 0.015f
     private const val MAX_CENTER_SHIFT = 0.65f
     private const val MIN_IDENTITY_SIMILARITY = 0.18f
