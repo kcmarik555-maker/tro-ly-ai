@@ -40,7 +40,9 @@ internal object FaceOccCropWarper {
                 kotlin.math.abs(m.m00 - m.m11) < 1e-9
         ) { "FaceOcc chỉ chấp nhận ma trận POS đồng dạng, không xoay." }
 
-        val warped = ByteArray(targetSize * targetSize * 3)
+        val targetPixels = Math.multiplyExact(targetSize, targetSize)
+        val targetBytes = Math.multiplyExact(targetPixels, 3)
+        val warped = ByteArray(targetBytes)
         val scale = m.m00
         for (y in 0 until targetSize) {
             val sourceY = (y - m.m12) / scale
@@ -112,20 +114,23 @@ internal object FaceOccCropWarper {
         y: Int,
         result: ByteArray
     ) {
-        val sums = IntArray(3)
+        var sumB = 0
+        var sumG = 0
+        var sumR = 0
         for (dy in -BLUR_ANCHOR until BLUR_SIZE - BLUR_ANCHOR) {
             val sy = reflect101(y + dy, size)
             for (dx in -BLUR_ANCHOR until BLUR_SIZE - BLUR_ANCHOR) {
                 val sx = reflect101(x + dx, size)
                 val offset = (sy * size + sx) * 3
-                for (channel in 0..2) sums[channel] += unsigned(image[offset + channel])
+                sumB += unsigned(image[offset])
+                sumG += unsigned(image[offset + 1])
+                sumR += unsigned(image[offset + 2])
             }
         }
-        for (channel in 0..2) {
-            result[channel] = kotlin.math.round(
-                sums[channel].toDouble() / (BLUR_SIZE * BLUR_SIZE)
-            ).toInt().toByte()
-        }
+        val divisor = (BLUR_SIZE * BLUR_SIZE).toDouble()
+        result[0] = kotlin.math.round(sumB / divisor).toInt().toByte()
+        result[1] = kotlin.math.round(sumG / divisor).toInt().toByte()
+        result[2] = kotlin.math.round(sumR / divisor).toInt().toByte()
     }
 
     private fun reflect101(value: Int, length: Int): Int {
