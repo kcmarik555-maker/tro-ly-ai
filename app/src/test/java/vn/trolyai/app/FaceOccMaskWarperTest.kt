@@ -5,28 +5,32 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class FaceOccMaskWarperTest {
-    @Test fun identityTransformPreservesMaskExactly() {
-        val source = byteArrayOf(0, 1, 2, 3, 4, 5)
+    @Test fun identityTransformPreservesSquareMaskExactly() {
+        val source = ByteArray(3 * 3) { it.toByte() }
         val identity = FaceOccAlignment.Matrix2x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
-        assertArrayEquals(source, FaceOccMaskWarper.warpNearest(3, 2, source, identity, 3))
+        assertArrayEquals(source, FaceOccMaskWarper.warpNearest(3, 3, source, identity, 3))
     }
 
     @Test fun nearestSamplingUsesPillowHalfUpPixelSelection() {
-        val source = byteArrayOf(10, 20, 30, 40)
+        val row = byteArrayOf(10, 20, 30, 40)
+        val source = ByteArray(4 * 4) { row[it % 4] }
         val halfPixelShift = FaceOccAlignment.Matrix2x3(
             1.0, 0.0, -0.5, 0.0, 1.0, 0.0
         )
-        val result = FaceOccMaskWarper.warpNearest(4, 1, source, halfPixelShift, 4)
-        assertArrayEquals(byteArrayOf(20, 30, 40, 0), result)
+        val expectedRow = byteArrayOf(20, 30, 40, 0)
+        val expected = ByteArray(4 * 4) { expectedRow[it % 4] }
+        assertArrayEquals(expected, FaceOccMaskWarper.warpNearest(4, 4, source, halfPixelShift, 4))
     }
 
     @Test fun outOfBoundsSamplesAreZeroFilled() {
-        val source = byteArrayOf(7, 8, 9, 10)
+        val row = byteArrayOf(7, 8, 9, 10)
+        val source = ByteArray(4 * 4) { row[it % 4] }
         val shifted = FaceOccAlignment.Matrix2x3(
             1.0, 0.0, 2.0, 0.0, 1.0, 0.0
         )
-        val result = FaceOccMaskWarper.warpNearest(4, 1, source, shifted, 4)
-        assertArrayEquals(byteArrayOf(0, 0, 7, 8), result)
+        val expectedRow = byteArrayOf(0, 0, 7, 8)
+        val expected = ByteArray(4 * 4) { expectedRow[it % 4] }
+        assertArrayEquals(expected, FaceOccMaskWarper.warpNearest(4, 4, source, shifted, 4))
     }
 
     @Test fun rejectsMalformedMaskAndUnsupportedTransform() {
