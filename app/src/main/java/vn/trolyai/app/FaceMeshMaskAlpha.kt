@@ -35,9 +35,14 @@ internal object FaceMeshMaskAlpha {
         require(landmarks.size >= 468) { "Face Mesh phải có ít nhất 468 điểm." }
         require(featherWidth.isFinite() && featherWidth > 0f)
         require(FACE_OVAL.all { it < landmarks.size })
-        require(landmarks.all { it.x.isFinite() && it.y.isFinite() })
+        // Only the 36 contour points participate in this polygon. Rejecting a
+        // frame because an unrelated iris/lip landmark is absent or non-finite
+        // is unnecessarily brittle and does not improve mask safety.
         val polygon = FACE_OVAL.map { index ->
             val point = landmarks[index]
+            require(point.x.isFinite() && point.y.isFinite()) {
+                "Landmark thuộc đường viền khuôn mặt không hữu hạn."
+            }
             frameToCrop.map(FaceAlignment.Point(point.x * imageWidth, point.y * imageHeight))
         }
         require(polygon.all { it.x.isFinite() && it.y.isFinite() }) {
