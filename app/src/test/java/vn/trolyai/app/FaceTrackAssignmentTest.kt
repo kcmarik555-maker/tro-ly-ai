@@ -51,4 +51,20 @@ class FaceTrackAssignmentTest {
     fun emptyTrackListReturnsEmptyAssignment() {
         assertArrayEquals(intArrayOf(), FaceTrackAssignment.solve(emptyList()))
     }
+
+    @Test
+    fun zeroNegativeAndInfiniteScoresNeverBecomeAssignments() {
+        val result = FaceTrackAssignment.solve(
+            listOf(
+                listOf(0f, -0.2f, Float.POSITIVE_INFINITY),
+                listOf(Float.NEGATIVE_INFINITY, null, Float.NaN)
+            )
+        )
+        assertArrayEquals(intArrayOf(-1, -1), result)
+    }
+
+    @Test
+    fun rectangularMatrixWithNoTracksAndDetectionsIsHandled() {
+        assertArrayEquals(intArrayOf(), FaceTrackAssignment.solve(emptyList()))
+    }
 }
