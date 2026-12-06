@@ -55,7 +55,8 @@ internal class AlphaFaceVideoFrameProcessor(
         val maskSmoother: FaceMaskTemporalSmoother = FaceMaskTemporalSmoother(),
         var velocityX: Float = 0f,
         var velocityY: Float = 0f,
-        var missedFrames: Int = 0
+        var missedFrames: Int = 0,
+        var lastSeenTimestampMs: Long = 0L
     )
 
     private data class TrackMatch(
@@ -158,7 +159,8 @@ internal class AlphaFaceVideoFrameProcessor(
             val embedding = recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
             tracks[nextTrackId] = Track(
                 nextTrackId, detection.box.copyOf(), embedding,
-                detection.landmarks.toAlignmentPoints()
+                detection.landmarks.toAlignmentPoints(),
+                lastSeenTimestampMs = timestampMs
             )
             nextTrackId++
         }
@@ -228,6 +230,7 @@ internal class AlphaFaceVideoFrameProcessor(
                 track.box = detection.box.copyOf()
                 track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
                 track.missedFrames = 0
+                track.lastSeenTimestampMs = timestampMs
                 val rawLandmarks = detection.landmarks.toAlignmentPoints()
                 val faceDiagonal = hypot(
                     (detection.box[2] - detection.box[0]).toDouble(),
@@ -305,7 +308,15 @@ internal class AlphaFaceVideoFrameProcessor(
         }
         // A face that disappears for too long is dropped rather than reassigned
         // to a different person after an extended occlusion.
-        val expired = tracks.values.filter { it.missedFrames > MAX_MISSED_FRAMES }.map { it.id }
+        val expired = tracks.values.filter { track ->
+            TrackOcclusionPolicy.shouldExpire(
+                missedFrames = track.missedFrames,
+                lastSeenTimestampMs = track.lastSeenTimestampMs,
+                currentTimestampMs = timestampMs,
+                maxMissedFrames = MAX_MISSED_FRAMES,
+                maxGapMs = MAX_MISSED_DURATION_MS
+            )
+        }.map { it.id }
         expired.forEach { trackId ->
             tracks.remove(trackId)?.let { expiredTrack ->
                 expiredTrack.embedding.fill(0f)
@@ -449,7 +460,9 @@ internal class AlphaFaceVideoFrameProcessor(
 
     companion object {
         private const val TAG = "AlphaFaceVideo"
-        private const val MAX_MISSED_FRAMES = 8
+        // Timestamp-based retention is FPS-independent; the frame cap is a hard safety bound.
+        private const val MAX_MISSED_FRAMES = 120
+        private const val MAX_MISSED_DURATION_MS = 1_000L
         // Conservative ambiguity margin; needs calibration on real device footage.
         private const val MIN_IDENTITY_MATCH_MARGIN = 0.05f
         private const val MIN_TRACK_IOU = 0.015f
