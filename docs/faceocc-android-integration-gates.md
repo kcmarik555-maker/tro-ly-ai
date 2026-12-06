@@ -127,8 +127,22 @@ or alter any existing swap pipeline.
 - This is not yet a production crop path: the canonical MAT values are
   bundled in a pinned Kotlin source asset and the alignment adapter has a
   default overload using them. Image resampling parity, reflected-border and
-  blur parity, and real-image overlay comparisons still need validation.
+  blur parity, and real-image overlay comparisons still need validation. The mask warp
+  is also experimental and not yet pipeline-integrated.
 
+
+## Experimental segmentation-mask warper added
+
+- `FaceOccMaskWarper` implements inverse-mapped nearest-neighbour sampling
+  for the one-channel segmentation mask, matching the upstream choice of
+  Pillow `Image.Resampling.NEAREST` rather than reusing bilinear image
+  interpolation.
+- Out-of-source samples are zero-filled. The nearest-pixel tie rule was
+  checked against Pillow with a half-pixel translation fixture.
+- JVM tests cover identity preservation, half-pixel selection, zero fill,
+  malformed buffers, and unsupported transforms.
+- This is still a Kotlin implementation requiring broader fixture parity
+  checks against Pillow before production use.
 
 ## Experimental crop warper added
 
