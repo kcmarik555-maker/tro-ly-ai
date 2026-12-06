@@ -38,7 +38,7 @@ internal class FaceLandmarkVideoAnalyzer(
         }
     }
     private val landmarker: FaceLandmarker
-    private var lastTimestampMs = -1L
+    private val timestampSequencer = MediaPipeTimestampSequencer()
     private var closed = false
 
     // Reuse native image buffers and the Android bitmap across sequential frames.
@@ -71,10 +71,10 @@ internal class FaceLandmarkVideoAnalyzer(
         require(!frameBgr.empty() && frameBgr.channels() == 3) {
             "Khung hình đầu vào phải là BGR có ba kênh."
         }
-        require(timestampMs >= 0L && timestampMs > lastTimestampMs) {
-            "Timestamp Face Landmarker phải tăng nghiêm ngặt theo thời gian video."
-        }
-        lastTimestampMs = timestampMs
+        // Decoder PTS can be duplicated. MediaPipe requires strictly increasing
+        // timestamps, so sequence only its internal clock; keep source PTS intact
+        // for tracking retention, rendering, and audio/video synchronization.
+        val mediaPipeTimestampMs = timestampSequencer.next(timestampMs)
 
         Imgproc.cvtColor(frameBgr, rgbaScratch, Imgproc.COLOR_BGR2RGBA)
         val scale = min(1.0, MAX_ANALYSIS_EDGE.toDouble() / max(frameBgr.cols(), frameBgr.rows()))
@@ -103,7 +103,7 @@ internal class FaceLandmarkVideoAnalyzer(
         Utils.matToBitmap(analysisImage, frameBitmap)
         val mpImage = BitmapImageBuilder(frameBitmap).build()
         val result = try {
-            landmarker.detectForVideo(mpImage, timestampMs)
+            landmarker.detectForVideo(mpImage, mediaPipeTimestampMs)
         } finally {
             mpImage.close()
         }
