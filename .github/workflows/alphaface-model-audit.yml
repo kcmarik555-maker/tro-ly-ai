@@ -52,7 +52,7 @@ jobs:
 
       - name: Inspect actual graph and write report
         run: |
-          python tools/inspect_alphaface_onnx.py alphaface_256.onnx --validate-android-contract --output alphaface-graph-report.json
+          python tools/inspect_alphaface_onnx.py alphaface_256.onnx --output alphaface-graph-report.json
           python - <<'PY'
           import json
           report = json.load(open("alphaface-graph-report.json", encoding="utf-8"))
@@ -72,10 +72,15 @@ jobs:
           print("ALPHAFACE_GRAPH_SUMMARY=" + json.dumps(summary, ensure_ascii=False))
           PY
 
+      - name: Validate Android tensor contract
+        run: python tools/inspect_alphaface_onnx.py alphaface_256.onnx --validate-android-contract --output alphaface-graph-report.json
+
       - name: Upload graph inspection report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: alphaface-onnx-graph-report
           path: alphaface-graph-report.json
           if-no-files-found: error
           retention-days: 14
+          if-no-files-found: error
