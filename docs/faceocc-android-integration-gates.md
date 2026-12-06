@@ -113,13 +113,15 @@ or alter any existing swap pipeline.
   system with a Householder QR solver and produces the source-image to crop
   matrix, including the upstream y-axis convention and 116-pixel reference
   scale.
-- It requires the exact five-point 3D mean-face template as an injected
-  dependency. `reduceMeanFace68()` now reproduces the upstream MAT reduction
-  from 68 3D points: eye centres from indices (37,40) and (43,46), nose
-  index 31, mouth corners 49 and 55 (all indices are 1-based upstream).
-  The reduction helper is unit-tested, but it does not load the MAT asset and
-  cannot establish the canonical numeric values by itself. The adapter does
-  not substitute an ArcFace/InsightFace 2D template.
+- `FaceOccCanonicalTemplate.meanFace5` now bundles the exact five-point 3D
+  mean-face values extracted from the pinned upstream MAT asset. Source MAT
+  SHA-256: `53b83ce6e35c50ddc3e97603650cef4970320c157e75c241c844f29c1dcba65a`.
+  Values retain the source float32 precision promoted to Double.
+- `reduceMeanFace68()` also reproduces upstream reduction from 68 3D points:
+  eye centres from indices (37,40) and (43,46), nose index 31, mouth corners
+  49 and 55 (all indices are 1-based upstream). Both the reduction helper and
+  bundled canonical values have unit tests. The adapter does not substitute
+  an ArcFace/InsightFace 2D template.
 - Synthetic geometry tests cover the fitted scale/translation, invalid
   landmark counts, non-finite coordinates, and rank-deficient templates.
 - This is not yet a production crop path: the canonical MAT template has not
