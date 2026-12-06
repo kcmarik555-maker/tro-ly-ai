@@ -27,13 +27,13 @@ internal class AlphaFaceSwapper(
                 "AlphaFace cần đúng đầu ra '$OUTPUT_NAME'."
             }
             model.requireFloatTensorContract(
-                TARGET_INPUT, longArrayOf(1, 3, 256, 256), input = true
+                TARGET_INPUT, longArrayOf(-1, 3, 256, 256), input = true
             )
             model.requireFloatTensorContract(
-                SOURCE_INPUT, longArrayOf(1, 512), input = true
+                SOURCE_INPUT, longArrayOf(-1, 512), input = true
             )
             model.requireFloatTensorContract(
-                OUTPUT_NAME, longArrayOf(1, 3, 256, 256), input = false
+                OUTPUT_NAME, longArrayOf(-1, 3, -1, -1), input = false
             )
         } catch (error: Exception) {
             model.close()
