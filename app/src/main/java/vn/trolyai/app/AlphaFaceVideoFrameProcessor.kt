@@ -4,24 +4,21 @@ import android.graphics.Bitmap
 import android.content.Context
 import android.util.Log
 import org.opencv.android.Utils
-import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Point
-import org.opencv.core.Scalar
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import org.opencv.photo.Photo
 import java.io.File
 import kotlin.math.hypot
-import kotlin.math.max
 
 /**
  * Stateful AlphaFace processor for decoded video frames.
  *
  * The caller selects target face indices on the first decoded frame. Those
- * faces are then followed between frames using bounding-box overlap and
- * center-distance gating; detector ordering is not treated as identity.
+ * faces are followed with ArcFace identity descriptors, motion-predicted
+ * geometry, and global Hungarian assignment; detector ordering is never
+ * treated as identity. Ambiguous identity candidates remain unmatched rather
+ * than being guessed.
  *
  * This class operates on BGR Mats and owns reusable ONNX sessions. A video
  * decoder/renderer must convert each decoded frame to BGR, call this processor,
@@ -407,28 +404,6 @@ internal class AlphaFaceVideoFrameProcessor(
             frame.cols().toLong() * frame.rows() <= MAX_FRAME_PIXELS) {
             "Khung hình vượt giới hạn xử lý hiện tại (tối đa 4K hoặc 8 MP)."
         }
-    }
-
-    private fun boxIou(a: FloatArray, b: FloatArray): Float {
-        val left = max(a[0], b[0]); val top = max(a[1], b[1])
-        val right = kotlin.math.min(a[2], b[2]); val bottom = kotlin.math.min(a[3], b[3])
-        val intersection = (right - left).coerceAtLeast(0f) * (bottom - top).coerceAtLeast(0f)
-        val areaA = (a[2] - a[0]).coerceAtLeast(0f) * (a[3] - a[1]).coerceAtLeast(0f)
-        val areaB = (b[2] - b[0]).coerceAtLeast(0f) * (b[3] - b[1]).coerceAtLeast(0f)
-        val union = areaA + areaB - intersection
-        return if (union > 0f) intersection / union else 0f
-    }
-
-    private fun iou(a: FloatArray, b: FloatArray): Float {
-        val left = max(a[0], b[0])
-        val top = max(a[1], b[1])
-        val right = kotlin.math.min(a[2], b[2])
-        val bottom = kotlin.math.min(a[3], b[3])
-        val intersection = (right - left).coerceAtLeast(0f) * (bottom - top).coerceAtLeast(0f)
-        val areaA = (a[2] - a[0]).coerceAtLeast(0f) * (a[3] - a[1]).coerceAtLeast(0f)
-        val areaB = (b[2] - b[0]).coerceAtLeast(0f) * (b[3] - b[1]).coerceAtLeast(0f)
-        val union = areaA + areaB - intersection
-        return if (union > 0f) intersection / union else 0f
     }
 
     @Synchronized
