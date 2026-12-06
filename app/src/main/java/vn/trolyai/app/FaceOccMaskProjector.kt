@@ -22,7 +22,7 @@ internal object FaceOccMaskProjector {
             "Kích thước mặt nạ FaceOcc không khớp."
         }
         val sampled = project(sourceWidth, sourceHeight, frameToFaceOcc, frameToAlphaFace, targetSize) {
-            faceOccMask[it].toInt() and 0xff
+            (faceOccMask[it].toInt() and 0xff).toDouble()
         }
         return ByteArray(sampled.size) { sampled[it].toInt().coerceIn(0, 255).toByte() }
     }
