@@ -121,7 +121,8 @@ or alter any existing swap pipeline.
   eye centres from indices (37,40) and (43,46), nose index 31, mouth corners
   49 and 55 (all indices are 1-based upstream). Both the reduction helper and
   bundled canonical values have unit tests. The adapter does not substitute
-  an ArcFace/InsightFace 2D template.
+  an ArcFace/InsightFace 2D template. Its default overload uses the bundled
+  canonical 3D asset.
 - Synthetic geometry tests cover the fitted scale/translation, invalid
   landmark counts, non-finite coordinates, and rank-deficient templates.
 - This is not yet a production crop path: the canonical MAT values are
@@ -130,6 +131,20 @@ or alter any existing swap pipeline.
   blur parity, and real-image overlay comparisons still need validation. The mask warp is
   also experimental and not yet pipeline-integrated.
 
+
+## Experimental visible-face mask refinement added
+
+- `FaceOccMaskRefiner` combines the geometric Face Mesh alpha with the
+  FaceOcc visible-face logits. It applies the upstream strict `logit > 0`
+  foreground gate and multiplies surviving alpha by sigmoid confidence.
+- This lets FaceOcc suppress face regions hidden by occluders while retaining
+  Face Mesh as the geometric support boundary.
+- JVM tests cover high-confidence preservation, non-positive suppression,
+  confidence feathering, transparent input pixels, malformed buffers, and
+  non-finite logits.
+- The refiner is deliberately not connected to video yet: ONNX conversion,
+  output parity, runtime performance, and real-device occlusion tests remain
+  mandatory before enabling it.
 
 ## Experimental segmentation-mask warper added
 
