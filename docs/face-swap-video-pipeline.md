@@ -111,3 +111,25 @@ The app currently exposes an MP4/GIF selection and face-target workflow, runs Al
 The GIF transcoder now exposes an AI overload that accepts an initialized AlphaFaceVideoFrameProcessor and selected target-face indices for the first composited GIF frame. Each frame is decoded by Android Movie with disposal/compositing applied, converted to BGR, processed by AlphaFace, and sent to the EGL encoder. The frame's presentation timestamp is derived from the cumulative Graphic Control Extension delays; zero/missing GIF delays are normalized to 10 ms to keep MediaPipe VIDEO timestamps strictly increasing. The last processed frame is submitted again at the terminal GIF duration so the final frame retains its declared delay.
 
 This path avoids an intermediate GIF→MP4→decode cycle for the final AI pass and does not intentionally resample the GIF to a fixed frame rate. MainActivity supplies the target-face selection from the preview workflow and offers progress, cancellation, and gallery-save actions. It also requires the same on-device quality and performance validation as MP4 processing. The legacy no-AI overload remains a format-conversion utility and must not be presented as a completed face-swap operation.
+
+
+## Source audit — 2026-12-06 (current branch review)
+
+Reviewed the current AlphaFace frame processor and MP4 pipeline source on `feature/face-swap-dimensity1200`:
+
+- The AI MP4 path is connected in source: decoded `YUV_420_888` frames are converted to BGR, the same `AlphaFaceVideoFrameProcessor` instance handles the first and subsequent frames, and the processed frame is rendered to the AVC encoder surface. The frame processor is owned and closed by the pipeline.
+- The first frame maps user-selected detector indices to persistent track IDs. Subsequent frames use ArcFace embeddings plus predicted geometry and global assignment; detector list order is not used as persistent identity. The processor deliberately rejects scene cuts rather than guessing identities across shots.
+- Face Mesh is mandatory in the strict path. A missing/ambiguous mesh match or invalid adaptive mask fails the frame rather than silently using a weak oval mask. The current contour mask is not occlusion-aware (hair, hands, glasses and foreground objects can still expose blending defects).
+- The MP4 export guard currently requires every selected track to be swapped on every exported frame. A single detector miss or temporary occlusion aborts the whole export. This is intentionally safer than exporting an original-face flash, but is a major usability limitation for real moving footage. The next engineering task is a confidence-gated, short-gap recovery design that never reveals the original face and never transfers identity to another person; until it is validated, retain fail-closed behavior.
+- The pipeline has bounded synchronous frame handling, cancellation, AVC surface encoding and transactional MP4 output. AAC is copied only for the importer-approved AAC candidate; the implementation preserves per-track timestamps but does not yet prove global A/V synchronization, edit-list/priming handling, or compatibility across Android codecs. Non-zero video timeline starts are rejected for AAC passthrough.
+- The existing unit tests cover frame-guard accounting and AlphaFace tensor postprocessing, but CI does not exercise MediaCodec/EGL, real face images, visual quality, or the target phone.
+
+### Immediate implementation priorities
+
+1. Build a consented local reference-pair test harness: pinned model and source commit, fixed source/target crops, deterministic preprocessing, output tensor statistics, and side-by-side reference comparison. Random-input ONNX smoke inference is not an identity-transfer test.
+2. Add a short real-video regression set with one face, multiple selected faces, crossings, brief occlusion, profile turns, scene cuts, and variable frame rate. Record per-frame track IDs and failure reasons without storing biometric data longer than the test job.
+3. Design safe short-gap handling only after the test set exists. Never paste the previous swapped crop over newly visible occluders; preserve foreground occlusion and stop when identity confidence is ambiguous.
+4. On the Redmi K40 Gaming, record CPU and NNAPI latency separately for SCRFD, ArcFace and AlphaFace, then sustained FPS, peak memory, thermal throttling, and output parity. Do not claim Mali-G77 acceleration without provider profiling.
+5. Validate exported MP4 with an independent media probe and playback: duration, frame timestamps, rotation, color, AAC track presence, A/V sync and cancellation cleanup.
+
+**Release status remains blocked.** The code path exists and is buildable, but there is no verified real-input visual result or target-device end-to-end validation in CI. Do not distribute the current debug APK as a finished Face Swap product.
