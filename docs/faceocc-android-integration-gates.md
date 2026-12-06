@@ -143,5 +143,5 @@ or alter any existing swap pipeline.
 - This is an experimental Kotlin approximation, not yet pixel-identical to
   OpenCV/Pillow. OpenCV's interpolation lookup/rounding and Pillow's nearest
   mask resampling still require fixture-based parity tests against the pinned
-  upstream implementation. The exact 3D MAT template is still required.
+  upstream implementation. The exact 3D MAT template values are now bundled;
 - The crop warper is not connected to the active AlphaFace or video pipeline.
