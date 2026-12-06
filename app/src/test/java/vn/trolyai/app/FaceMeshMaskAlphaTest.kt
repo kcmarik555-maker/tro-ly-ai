@@ -86,6 +86,39 @@ class FaceMeshMaskAlphaTest {
         )
     }
 
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsSelfCrossingFaceContour() {
+        val points = ellipseLandmarks().toMutableList()
+        // Reverse a contiguous arc so the polygon folds back through itself.
+        val indices = ovalIndices.toList()
+        val reversed = indices.subList(5, 18).reversed()
+        reversed.forEachIndexed { offset, landmarkIndex ->
+            val angle = 2.0 * PI * offset / reversed.size
+            points[landmarkIndex] = FaceLandmarkAnalyzer.Point(
+                (128.0 + 60.0 * cos(angle)).toFloat() / 256f,
+                (128.0 + 75.0 * sin(angle)).toFloat() / 256f,
+                0f
+            )
+        }
+        FaceMeshMaskAlpha.create(
+            points, 256, 256,
+            FaceAlignment.Matrix2x3(1f, 0f, 0f, 0f, 1f, 0f)
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonAdjacentContourEdgesTouchingAtSamePoint() {
+        val points = ellipseLandmarks().toMutableList()
+        val first = ovalIndices[0]
+        val nonAdjacent = ovalIndices[12]
+        points[nonAdjacent] = points[first]
+        FaceMeshMaskAlpha.create(
+            points, 256, 256,
+            FaceAlignment.Matrix2x3(1f, 0f, 0f, 0f, 1f, 0f)
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsIncompleteMesh() {
         FaceMeshMaskAlpha.create(
