@@ -105,3 +105,20 @@ or alter any existing swap pipeline.
 - Model parity validation: not yet performed.
 - Redmi K40 Gaming validation: not yet performed.
 - Production feature flag: disabled / absent.
+
+
+## Experimental POS adapter added
+
+- `FaceOccAlignment` implements the upstream five-point POS least-squares
+  system with a Householder QR solver and produces the source-image to crop
+  matrix, including the upstream y-axis convention and 116-pixel reference
+  scale.
+- It requires the exact five-point 3D mean-face template as an injected
+  dependency. The adapter does not substitute an ArcFace/InsightFace 2D
+  template.
+- Synthetic geometry tests cover the fitted scale/translation, invalid
+  landmark counts, non-finite coordinates, and rank-deficient templates.
+- This is not yet a production crop path: the canonical MAT template has not
+  yet been converted into a verified Android resource, and image resampling,
+  reflected borders, blur padding, and real-image overlay comparisons remain
+  unimplemented.
