@@ -69,7 +69,8 @@ internal class FaceSwapVideoPipeline(
     fun process(
         request: FaceSwapVideoImporter.Request,
         frameProcessor: AlphaFaceVideoFrameProcessor,
-        selectedTargetIndices: Set<Int>
+        selectedTargetIndices: Set<Int>,
+        onProgress: (Int) -> Unit = {}
     ): Result {
         // Ownership transfers to this pipeline at method entry. Preflight can
         // reject unsupported audio or malformed metadata before the lower-level
@@ -80,7 +81,7 @@ internal class FaceSwapVideoPipeline(
             require(selectedTargetIndices.isNotEmpty()) {
                 "Cần chọn ít nhất một khuôn mặt đích."
             }
-            return processInternal(request, frameProcessor, selectedTargetIndices)
+            return processInternal(request, frameProcessor, selectedTargetIndices, onProgress)
         } catch (failure: Throwable) {
             try {
                 frameProcessor.close()
@@ -94,7 +95,8 @@ internal class FaceSwapVideoPipeline(
     private fun processInternal(
         request: FaceSwapVideoImporter.Request,
         frameProcessor: AlphaFaceVideoFrameProcessor?,
-        selectedTargetIndices: Set<Int>
+        selectedTargetIndices: Set<Int>,
+        onProgress: (Int) -> Unit = {}
     ): Result {
         if (request.audioMime != null && !request.audioPassthroughCandidate) {
             throw IOException(
@@ -118,7 +120,9 @@ internal class FaceSwapVideoPipeline(
             audioTrackIndex = if (request.audioPassthroughCandidate) request.audioTrackIndex else null,
             audioDurationUs = audioDurationUs,
             frameProcessor = frameProcessor,
-            selectedTargetIndices = selectedTargetIndices
+            selectedTargetIndices = selectedTargetIndices,
+            progressDurationUs = Math.multiplyExact(request.durationMs, 1_000L),
+            onProgress = onProgress
         )
     }
 
@@ -136,7 +140,9 @@ internal class FaceSwapVideoPipeline(
         audioTrackIndex: Int? = null,
         audioDurationUs: Long? = null,
         frameProcessor: AlphaFaceVideoFrameProcessor? = null,
-        selectedTargetIndices: Set<Int> = emptySet()
+        selectedTargetIndices: Set<Int> = emptySet(),
+        progressDurationUs: Long? = null,
+        onProgress: (Int) -> Unit = {}
     ): Result {
         check(!closed && !running) { "Pipeline đã đóng hoặc đang chạy." }
         if (cancelRequested) throw IOException("Tác vụ đã bị hủy trước khi bắt đầu.")
@@ -145,6 +151,7 @@ internal class FaceSwapVideoPipeline(
             "Cần cung cấp đồng thời track âm thanh và thời lượng video."
         }
         require(audioDurationUs == null || audioDurationUs > 0L)
+        require(progressDurationUs == null || progressDurationUs > 0L)
         require(frameProcessor == null || selectedTargetIndices.isNotEmpty()) {
             "Cần chọn khuôn mặt đích trước khi chạy AlphaFace video."
         }
@@ -160,6 +167,7 @@ internal class FaceSwapVideoPipeline(
         var audioSamplesWritten = 0L
         var decodeFirstFramePending = true
         var aiFirstFramePending = true
+        var lastProgressPercent = -1
         var completed = false
         try {
             val sourceFile = File(videoPath)
@@ -255,6 +263,15 @@ internal class FaceSwapVideoPipeline(
                         val activeEncoder = encoder
                             ?: throw IOException("Encoder không còn sẵn sàng.")
                         activeEncoder.drain(endOfStream = false)
+                        val progressDuration = progressDurationUs
+                        if (progressDuration != null) {
+                            val percent = ((info.presentationTimeUs.coerceAtLeast(0L) * 100L) /
+                                progressDuration).toInt().coerceIn(0, 99)
+                            if (percent > lastProgressPercent) {
+                                lastProgressPercent = percent
+                                onProgress(percent)
+                            }
+                        }
                         val activeAudioReader = audioReader
                         if (activeAudioReader != null) {
                             val frameTimeUs = info.presentationTimeUs
@@ -322,6 +339,10 @@ internal class FaceSwapVideoPipeline(
                     throw IOException("Đã hủy tác vụ nhưng không xóa được video đầu ra.")
                 }
                 throw IOException("Tác vụ đã bị hủy trong khi hoàn tất video.")
+            }
+            if (progressDurationUs != null && lastProgressPercent < 100) {
+                onProgress(100)
+                lastProgressPercent = 100
             }
             completed = true
             return Result(
