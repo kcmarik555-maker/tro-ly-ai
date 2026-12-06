@@ -35,6 +35,28 @@ class FaceMeshMaskAlphaTest {
         featherWidth = 18f
     )
 
+    @Test fun rotatedFaceContourStillProducesAnOpaqueInterior() {
+        val angle = 35.0 * PI / 180.0
+        val c = cos(angle)
+        val s = sin(angle)
+        val points = ellipseLandmarks().toMutableList()
+        ovalIndices.forEach { index ->
+            val point = points[index]
+            val x = point.x * 256f - 128f
+            val y = point.y * 256f - 128f
+            points[index] = FaceLandmarkAnalyzer.Point(
+                ((x * c - y * s + 128.0) / 256.0).toFloat(),
+                ((x * s + y * c + 128.0) / 256.0).toFloat(),
+                point.z
+            )
+        }
+        val result = FaceMeshMaskAlpha.create(
+            points, 256, 256,
+            FaceAlignment.Matrix2x3(1f, 0f, 0f, 0f, 1f, 0f)
+        )
+        assertEquals(255, result[128 * 256 + 128].toInt() and 0xff)
+    }
+
     @Test fun centerIsOpaqueAndOutsideIsTransparent() {
         val result = mask()
         assertEquals(255, result[128 * 256 + 128].toInt() and 0xff)
