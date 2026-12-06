@@ -153,15 +153,33 @@ internal object FaceMeshMaskAlpha {
         c: FaceAlignment.Point, d: FaceAlignment.Point
     ): Boolean {
         fun orientation(p: FaceAlignment.Point, q: FaceAlignment.Point, r: FaceAlignment.Point): Double =
-            (q.x - p.x).toDouble() * (r.y - p.y) -
-                (q.y - p.y).toDouble() * (r.x - p.x)
+            (q.x - p.x).toDouble() * (r.y - p.y).toDouble() -
+                (q.y - p.y).toDouble() * (r.x - p.x).toDouble()
+
+        fun onSegment(p: FaceAlignment.Point, q: FaceAlignment.Point, r: FaceAlignment.Point): Boolean =
+            q.x.toDouble() >= min(p.x, r.x) - GEOMETRY_EPSILON &&
+                q.x.toDouble() <= max(p.x, r.x) + GEOMETRY_EPSILON &&
+                q.y.toDouble() >= min(p.y, r.y) - GEOMETRY_EPSILON &&
+                q.y.toDouble() <= max(p.y, r.y) + GEOMETRY_EPSILON
+
+        fun sign(value: Double): Int = when {
+            value > GEOMETRY_EPSILON -> 1
+            value < -GEOMETRY_EPSILON -> -1
+            else -> 0
+        }
 
         val abC = orientation(a, b, c)
         val abD = orientation(a, b, d)
         val cdA = orientation(c, d, a)
         val cdB = orientation(c, d, b)
-        return ((abC > 0.0 && abD < 0.0) || (abC < 0.0 && abD > 0.0)) &&
-            ((cdA > 0.0 && cdB < 0.0) || (cdA < 0.0 && cdB > 0.0))
+        if (sign(abC) * sign(abD) < 0 && sign(cdA) * sign(cdB) < 0) return true
+
+        // Non-adjacent edges touching at a point or overlapping collinearly
+        // are also invalid: either case can produce a folded/ambiguous mask.
+        return (sign(abC) == 0 && onSegment(a, c, b)) ||
+            (sign(abD) == 0 && onSegment(a, d, b)) ||
+            (sign(cdA) == 0 && onSegment(c, a, d)) ||
+            (sign(cdB) == 0 && onSegment(c, b, d))
     }
 
     private fun contains(points: List<FaceAlignment.Point>, x: Float, y: Float): Boolean {
@@ -192,4 +210,5 @@ internal object FaceMeshMaskAlpha {
 
     private const val MAX_MASK_PIXELS = 4_194_304L
     private const val MIN_CONTOUR_TWICE_AREA = 128.0
+    private const val GEOMETRY_EPSILON = 1e-6
 }
