@@ -3,9 +3,11 @@ package vn.trolyai.app
 import java.io.IOException
 
 /**
- * Accounts for every selected track on every frame. A short detector miss is
- * tolerated while the tracker retains the identity; export fails once a track
- * expires or the result cannot account for every selected face.
+ * Accounts for every selected track on every exported frame.
+ *
+ * A detector miss means the selected face was not swapped in this frame.
+ * Until reliable occlusion-aware reconstruction exists, fail closed instead
+ * of exporting an original-face flash or silently incomplete swap.
  */
 internal object FaceSwapFrameGuard {
     @Throws(IOException::class)
@@ -20,15 +22,17 @@ internal object FaceSwapFrameGuard {
             swapped.distinct().size != swapped.size ||
                 temporarilyLost.distinct().size != temporarilyLost.size ||
                 swapped.any { it in temporarilyLost }
+
         if (
             expectedFaceCount <= 0 ||
             hasDuplicateOrOverlap ||
-            accountedIds.size != expectedFaceCount ||
-            swapped.size + temporarilyLost.size != expectedFaceCount
+            temporarilyLost.isNotEmpty() ||
+            swapped.size != expectedFaceCount ||
+            accountedIds.size != expectedFaceCount
         ) {
             throw IOException(
-                "Không còn theo dõi đủ khuôn mặt đã chọn " +
-                    "(${accountedIds.size}/$expectedFaceCount); đã dừng để tránh đổi nhầm người hoặc xuất video thiếu."
+                "Không hoán đổi được đầy đủ khuôn mặt đã chọn trong frame " +
+                    "(${swapped.size}/$expectedFaceCount); đã dừng xuất để tránh nhấp nháy hoặc bỏ sót khuôn mặt."
             )
         }
     }
