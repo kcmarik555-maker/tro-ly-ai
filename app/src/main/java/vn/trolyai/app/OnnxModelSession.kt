@@ -1,5 +1,12 @@
 package vn.trolyai.app
 
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
+import java.io.File
+import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+
 /**
  * Compares ONNX tensor shapes. A -1 in the expected shape means that
  * dimension is dynamic in the model and is validated by runtime input/output
@@ -9,13 +16,6 @@ internal fun onnxShapeMatches(actual: LongArray, expected: LongArray): Boolean =
     actual.size == expected.size && expected.indices.all { index ->
         expected[index] == -1L || actual[index] == expected[index]
     }
-
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
-import ai.onnxruntime.TensorInfo
-import java.io.File
-import java.nio.FloatBuffer
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Small reusable CPU ONNX session holder.
