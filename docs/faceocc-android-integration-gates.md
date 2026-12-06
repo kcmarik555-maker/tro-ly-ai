@@ -122,3 +122,20 @@ or alter any existing swap pipeline.
   yet been converted into a verified Android resource, and image resampling,
   reflected borders, blur padding, and real-image overlay comparisons remain
   unimplemented.
+
+
+## Experimental crop warper added
+
+- `FaceOccCropWarper` now consumes the POS source-to-crop matrix and creates
+  a 256x256 BGR crop using inverse-coordinate bilinear sampling with
+  BORDER_REFLECT_101-style edge reflection.
+- It applies a 10x10 box blur only to the padded region, following the
+  upstream FaceOcc crop policy. The blur uses reflected borders.
+- JVM tests cover identity-transform interior preservation, constant-image
+  stability through padding/blur, malformed buffers, and unsupported affine
+  transforms.
+- This is an experimental Kotlin approximation, not yet pixel-identical to
+  OpenCV/Pillow. OpenCV's interpolation lookup/rounding and Pillow's nearest
+  mask resampling still require fixture-based parity tests against the pinned
+  upstream implementation. The exact 3D MAT template is still required.
+- The crop warper is not connected to the active AlphaFace or video pipeline.
