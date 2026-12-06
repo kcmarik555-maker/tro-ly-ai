@@ -479,8 +479,6 @@ internal class AlphaFaceVideoFrameProcessor(
         private const val MIN_TRACK_IOU = 0.015f
         private const val MAX_CENTER_SHIFT = 0.65f
         private const val MIN_IDENTITY_SIMILARITY = 0.18f
-        private const val STRONG_IDENTITY_SIMILARITY = 0.48f
-        private const val STRONG_GEOMETRY_IOU = 0.20f
         private const val IOU_WEIGHT = 0.40f
         private const val MOTION_WEIGHT = 0.15f
         private const val IDENTITY_WEIGHT = 0.45f
