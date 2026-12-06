@@ -125,7 +125,7 @@ class FaceSwapFrameGuardTest {
                 timestampMs = 1_240L
             )
         }
-        org.junit.Assert.assertTrue(failure.message!!.contains("1,240").not() || failure.message!!.contains("1240"))
+        org.junit.Assert.assertTrue(failure.message!!.contains("1240 ms"))
         org.junit.Assert.assertTrue(failure.message!!.contains("track bị mất: 7"))
     }
 
