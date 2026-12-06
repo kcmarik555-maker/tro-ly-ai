@@ -191,7 +191,7 @@ internal class FaceSwapGifTranscoder(
                         activeFrameProcessor.processFrame(bgr!!, timeMs)
                     }
                     FaceSwapFrameGuard.requireAllSelectedFacesSwapped(
-                        frameResult, selectedTargetIndices.size
+                        frameResult, selectedTargetIndices.size, timeMs
                     )
                 }
                 renderer.renderBgr(bgr!!, presentationTimesUs[index])
