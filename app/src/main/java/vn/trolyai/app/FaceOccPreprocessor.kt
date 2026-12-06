@@ -11,7 +11,6 @@ package vn.trolyai.app
 internal object FaceOccPreprocessor {
     const val INPUT_SIZE = 256
     const val INPUT_ELEMENTS = INPUT_SIZE * INPUT_SIZE
-    const val INPUT_NAME = "image"
 
     private val MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
     private val STD = floatArrayOf(0.229f, 0.224f, 0.225f)
