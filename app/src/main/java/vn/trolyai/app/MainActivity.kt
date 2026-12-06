@@ -427,12 +427,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return url != "file:///android_asset/face-swap-prototype.html"
             }
         }
-        web.addJavascriptInterface(Bridge(), "Android")
+        web.addJavascriptInterface(FaceSwapBridge(), "Android")
         setContentView(web)
         web.loadUrl("file:///android_asset/face-swap-prototype.html")
         // Face Swap is the only active product surface. Heavy language-model
         // initialization is intentionally not run during app startup.
         // Request microphone permission only when the user taps the microphone.
+    }
+
+    // Expose only the face-swap API to the local WebView. The legacy assistant
+    // bridge remains unreachable from JavaScript while its code is being removed safely.
+    inner class FaceSwapBridge {
+        private val delegate by lazy { Bridge() }
+
+        @JavascriptInterface fun closeFaceSwap() = delegate.closeFaceSwap()
+        @JavascriptInterface fun pickFaceSwapSource() = delegate.pickFaceSwapSource()
+        @JavascriptInterface fun pickFaceSwapTarget() = delegate.pickFaceSwapTarget()
+        @JavascriptInterface fun pickFaceSwapVideo() = delegate.pickFaceSwapVideo()
+        @JavascriptInterface fun pickFaceSwapGif() = delegate.pickFaceSwapGif()
+        @JavascriptInterface fun setFaceSwapMode(mode: String) = delegate.setFaceSwapMode(mode)
+        @JavascriptInterface fun downloadFaceSwapLandmarkerModel() = delegate.downloadFaceSwapLandmarkerModel()
+        @JavascriptInterface fun downloadFaceSwapArcFaceModel() = delegate.downloadFaceSwapArcFaceModel()
+        @JavascriptInterface fun downloadFaceSwapAlphaFaceModel() = delegate.downloadFaceSwapAlphaFaceModel()
+        @JavascriptInterface fun analyzeFaceSwapImages() = delegate.analyzeFaceSwapImages()
+        @JavascriptInterface fun runAlphaFaceSwap(sourceFaceIndex: Int, targetIndicesJson: String) =
+            delegate.runAlphaFaceSwap(sourceFaceIndex, targetIndicesJson)
+        @JavascriptInterface fun saveFaceSwapToGallery() = delegate.saveFaceSwapToGallery()
+        @JavascriptInterface fun previewFaceSwapVideo() = delegate.previewFaceSwapVideo()
+        @JavascriptInterface fun analyzeFaceSwapVideo() = delegate.analyzeFaceSwapVideo()
+        @JavascriptInterface fun cancelFaceSwapVideoSwap() = delegate.cancelFaceSwapVideoSwap()
+        @JavascriptInterface fun runAlphaFaceVideoSwap(sourceFaceIndex: Int, targetIndicesJson: String) =
+            delegate.runAlphaFaceVideoSwap(sourceFaceIndex, targetIndicesJson)
+        @JavascriptInterface fun saveFaceSwapVideoToGallery() = delegate.saveFaceSwapVideoToGallery()
     }
 
     inner class Bridge {
