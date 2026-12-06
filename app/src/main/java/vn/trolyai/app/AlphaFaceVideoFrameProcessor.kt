@@ -208,10 +208,17 @@ internal class AlphaFaceVideoFrameProcessor(
                 val detectionIndex = assignments[trackId]
                 if (detectionIndex == null) {
                     track.missedFrames++
+                    // Do not carry stale geometry or color statistics across an
+                    // occlusion/detector gap. Keep the identity descriptor only
+                    // so ArcFace can safely reacquire the same person later.
+                    track.landmarks = emptyList()
+                    track.meshLandmarks = null
+                    track.colorSmoother.reset()
                     lost += trackId
                     continue
                 }
                 val detection = detections[detectionIndex]
+                val wasMissing = track.missedFrames > 0
                 val elapsedFrames = track.missedFrames + 1
                 val velocity = FaceTrackMotion.updateVelocity(
                     track.box, detection.box, elapsedFrames,
@@ -227,7 +234,10 @@ internal class AlphaFaceVideoFrameProcessor(
                     (detection.box[2] - detection.box[0]).toDouble(),
                     (detection.box[3] - detection.box[1]).toDouble()
                 ).toFloat().coerceAtLeast(1f)
-                val landmarks = FaceLandmarkSmoother.smooth(
+                // A reacquired face may have moved or turned while invisible.
+                // Start both landmark smoothers from fresh measurements instead
+                // of blending against geometry from before the occlusion.
+                val landmarks = if (wasMissing) rawLandmarks else FaceLandmarkSmoother.smooth(
                     track.landmarks, rawLandmarks,
                     currentWeight = LANDMARK_CURRENT_WEIGHT,
                     resetThresholdPx = faceDiagonal * LANDMARK_RESET_DIAGONAL_RATIO
