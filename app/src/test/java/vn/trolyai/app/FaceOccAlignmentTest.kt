@@ -57,4 +57,31 @@ class FaceOccAlignmentTest {
             FaceOccAlignment.estimate(source, template, 480)
         }
     }
+    @Test fun reducesCanonical68PointTemplateInUpstreamOrder() {
+        val points = List(68) { index ->
+            FaceOccAlignment.Point3(index.toDouble(), (index * 2).toDouble(), (-index).toDouble())
+        }
+        val reduced = FaceOccAlignment.reduceMeanFace68(points)
+        assertEquals(37.5, reduced[0].x, 0.0)
+        assertEquals(75.0, reduced[0].y, 0.0)
+        assertEquals(-37.5, reduced[0].z, 0.0)
+        assertEquals(43.5, reduced[1].x, 0.0)
+        assertEquals(87.0, reduced[1].y, 0.0)
+        assertEquals(-43.5, reduced[1].z, 0.0)
+        assertEquals(points[30], reduced[2])
+        assertEquals(points[48], reduced[3])
+        assertEquals(points[54], reduced[4])
+    }
+
+    @Test fun rejectsInvalid68PointTemplate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceOccAlignment.reduceMeanFace68(List(67) { FaceOccAlignment.Point3(0.0, 0.0, 0.0) })
+        }
+        val invalid = List(68) { FaceOccAlignment.Point3(0.0, 0.0, 0.0) }.toMutableList()
+        invalid[36] = FaceOccAlignment.Point3(Double.NaN, 0.0, 0.0)
+        assertThrows(IllegalArgumentException::class.java) {
+            FaceOccAlignment.reduceMeanFace68(invalid)
+        }
+    }
+
 }
