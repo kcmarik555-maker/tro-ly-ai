@@ -52,6 +52,7 @@ internal class AlphaFaceVideoFrameProcessor(
         var landmarks: List<FaceAlignment.Point>,
         var meshLandmarks: List<FaceLandmarkAnalyzer.Point>? = null,
         val colorSmoother: FaceColorTemporalSmoother = FaceColorTemporalSmoother(),
+        val maskSmoother: FaceMaskTemporalSmoother = FaceMaskTemporalSmoother(),
         var velocityX: Float = 0f,
         var velocityY: Float = 0f,
         var missedFrames: Int = 0
@@ -211,6 +212,7 @@ internal class AlphaFaceVideoFrameProcessor(
                     track.landmarks = emptyList()
                     track.meshLandmarks = null
                     track.colorSmoother.reset()
+                    track.maskSmoother.reset()
                     lost += trackId
                     continue
                 }
@@ -274,6 +276,7 @@ internal class AlphaFaceVideoFrameProcessor(
                                 )
                             } catch (failure: Exception) {
                                 track.meshLandmarks = null
+                                track.maskSmoother.reset()
                                 if (requireFaceMesh) throw IllegalStateException(
                                     "Không tạo được mặt nạ Face Mesh hợp lệ; không xuất ảnh.", failure
                                 )
@@ -284,7 +287,9 @@ internal class AlphaFaceVideoFrameProcessor(
                             track.meshLandmarks = null
                             null
                         }
-                        compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother, adaptiveMask)
+                        val stableMask = adaptiveMask?.let(track.maskSmoother::smooth)
+                            ?: run { track.maskSmoother.reset(); null }
+                        compositeCrop(frameBgr, swappedCrop, landmarks, detection.box, track.colorSmoother, stableMask)
                     } finally {
                         swappedCrop.release()
                     }
@@ -305,6 +310,7 @@ internal class AlphaFaceVideoFrameProcessor(
             tracks.remove(trackId)?.let { expiredTrack ->
                 expiredTrack.embedding.fill(0f)
                 expiredTrack.colorSmoother.reset()
+                expiredTrack.maskSmoother.reset()
             }
         }
         return FrameResult(detections.size, swapped, lost.filter { it !in expired })
@@ -433,6 +439,7 @@ internal class AlphaFaceVideoFrameProcessor(
         tracks.values.forEach { track ->
             track.embedding.fill(0f)
             closeSafely { track.colorSmoother.reset() }
+            closeSafely { track.maskSmoother.reset() }
             track.meshLandmarks = null
             track.landmarks = emptyList()
         }
