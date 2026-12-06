@@ -1093,18 +1093,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     image: android.media.Image,
                                     info: FaceSwapVideoDecoder.FrameInfo
                                 ): Boolean {
-                                    val bgr = FaceSwapYuv420Converter.toBgr(image)
-                                    val rgba = Mat()
-                                    val bitmap = android.graphics.Bitmap.createBitmap(
-                                        bgr.cols(), bgr.rows(), android.graphics.Bitmap.Config.ARGB_8888
-                                    )
+                                    // Use the exact same color-profile-aware YUV→BGR path as
+                                    // the real swap pipeline. This keeps detector ordering and
+                                    // confidence stable between preview selection and processing.
+                                    val bgr = FaceSwapYuv420Converter.toBgr(image, info.colorProfile)
                                     try {
-                                        Imgproc.cvtColor(bgr, rgba, Imgproc.COLOR_BGR2RGBA)
-                                        Utils.matToBitmap(rgba, bitmap)
-                                        detectedTargetFaces = detector.detect(bitmap)
+                                        detectedTargetFaces = detector.detect(bgr)
                                     } finally {
-                                        bitmap.recycle()
-                                        rgba.release()
                                         bgr.release()
                                     }
                                     return true
