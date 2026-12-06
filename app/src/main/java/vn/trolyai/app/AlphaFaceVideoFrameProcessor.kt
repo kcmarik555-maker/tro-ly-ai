@@ -260,7 +260,11 @@ internal class AlphaFaceVideoFrameProcessor(
                 track.velocityX = velocity.first
                 track.velocityY = velocity.second
                 track.box = detection.box.copyOf()
-                track.embedding = blendEmbedding(track.embedding, match.detectionEmbeddings[detectionIndex])
+                val previousEmbedding = track.embedding
+                track.embedding = blendEmbedding(previousEmbedding, match.detectionEmbeddings[detectionIndex])
+                // The blended descriptor replaces the old track vector; clear the
+                // superseded identity data instead of leaving it for GC to reclaim.
+                previousEmbedding.fill(0f)
                 track.missedFrames = 0
                 track.lastSeenTimestampMs = timestampMs
                 val rawLandmarks = detection.landmarks.toAlignmentPoints()
