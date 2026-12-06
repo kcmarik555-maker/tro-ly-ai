@@ -154,18 +154,27 @@ internal class AlphaFaceVideoFrameProcessor(
         require(invalid.isEmpty()) {
             "Chỉ số khuôn mặt đích không hợp lệ: ${invalid.joinToString()}."
         }
-        selectedTargetIndices.sorted().forEach { index ->
-            val detection = detections[index]
-            val embedding = recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
-            tracks[nextTrackId] = Track(
-                nextTrackId, detection.box.copyOf(), embedding,
-                detection.landmarks.toAlignmentPoints(),
-                lastSeenTimestampMs = timestampMs
-            )
-            nextTrackId++
+        // Reuse the first-frame descriptors for association instead of running
+        // ArcFace a second time on the selected faces in swapTracked().
+        val initialDetectionEmbeddings = linkedMapOf<Int, FloatArray>()
+        try {
+            selectedTargetIndices.sorted().forEach { index ->
+                val detection = detections[index]
+                val embedding = recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
+                tracks[nextTrackId] = Track(
+                    nextTrackId, detection.box.copyOf(), embedding,
+                    detection.landmarks.toAlignmentPoints(),
+                    lastSeenTimestampMs = timestampMs
+                )
+                initialDetectionEmbeddings[index] = embedding.copyOf()
+                nextTrackId++
+            }
+            initialized = true
+            return swapTracked(frameBgr, detections, timestampMs, initialDetectionEmbeddings)
+        } finally {
+            // The track owns its own embedding; temporary association copies do not.
+            initialDetectionEmbeddings.values.forEach { it.fill(0f) }
         }
-        initialized = true
-        return swapTracked(frameBgr, detections, timestampMs)
     }
 
     /** Process the next decoded frame; unmatched tracks are temporarily skipped. */
@@ -181,7 +190,8 @@ internal class AlphaFaceVideoFrameProcessor(
     private fun swapTracked(
         frameBgr: Mat,
         detections: List<ScrfdDecoder.Detection>,
-        timestampMs: Long
+        timestampMs: Long,
+        precomputedDetectionEmbeddings: Map<Int, FloatArray> = emptyMap()
     ): FrameResult {
         val meshFaces = try {
             faceMeshAnalyzer?.analyze(frameBgr, timestampMs).orEmpty()
@@ -199,7 +209,7 @@ internal class AlphaFaceVideoFrameProcessor(
             minimumIou = MIN_MESH_IOU,
             minimumMargin = MIN_MESH_MATCH_MARGIN
         )
-        val match = matchTracks(frameBgr, detections)
+        val match = matchTracks(frameBgr, detections, precomputedDetectionEmbeddings)
         val assignments = match.assignments
         val swapped = mutableListOf<Int>()
         val lost = mutableListOf<Int>()
@@ -329,7 +339,8 @@ internal class AlphaFaceVideoFrameProcessor(
 
     private fun matchTracks(
         frameBgr: Mat,
-        detections: List<ScrfdDecoder.Detection>
+        detections: List<ScrfdDecoder.Detection>,
+        precomputedDetectionEmbeddings: Map<Int, FloatArray> = emptyMap()
     ): TrackMatch {
         // ArcFace identity features complement geometry. This prevents a track
         // from switching to a nearby face merely because detector ordering or
@@ -338,8 +349,10 @@ internal class AlphaFaceVideoFrameProcessor(
         // embedding a later detection can clear descriptors already produced.
         val embeddings = ArrayList<FloatArray>(detections.size)
         try {
-            detections.forEach { detection ->
-                embeddings += recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
+            detections.forEachIndexed { index, detection ->
+                val precomputed = precomputedDetectionEmbeddings[index]
+                embeddings += precomputed?.copyOf()
+                    ?: recognizer.embed(frameBgr, detection.landmarks.toAlignmentPoints())
             }
             val trackIds = tracks.keys.toList()
             val scores = trackIds.map { trackId ->
