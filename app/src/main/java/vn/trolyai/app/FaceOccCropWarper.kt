@@ -122,7 +122,7 @@ internal object FaceOccCropWarper {
             }
         }
         for (channel in 0..2) {
-            result[channel] = kotlin.math.roundToInt(\n                sums[channel].toDouble() / (BLUR_SIZE * BLUR_SIZE)\n            ).toByte()
+            result[channel] = kotlin.math.round(\n                sums[channel].toDouble() / (BLUR_SIZE * BLUR_SIZE)\n            ).toInt().toByte()
         }
     }
 
