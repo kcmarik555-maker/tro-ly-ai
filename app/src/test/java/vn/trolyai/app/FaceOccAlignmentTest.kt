@@ -84,4 +84,26 @@ class FaceOccAlignmentTest {
         }
     }
 
+    @Test fun bundledCanonicalTemplateMatchesPinnedFaceOccMatValues() {
+        val canonical = FaceOccCanonicalTemplate.meanFace5
+        assertEquals(5, canonical.size)
+        assertEquals(-0.31148657202720642, canonical[0].x, 0.0)
+        assertEquals(0.29036077857017517, canonical[0].y, 0.0)
+        assertEquals(0.55244243144989014, canonical[2].z, 0.0)
+        assertEquals(-0.25216928124427795, canonical[3].x, 0.0)
+        assertEquals(0.24846619367599487, canonical[4].x, 0.0)
+    }
+
+    @Test fun canonicalTemplateCanDriveFaceOccPosAlignment() {
+        val canonical = FaceOccCanonicalTemplate.meanFace5
+        val height = 720
+        val source = canonical.map {
+            FaceOccAlignment.Point2(210.0 + it.x * 180.0, height - 1.0 - (360.0 + it.y * 180.0))
+        }
+        val matrix = FaceOccAlignment.estimate(source, canonical, height)
+        assertEquals(116.0 / 180.0, matrix.m00, 1e-6)
+        assertEquals(0.0, matrix.m01, 0.0)
+        assertEquals(0.0, matrix.m10, 0.0)
+    }
+
 }
