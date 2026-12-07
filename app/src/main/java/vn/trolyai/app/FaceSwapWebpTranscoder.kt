@@ -105,7 +105,8 @@ internal class FaceSwapWebpTranscoder(
                     terminalTimeUs = (frame.presentationTimeMs.toLong() + frame.durationMs.toLong()) * 1000L
                     lastBgr = bgr
                     index++
-                    onProgress(index, frames.frameCount)
+                    // The final frame still needs terminal-duration rendering and MP4 finalization.
+                    onProgress(minOf(index, (frames.frameCount - 1).coerceAtLeast(0)), frames.frameCount)
                 }
                 if (index == 0 || lastBgr == null) throw IOException("WEBP không có khung hình giải mã được.")
                 renderer!!.renderBgr(lastBgr!!, terminalTimeUs)
@@ -115,6 +116,7 @@ internal class FaceSwapWebpTranscoder(
                 renderer!!.close()
                 renderer = null
                 if (cancelRequested) throw IOException("Đã hủy khi hoàn tất video WEBP.")
+                onProgress(frames.frameCount, frames.frameCount)
                 completed = true
                 return Result(outputFile!!, outWidth, outHeight, frames.totalDurationMs, frameRate, index)
             }
