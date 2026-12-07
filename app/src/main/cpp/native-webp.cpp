@@ -48,21 +48,31 @@ Java_vn_trolyai_app_NativeWebpDecoder_openNative(
 
     state->data.bytes = state->encoded.data();
     state->data.size = state->encoded.size();
+
+    // Inspect canvas metadata before creating the animation decoder, because
+    // decoder construction allocates its compositing canvas.
+    WebPDemuxer* demux = WebPDemux(&state->data);
+    if (!demux) return 0;
+    const uint32_t canvas_width = WebPDemuxGetI(demux, WEBP_FF_CANVAS_WIDTH);
+    const uint32_t canvas_height = WebPDemuxGetI(demux, WEBP_FF_CANVAS_HEIGHT);
+    const uint32_t demux_frames = WebPDemuxGetI(demux, WEBP_FF_FRAME_COUNT);
+    const uint64_t pixels = static_cast<uint64_t>(canvas_width) *
+                            static_cast<uint64_t>(canvas_height);
+    const bool valid_canvas = canvas_width >= 2 && canvas_height >= 2 &&
+        canvas_width <= 8192 && canvas_height <= 8192 &&
+        pixels <= 8'000'000ULL && demux_frames > 0 && demux_frames <= 6000;
+    WebPDemuxDelete(demux);
+    if (!valid_canvas) return 0;
+
     WebPAnimDecoderOptions options;
     if (!WebPAnimDecoderOptionsInit(&options)) return 0;
     options.color_mode = MODE_RGBA;
     options.use_threads = 1;
     state->decoder = WebPAnimDecoderNew(&state->data, &options);
     if (!state->decoder || !WebPAnimDecoderGetInfo(state->decoder, &state->info)) return 0;
-
-    const uint64_t pixels = static_cast<uint64_t>(state->info.canvas_width) *
-                            static_cast<uint64_t>(state->info.canvas_height);
-    if (state->info.canvas_width < 2 || state->info.canvas_height < 2 ||
-        state->info.canvas_width > 8192 || state->info.canvas_height > 8192 ||
-        pixels > 8'000'000ULL || state->info.frame_count == 0 ||
-        state->info.frame_count > 6000) {
-        return 0;
-    }
+    if (state->info.canvas_width != canvas_width ||
+        state->info.canvas_height != canvas_height ||
+        state->info.frame_count != demux_frames) return 0;
     return static_cast<jlong>(reinterpret_cast<intptr_t>(state.release()));
 }
 
