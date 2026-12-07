@@ -14,6 +14,7 @@ OnnxModelSession(modelFile, intraOpThreads).use
 session.inputNames().sorted()
 session.outputNames().sorted()
 session.describeIO()
+session.executionBackendDescription()
 import ai.onnxruntime.TensorInfo
 info is TensorInfo
 info.shape
@@ -22,7 +23,7 @@ info.onnxType
 """
 
 class DiagnosticsGuardTests(unittest.TestCase):
-    def test_accepts_expected_local_cpu_diagnostics_contract(self):
+    def test_accepts_expected_local_diagnostics_contract(self):
         self.assertEqual(guard.validate(VALID), [])
 
     def test_rejects_missing_hash(self):
