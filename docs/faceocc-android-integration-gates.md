@@ -37,10 +37,12 @@ that the graph actually executes on GPU/NPU.
 
 This change adds experimental input/output adapters, JVM unit tests, and a
 FaceOccSegmenter runtime wrapper around the existing OnnxModelSession.
-The wrapper validates the named FLOAT tensor contract and can execute the
-provided ONNX file, but no FaceOcc ONNX weights are currently bundled or
-converted from the upstream SafeTensors checkpoint. It is not invoked by any
-existing swap pipeline and does not enable FaceOcc segmentation in the app.
+The wrapper validates the named FLOAT tensor contract and can execute a
+provided ONNX file. The pinned upstream SafeTensors checkpoint has now been
+converted reproducibly to ONNX and numerically checked against PyTorch on a
+deterministic synthetic tensor (see Current status). The model artifact is
+still not bundled into the APK and the wrapper is not invoked by any existing
+swap pipeline; this does not enable FaceOcc segmentation in the app.
 
 ## Required gates before integration
 
@@ -110,12 +112,23 @@ existing swap pipeline and does not enable FaceOcc segmentation in the app.
 
 - Input adapter: experimental, not pipeline-integrated.
 - Output adapter: experimental, not pipeline-integrated; threshold follows the upstream strict `logit > 0` comparison.
-- ONNX conversion: not yet performed.
-- Model parity validation: not yet performed.
-- Checkpoint SHA-256: official Hugging Face file metadata reports
-  `5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6`
-  at revision `056d92f`; local download/hash verification and ONNX conversion
-  are still pending.
+- ONNX conversion: completed in GitHub Actions run
+  [47719387030](https://github.com/kcmarik555-maker/tro-ly-ai/actions/runs/47719387030)
+  using the pinned exporter and CPU PyTorch/ONNX Runtime.
+- Checkpoint bytes: downloaded from revision `056d92f` and locally verified
+  against SHA-256
+  `5d6d27a9cb221692425840a80eb4efc07e6245670b233e2eb618e83fd9b7caf6`.
+- ONNX artifact: `faceocc-onnx-experimental`, 53,177,688 bytes;
+  SHA-256 `2cd841ce0019d1fed5aaa122a743db5c97d25b5613ba98fccdb614a8168d9b57`.
+  The artifact is retained in GitHub Actions for 14 days and is not bundled
+  into the Android app.
+- Numerical parity: PyTorch vs ONNX Runtime CPU passed on the deterministic
+  synthetic tensor; maximum absolute logit error was `2.2649765e-06`, with
+  `atol=1e-4` and `rtol=1e-4`. This verifies graph conversion, not semantic
+  quality on real faces or occlusion examples.
+- Real-image/corpus parity, crop alignment overlays, Redmi K40 Gaming runtime,
+  memory, sustained video throughput, and visual occlusion validation remain
+  pending.
 - Redmi K40 Gaming validation: not yet performed.
 - Production feature flag: disabled / absent.
 
