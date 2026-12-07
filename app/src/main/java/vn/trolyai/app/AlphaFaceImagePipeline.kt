@@ -51,8 +51,10 @@ internal class AlphaFaceImagePipeline(
         sourceBitmap: Bitmap,
         targetBitmap: Bitmap,
         sourceFaceIndex: Int = 0,
-        targetFaceIndices: Set<Int> = setOf(0)
+        targetFaceIndices: Set<Int> = setOf(0),
+        onProgress: (step: Int, message: String) -> Unit = { _, _ -> }
     ): Result {
+        onProgress(1, "Kiểm tra ảnh đầu vào và khởi tạo OpenCV")
         require(OpenCVLoader.initLocal()) { "Không khởi tạo được OpenCV native runtime." }
         require(!sourceBitmap.isRecycled && !targetBitmap.isRecycled) {
             "Ảnh nguồn hoặc ảnh đích đã được giải phóng."
@@ -72,6 +74,7 @@ internal class AlphaFaceImagePipeline(
         val targetRgba = Mat()
         val targetBgr = Mat()
         try {
+            onProgress(2, "Phát hiện khuôn mặt nguồn và ảnh đích bằng SCRFD")
             val detections = ScrfdFaceDetector(
                 scrfdModel, intraOpThreads = intraOpThreads
             ).use { detector ->
@@ -89,6 +92,7 @@ internal class AlphaFaceImagePipeline(
 
             Utils.bitmapToMat(targetBitmap, targetRgba)
             Imgproc.cvtColor(targetRgba, targetBgr, Imgproc.COLOR_RGBA2BGR)
+            onProgress(4, "Chuẩn bị ảnh đích cho mô hình AlphaFace")
 
             // One still image is simply the first and only frame of a sequence.
             AlphaFaceVideoFrameProcessor(
@@ -102,6 +106,7 @@ internal class AlphaFaceImagePipeline(
                 faceLandmarkerModel = faceLandmarkerModel,
                 requireFaceMesh = true
             ).use { processor ->
+                onProgress(5, "Đang suy luận AlphaFace, căn chỉnh và ghép mặt nạ")
                 val frameResult = processor.processFirstFrame(targetBgr, targetFaceIndices)
                 // A still image is a one-frame video: enforce the same fail-closed
                 // guarantee as MP4/GIF so an incomplete first-frame swap is never saved.
@@ -109,6 +114,7 @@ internal class AlphaFaceImagePipeline(
                     frameResult, targetFaceIndices.size
                 )
             }
+            onProgress(6, "Hoán đổi khuôn mặt hoàn tất, đang chuẩn bị lưu ảnh")
 
             if (!outputDirectory.exists()) {
                 check(outputDirectory.mkdirs()) { "Không tạo được thư mục ảnh kết quả." }
@@ -119,6 +125,7 @@ internal class AlphaFaceImagePipeline(
             val outputBitmap = Bitmap.createBitmap(
                 targetBgr.cols(), targetBgr.rows(), Bitmap.Config.ARGB_8888
             )
+            onProgress(7, "Đang mã hóa và ghi ảnh kết quả")
             try {
                 try {
                     Imgproc.cvtColor(targetBgr, outputRgba, Imgproc.COLOR_BGR2RGBA)
@@ -141,6 +148,7 @@ internal class AlphaFaceImagePipeline(
                             unsupported
                         )
                     }
+                    onProgress(8, "Hoàn tất lưu ảnh Face Swap")
                 } catch (error: Exception) {
                     temporaryFile.delete()
                     throw error
