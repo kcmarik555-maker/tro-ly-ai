@@ -67,4 +67,68 @@ class FaceTrackCrossingTest {
         assertNull(scores[1])
         assertArrayEquals(intArrayOf(0), FaceTrackAssignment.solve(listOf(scores)))
     }
+
+    @Test
+    fun multiFrameCrossingKeepsBothIdentitiesAcrossDetectorOrderChanges() {
+        var trackA = floatArrayOf(0f, 0f, 50f, 50f)
+        var trackB = floatArrayOf(120f, 0f, 170f, 50f)
+        var velocityAX = 0f
+        var velocityBX = 0f
+
+        // Each row is the ArcFace similarity for [track A, track B] in
+        // detector order. The detector deliberately reverses its ordering.
+        val frames = listOf(
+            listOf(
+                floatArrayOf(80f, 0f, 130f, 50f), // B
+                floatArrayOf(40f, 0f, 90f, 50f)   // A
+            ),
+            listOf(
+                floatArrayOf(40f, 0f, 90f, 50f),  // B, now left of A
+                floatArrayOf(80f, 0f, 130f, 50f)  // A
+            ),
+            listOf(
+                floatArrayOf(0f, 0f, 50f, 50f),   // B
+                floatArrayOf(120f, 0f, 170f, 50f) // A
+            )
+        )
+        val similarities = listOf(
+            listOf(0.08f, 0.92f),
+            listOf(0.91f, 0.07f),
+            listOf(0.93f, 0.06f)
+        )
+
+        frames.forEachIndexed { frameIndex, detections ->
+            val predictedA = FaceTrackMotion.predictBox(trackA, velocityAX, 0f, 1)
+            val predictedB = FaceTrackMotion.predictBox(trackB, velocityBX, 0f, 1)
+            val scoresA = FaceTrackScoring.scoreCandidates(
+                predictedA, detections, similarities[frameIndex],
+                minimumSimilarity = 0.18f, minimumMargin = 0.05f
+            )
+            val scoresB = FaceTrackScoring.scoreCandidates(
+                predictedB, detections,
+                similarities[frameIndex].map { 1f - it },
+                minimumSimilarity = 0.18f, minimumMargin = 0.05f
+            )
+            val assignment = FaceTrackAssignment.solve(listOf(scoresA, scoresB))
+
+            // A is always the second detection in frame 0, then the first
+            // detection in the following frames. B must take the other one.
+            val expectedA = if (frameIndex == 0) 1 else 0
+            assertArrayEquals(intArrayOf(expectedA, 1 - expectedA), assignment)
+
+            val nextA = detections[assignment[0]]
+            val nextB = detections[assignment[1]]
+            val nextVelocityA = FaceTrackMotion.updateVelocity(
+                trackA, nextA, 1, velocityAX, 0f
+            )
+            val nextVelocityB = FaceTrackMotion.updateVelocity(
+                trackB, nextB, 1, velocityBX, 0f
+            )
+            velocityAX = nextVelocityA.first
+            velocityBX = nextVelocityB.first
+            trackA = nextA.copyOf()
+            trackB = nextB.copyOf()
+        }
+    }
+
 }
