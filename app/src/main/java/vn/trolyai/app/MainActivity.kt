@@ -2052,6 +2052,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập GIF.")
             return
         }
+        post("onFaceSwapVideoProgress", "0")
         post("onFaceSwapVideoStatus", "Đang chuyển GIF động thành MP4 theo thời gian hiển thị gốc để dùng chung pipeline AlphaFace...")
         mediaExecutor.execute {
             var sourceFile: File? = null
@@ -2068,6 +2069,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 transcoder = gifTranscoder
                 activeFaceSwapGifTranscoder = gifTranscoder
                 val result = gifTranscoder.transcode(uri) { done, total ->
+                    val percent = (done * 100L / total.coerceAtLeast(1)).toInt()
+                    post("onFaceSwapVideoProgress", percent.toString())
                     if (done % 5 == 0 || done == total) {
                         post("onFaceSwapVideoStatus", "Đang chuyển GIF thành video: $done/$total khung hình...")
                     }
