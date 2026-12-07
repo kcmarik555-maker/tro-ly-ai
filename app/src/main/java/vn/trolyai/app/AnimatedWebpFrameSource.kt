@@ -30,6 +30,7 @@ internal class AnimatedWebpFrameSource private constructor(
 
     private var decodedFrames = 0
     private var previousEndTimeMs = 0
+    val totalDurationMs: Long get() = previousEndTimeMs.toLong()
     private var closed = false
 
     @Throws(IOException::class)
