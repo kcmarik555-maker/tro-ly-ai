@@ -72,7 +72,9 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <button id="downloadAlphaFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình AlphaFace (556 MB)</button>
 <p id="alphaFaceStatus" class="status" aria-live="polite">Cần khoảng 560 MB dung lượng trống để tải mô hình tạo khuôn mặt thay thế.</p>
 <button id="start" class="btn" disabled>Nhận diện khuôn mặt và so sánh danh tính</button>
-<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh, tải mô hình và nhận diện để tiếp tục.</p><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="faceChoices" style="display:none;margin-top:12px"><label for="sourceFaceChoice">Khuôn mặt nguồn muốn dùng</label><select id="sourceFaceChoice" class="pick" style="margin-bottom:10px"></select><label for="targetFaceChoices">Khuôn mặt đích muốn thay (có thể chọn nhiều)</label><select id="targetFaceChoices" class="pick" multiple size="4"></select><button id="runAlphaFace" class="btn" type="button" disabled>Hoán đổi khuôn mặt bằng AlphaFace</button></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
+<p id="status" class="status" aria-live="polite">Chọn đủ 2 ảnh, tải mô hình và nhận diện để tiếp tục.</p>
+<div class="progress-label"><span id="imageProgressText">Tiến độ xử lý ảnh</span><span id="imageProgressPercent">0%</span></div>
+<div id="imageProgress" class="progress-track" role="progressbar" aria-label="Tiến độ hoán đổi ảnh" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="imageProgressFill" class="progress-fill"></div></div><div id="detectionResult" class="status" aria-live="polite" style="white-space:pre-wrap;margin-top:10px"></div><div id="faceChoices" style="display:none;margin-top:12px"><label for="sourceFaceChoice">Khuôn mặt nguồn muốn dùng</label><select id="sourceFaceChoice" class="pick" style="margin-bottom:10px"></select><label for="targetFaceChoices">Khuôn mặt đích muốn thay (có thể chọn nhiều)</label><select id="targetFaceChoices" class="pick" multiple size="4"></select><button id="runAlphaFace" class="btn" type="button" disabled>Hoán đổi khuôn mặt bằng AlphaFace</button></div><div id="resultPanel" style="display:none;margin-top:14px"><label>Ảnh kết quả</label><img id="resultPreview" class="preview" alt="Ảnh khuôn mặt sau khi ghép" style="display:block"><p id="resultMeta" class="filemeta"></p><button id="saveResult" class="pick" type="button">Lưu ảnh vào Thư viện</button><p id="galleryStatus" class="status" aria-live="polite"></p></div>
 </section>
 <p class="foot">Ảnh, video và mô hình được xử lý trong vùng lưu trữ riêng của ứng dụng. Video được xử lý theo từng khung hình; chất lượng và tốc độ cần được kiểm tra thực tế trên thiết bị. Chỉ sử dụng hình ảnh khi bạn có quyền hoặc sự đồng ý phù hợp.</p>
 </main>
@@ -113,6 +115,18 @@ window.onFaceSwapDetectionResult=function(raw){
  }catch(_){document.getElementById("detectionResult").textContent="Không đọc được kết quả nhận diện.";}
 };
 window.onFaceSwapStatus=function(message){status.textContent=String(message||'');};
+window.onFaceSwapImageProgress=function(raw){
+ try{
+  const d=typeof raw==='string'?JSON.parse(raw):raw;
+  const step=Math.max(0,Math.min(8,Number(d.step)||0)),total=Math.max(1,Number(d.total)||8);
+  const percent=Math.round(step/total*100);
+  document.getElementById('imageProgressFill').style.width=percent+'%';
+  document.getElementById('imageProgressPercent').textContent=percent+'%';
+  document.getElementById('imageProgress').setAttribute('aria-valuenow',String(percent));
+  document.getElementById('imageProgressText').textContent=d.failed?'Đã dừng':(step===8?'Hoàn tất':('Bước '+step+'/'+total));
+  if(d.message)status.textContent=d.message;
+ }catch(_){status.textContent='Không đọc được tiến độ xử lý ảnh.';}
+};
 document.getElementById('runAlphaFace').addEventListener('click',()=>{
  const sourceIndex=Number(document.getElementById('sourceFaceChoice').value);
  const targets=Array.from(document.getElementById('targetFaceChoices').selectedOptions).map(o=>Number(o.value));
