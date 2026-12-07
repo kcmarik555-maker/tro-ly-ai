@@ -18,6 +18,7 @@ REQUIRED = (
     "session.inputNames().sorted()",
     "session.outputNames().sorted()",
     "session.describeIO()",
+    "session.executionBackendDescription()",
     "import ai.onnxruntime.TensorInfo",
     "info is TensorInfo",
     "info.shape",
@@ -52,7 +53,7 @@ def main() -> int:
         for failure in failures:
             print(f"  - {failure}")
         return 1
-    print("PASS: safe local-file inspection, bounded CPU threads, SHA-256 and graph I/O reporting markers found.")
+    print("PASS: safe local-file inspection, bounded intra-op threads, SHA-256, provider and graph I/O reporting markers found.")
     print("WARNING: static checks do not execute ONNX inference or certify model purpose/licensing.")
     return 0
 
