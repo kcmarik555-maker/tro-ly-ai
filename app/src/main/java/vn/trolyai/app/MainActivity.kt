@@ -1009,6 +1009,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 return
             }
             latestFaceSwapOutputPath = null
+            post("onFaceSwapImageProgress", JSONObject().put("step", 0).put("total", 8)
+                .put("message", "Đang chuẩn bị xử lý ảnh...").toString())
             post("onFaceSwapStatus", "Đang chạy SCRFD → ArcFace → AlphaFace → inverse warp/composite trên thiết bị...")
             mediaExecutor.execute {
                 var sourceBitmap: android.graphics.Bitmap? = null
