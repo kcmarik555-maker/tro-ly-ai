@@ -131,4 +131,38 @@ class FaceTrackCrossingTest {
         }
     }
 
+
+    @Test
+    fun reacquiresSameIdentityAfterOcclusionAndChangedFacePose() {
+        val beforeOcclusion = floatArrayOf(0f, 0f, 50f, 50f)
+        val lastVisible = floatArrayOf(10f, 0f, 60f, 50f)
+        val velocity = FaceTrackMotion.updateVelocity(
+            beforeOcclusion, lastVisible, 1, 0f, 0f
+        )
+
+        // No detection during two occluded frames: do not force an assignment.
+        val missing = FaceTrackAssignment.solve(listOf(emptyList()))
+        assertArrayEquals(intArrayOf(-1), missing)
+
+        val predicted = FaceTrackMotion.predictBox(
+            lastVisible, velocity.first, velocity.second, 2
+        )
+        val samePersonAfterTurning = floatArrayOf(20f, 0f, 70f, 50f)
+        val neighboringPerson = floatArrayOf(22f, 0f, 72f, 50f)
+
+        // A pose change lowers identity similarity, but the same person still
+        // clears the conservative identity gate. Similar geometry alone must
+        // not let a neighboring person take over the track.
+        val scores = FaceTrackScoring.scoreCandidates(
+            predicted,
+            listOf(neighboringPerson, samePersonAfterTurning),
+            listOf(0.12f, 0.34f),
+            minimumSimilarity = 0.18f,
+            minimumMargin = 0.05f
+        )
+        assertNull(scores[0])
+        assertNotNull(scores[1])
+        assertArrayEquals(intArrayOf(1), FaceTrackAssignment.solve(listOf(scores)))
+    }
+
 }
