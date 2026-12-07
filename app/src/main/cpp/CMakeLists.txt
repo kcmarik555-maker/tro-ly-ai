@@ -50,6 +50,32 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
 
+# Build the upstream libwebp decoder/demuxer from a pinned release commit.
+# Keep command-line tools and optional mux/animation utilities out of the APK.
+set(WEBP_BUILD_ANIM_UTILS OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_CWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_DWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_GIF2WEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_IMG2WEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_VWEBP OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_WEBPINFO OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_LIBWEBPMUX OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_WEBPMUX OFF CACHE BOOL "" FORCE)
+set(WEBP_BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
+set(WEBP_ENABLE_SWAP_16BIT_CSP ON CACHE BOOL "" FORCE)
+set(WEBP_USE_THREAD ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    libwebp
+    GIT_REPOSITORY https://github.com/webmproject/libwebp.git
+    GIT_TAG a4d7a715337ded4451fec90ff8ce79728e04126c
+    GIT_SHALLOW FALSE
+)
+FetchContent_GetProperties(libwebp)
+if(NOT libwebp_POPULATED)
+    FetchContent_Populate(libwebp)
+endif()
+add_subdirectory(${libwebp_SOURCE_DIR} ${libwebp_BINARY_DIR})
+
 FetchContent_Declare(
     llama_cpp
     GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
@@ -73,5 +99,7 @@ target_include_directories(trolyai_native PRIVATE
     ${llama_cpp_SOURCE_DIR}/include
     ${llama_cpp_SOURCE_DIR}/tools/mtmd
     ${llama_cpp_SOURCE_DIR}/ggml/include
+    ${libwebp_SOURCE_DIR}/src
+    ${libwebp_BINARY_DIR}
 )
 target_link_libraries(trolyai_native PRIVATE llama mtmd webpdemux android log)
