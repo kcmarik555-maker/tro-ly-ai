@@ -17,9 +17,10 @@ internal class ScrfdFaceDetector(
     private val canvasHeight: Int = 640,
     private val scoreThreshold: Float = 0.5f,
     private val nmsThreshold: Float = 0.4f,
-    intraOpThreads: Int = 2
+    intraOpThreads: Int = 2,
+    preferNnapi: Boolean = true
 ) : AutoCloseable {
-    private val model = OnnxModelSession(modelFile, intraOpThreads)
+    private val model = OnnxModelSession(modelFile, intraOpThreads, preferNnapi)
 
     init {
         try {
