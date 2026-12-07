@@ -2067,6 +2067,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun acceptFaceSwapGif(uri: android.net.Uri) {
         val sourceUri = faceSwapSourceUri
+        if (faceSwapAnimationImportRunning) {
+            post("onFaceSwapVideoStatus", "Đang nhập GIF/WEBP khác. Hãy đợi hoặc hủy tác vụ hiện tại trước.")
+            return
+        }
         if (sourceUri == null) {
             post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập GIF.")
             return
@@ -2154,6 +2158,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun acceptFaceSwapWebp(uri: android.net.Uri) {
         val sourceUri = faceSwapSourceUri
+        if (faceSwapAnimationImportRunning) {
+            post("onFaceSwapVideoStatus", "Đang nhập GIF/WEBP khác. Hãy đợi hoặc hủy tác vụ hiện tại trước.")
+            return
+        }
         if (sourceUri == null) {
             post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập WEBP động.")
             return
