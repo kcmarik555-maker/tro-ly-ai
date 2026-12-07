@@ -81,6 +81,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var activeFaceSwapWebpTranscoder: FaceSwapWebpTranscoder? = null
     @Volatile private var faceSwapVideoSwapPreparing = false
     @Volatile private var faceSwapVideoSwapPreparationCancelled = false
+    @Volatile private var faceSwapAnimationImportCancelled = false
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -1268,13 +1269,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun cancelFaceSwapVideoSwap() {
             faceSwapVideoSwapPreparationCancelled = true
+            faceSwapAnimationImportCancelled = true
             val preparing = faceSwapVideoSwapPreparing
             val gif = activeFaceSwapGifTranscoder
             val webp = activeFaceSwapWebpTranscoder
             gif?.cancel()
             webp?.cancel()
             val active = activeFaceSwapVideoPipeline
-            if (active == null && gif == null && webp == null && !preparing) {
+            if (active == null && gif == null && webp == null && !preparing &&
+                !faceSwapAnimationImportCancelled) {
                 post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
                 return
             }
@@ -2064,6 +2067,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập GIF.")
             return
         }
+        faceSwapAnimationImportCancelled = false
         post("onFaceSwapVideoProgress", "0")
         post("onFaceSwapVideoStatus", "Đang chuyển GIF động thành MP4 theo thời gian hiển thị gốc để dùng chung pipeline AlphaFace...")
         mediaExecutor.execute {
@@ -2073,6 +2077,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val importedSource = faceSwapImporter.importImage(sourceUri)
                 sourceFile = importedSource
+                check(!faceSwapAnimationImportCancelled) { "Đã hủy nhập GIF." }
                 val gifTranscoder = FaceSwapGifTranscoder(
                     contentResolver,
                     File(cacheDir, "face_swap/gif_sources"),
@@ -2080,6 +2085,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 transcoder = gifTranscoder
                 activeFaceSwapGifTranscoder = gifTranscoder
+                if (faceSwapAnimationImportCancelled) gifTranscoder.cancel()
                 val result = gifTranscoder.transcode(uri) { done, total ->
                     val percent = (done * 100L / total.coerceAtLeast(1)).toInt()
                     post("onFaceSwapVideoProgress", percent.toString())
@@ -2146,6 +2152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập WEBP động.")
             return
         }
+        faceSwapAnimationImportCancelled = false
         post("onFaceSwapVideoProgress", "0")
         post("onFaceSwapVideoStatus", "Đang giải mã WEBP động và chuyển từng khung hình thành MP4...")
         mediaExecutor.execute {
@@ -2155,6 +2162,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val importedSource = faceSwapImporter.importImage(sourceUri)
                 sourceFile = importedSource
+                check(!faceSwapAnimationImportCancelled) { "Đã hủy nhập WEBP." }
                 val webpTranscoder = FaceSwapWebpTranscoder(
                     contentResolver,
                     File(cacheDir, "face_swap/webp_sources"),
@@ -2162,6 +2170,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
                 transcoder = webpTranscoder
                 activeFaceSwapWebpTranscoder = webpTranscoder
+                if (faceSwapAnimationImportCancelled) webpTranscoder.cancel()
                 val result = webpTranscoder.transcode(uri) { done, total ->
                     val percent = (done * 100L / total.coerceAtLeast(1)).toInt()
                     post("onFaceSwapVideoProgress", percent.toString())
