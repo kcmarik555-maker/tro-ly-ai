@@ -168,6 +168,7 @@ internal class FaceSwapVideoPipeline(
         var decodeFirstFramePending = true
         var aiFirstFramePending = true
         var lastProgressPercent = -1
+        var outputFile: File? = null
         var completed = false
         try {
             val sourceFile = File(videoPath)
@@ -330,6 +331,7 @@ internal class FaceSwapVideoPipeline(
             activeRenderer.closeEgl()
             val activeEncoder = encoder ?: throw IOException("Encoder không còn sẵn sàng.")
             val output = activeEncoder.finish()
+            outputFile = output
             activeRenderer.close()
             renderer = null
             // finish() makes the MP4 durable; if cancellation arrived during
@@ -364,6 +366,11 @@ internal class FaceSwapVideoPipeline(
             try { renderer?.close() } catch (_: Exception) { }
             if (!completed) {
                 try { encoder?.close() } catch (_: Exception) { }
+                // finish() closes the encoder, so close() alone cannot remove a
+                // finalized MP4 if a later renderer/progress step fails.
+                outputFile?.let { file ->
+                    if (file.exists()) file.delete()
+                }
             }
             running = false
         }
