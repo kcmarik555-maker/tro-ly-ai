@@ -83,8 +83,8 @@ class FaceTrackCrossingTest {
                 floatArrayOf(40f, 0f, 90f, 50f)   // A
             ),
             listOf(
-                floatArrayOf(40f, 0f, 90f, 50f),  // B, now left of A
-                floatArrayOf(80f, 0f, 130f, 50f)  // A
+                floatArrayOf(80f, 0f, 130f, 50f), // A, detector order reversed
+                floatArrayOf(40f, 0f, 90f, 50f)   // B
             ),
             listOf(
                 floatArrayOf(0f, 0f, 50f, 50f),   // B
@@ -93,8 +93,8 @@ class FaceTrackCrossingTest {
         )
         val similarities = listOf(
             listOf(0.08f, 0.92f),
-            listOf(0.91f, 0.07f),
-            listOf(0.93f, 0.06f)
+            listOf(0.92f, 0.08f),
+            listOf(0.06f, 0.93f)
         )
 
         frames.forEachIndexed { frameIndex, detections ->
@@ -113,7 +113,7 @@ class FaceTrackCrossingTest {
 
             // A is always the second detection in frame 0, then the first
             // detection in the following frames. B must take the other one.
-            val expectedA = if (frameIndex == 0) 1 else 0
+            val expectedA = if (frameIndex == 1) 0 else 1
             assertArrayEquals(intArrayOf(expectedA, 1 - expectedA), assignment)
 
             val nextA = detections[assignment[0]]
