@@ -1793,12 +1793,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = mime
+                    if (requestCode == 112) {
+                        // Keep the animated-media picker focused on formats the
+                        // GIF/WebP transcoder can actually decode.
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/gif", "image/webp"))
+                    }
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 startActivityForResult(intent, requestCode)
             } catch (e: Exception) {
                 post(if (requestCode == 110 || requestCode == 112) "onFaceSwapVideoStatus" else "onFaceSwapStatus",
-                    (if (requestCode == 112) "Không mở được trình chọn GIF: " else if (requestCode == 110) "Không mở được trình chọn video: " else "Không mở được trình chọn ảnh: ") +
+                    (if (requestCode == 112) "Không mở được trình chọn GIF / WEBP: " else if (requestCode == 110) "Không mở được trình chọn video: " else "Không mở được trình chọn ảnh: ") +
                         (e.message ?: "lỗi không rõ"))
             }
         }
