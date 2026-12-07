@@ -91,7 +91,7 @@ internal class AnimatedWebpFrameSource private constructor(
     companion object {
         private const val MAX_INPUT_BYTES = 100L * 1024L * 1024L
         private const val MAX_FRAMES = 6_000
-        private const val MAX_PIXELS = 16_000_000L
+        private const val MAX_PIXELS = 8_000_000L
         private const val MAX_DIMENSION = 8_192
         private const val MAX_DURATION_MS = 60_000
 
@@ -136,7 +136,7 @@ internal class AnimatedWebpFrameSource private constructor(
                 val loops = info[3]
                 if (width !in 2..MAX_DIMENSION || height !in 2..MAX_DIMENSION ||
                     width.toLong() * height.toLong() > MAX_PIXELS
-                ) throw IOException("Canvas WEBP vượt giới hạn 16 megapixel.")
+                ) throw IOException("Canvas WEBP vượt giới hạn 8 megapixel.")
                 if (frames !in 1..MAX_FRAMES) {
                     throw IOException("WEBP phải có tối đa 6.000 khung hình.")
                 }
@@ -155,23 +155,27 @@ internal class AnimatedWebpFrameSource private constructor(
             if (initialLength !in 1..MAX_INPUT_BYTES) {
                 throw IOException("Kích thước WEBP không hợp lệ hoặc vượt 100 MB.")
             }
-            val output = java.io.ByteArrayOutputStream(initialLength.toInt())
-            FileInputStream(file).use { input ->
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (count == 0) continue
-                    total += count
-                    if (total > MAX_INPUT_BYTES) throw IOException("WEBP vượt giới hạn 100 MB.")
-                    output.write(buffer, 0, count)
+            // Allocate exactly once: ByteArrayOutputStream.toByteArray() would
+            // duplicate up to 100 MB immediately before JNI makes its native copy.
+            val encoded = ByteArray(initialLength.toInt())
+            try {
+                FileInputStream(file).use { input ->
+                    var offset = 0
+                    while (offset < encoded.size) {
+                        val count = input.read(encoded, offset, encoded.size - offset)
+                        if (count < 0) throw IOException("Tệp WEBP bị cắt cụt trong khi đọc.")
+                        if (count == 0) continue
+                        offset += count
+                    }
+                    if (input.read() != -1) {
+                        throw IOException("Tệp WEBP thay đổi trong khi đang đọc.")
+                    }
                 }
+                return encoded
+            } catch (failure: Exception) {
+                encoded.fill(0)
+                throw failure
             }
-            if (output.size().toLong() != initialLength) {
-                throw IOException("Tệp WEBP thay đổi trong khi đang đọc.")
-            }
-            return output.toByteArray()
         }
     }
 }
