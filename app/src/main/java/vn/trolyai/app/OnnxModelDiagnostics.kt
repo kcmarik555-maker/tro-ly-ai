@@ -6,7 +6,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 
 /**
- * Model-agnostic, CPU-only ONNX inspection.
+ * Model-agnostic ONNX inspection and session-provider reporting.
  * Reports file identity and graph I/O metadata; it does not infer model purpose,
  * preprocess inputs, execute inference, or certify model licenses.
  */
