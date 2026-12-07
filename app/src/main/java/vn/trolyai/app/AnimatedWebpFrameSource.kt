@@ -40,7 +40,7 @@ internal class AnimatedWebpFrameSource private constructor(
 
         val rgba = try {
             decoder.nextFrameNative(handle)
-        } catch (failure: Throwable) {
+        } catch (failure: Exception) {
             throw IOException("Bộ giải mã WEBP gặp lỗi khi đọc khung hình.", failure)
         } ?: throw IOException("WEBP động bị thiếu khung hình hoặc dữ liệu đã hỏng.")
 
@@ -56,7 +56,7 @@ internal class AnimatedWebpFrameSource private constructor(
 
             val endTimeMs = try {
                 decoder.timestampNative(handle)
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 throw IOException("Không đọc được mốc thời gian WEBP.", failure)
             }
             val duration = endTimeMs - previousEndTimeMs
@@ -118,7 +118,7 @@ internal class AnimatedWebpFrameSource private constructor(
             val decoder = NativeWebpDecoder()
             val handle = try {
                 decoder.openNative(encoded)
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 throw IOException("Không khởi tạo được bộ giải mã WEBP.", failure)
             } finally {
                 // Native open copies the compressed payload into its own state.
