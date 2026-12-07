@@ -48,6 +48,7 @@ internal class FaceSwapVideoDecoder {
         private const val DEQUEUE_TIMEOUT_US = 10_000L
         private const val MAX_DECODED_FRAMES = 18_000 // 10 min at 30 fps
         private const val MAX_NO_PROGRESS_LOOPS = 500
+        private const val MAX_FRAME_PIXELS = 8_000_000L
     }
 
     @Volatile
@@ -132,9 +133,10 @@ internal class FaceSwapVideoDecoder {
             if (codedWidth <= 0 || codedHeight <= 0 ||
                 codedWidth > 3840 || codedHeight > 3840 ||
                 displayWidth <= 0 || displayHeight <= 0 ||
-                displayWidth > 3840 || displayHeight > 2160
+                displayWidth > 3840 || displayHeight > 2160 ||
+                displayWidth.toLong() * displayHeight.toLong() > MAX_FRAME_PIXELS
             ) {
-                throw IOException("Kích thước khung hình gốc hoặc hiển thị video vượt giới hạn 4K.")
+                throw IOException("Kích thước khung hình gốc hoặc hiển thị video vượt giới hạn 4K hoặc 8 megapixel.")
             }
 
             val codecCandidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
