@@ -67,11 +67,11 @@ include(${CMAKE_CURRENT_LIST_DIR}/patch-mali-vulkan.cmake)
 # already-populated dependency on every supported CMake version.
 add_subdirectory(${llama_cpp_SOURCE_DIR} ${llama_cpp_BINARY_DIR})
 
-add_library(trolyai_native SHARED native-ai.cpp)
+add_library(trolyai_native SHARED native-ai.cpp native-webp.cpp)
 target_compile_features(trolyai_native PRIVATE cxx_std_17)
 target_include_directories(trolyai_native PRIVATE
     ${llama_cpp_SOURCE_DIR}/include
     ${llama_cpp_SOURCE_DIR}/tools/mtmd
     ${llama_cpp_SOURCE_DIR}/ggml/include
 )
-target_link_libraries(trolyai_native PRIVATE llama mtmd android log)
+target_link_libraries(trolyai_native PRIVATE llama mtmd webpdemux android log)
