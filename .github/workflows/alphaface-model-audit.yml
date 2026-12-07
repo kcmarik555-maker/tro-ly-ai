@@ -108,6 +108,7 @@ jobs:
               "finite": True,
               "note": "Random-input CPU smoke test only; not a visual-quality or reference-parity test.",
           }))
+          PY
 
       - name: Upload graph inspection report
         if: always()
