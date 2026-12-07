@@ -65,6 +65,12 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <section class="card">
 <label>4. Mô hình và nhận diện khuôn mặt</label>
 <p class="status">SCRFD tìm khuôn mặt, ArcFace tạo embedding danh tính và AlphaFace tạo khuôn mặt thay thế. Có thể chọn CPU hoặc ưu tiên NNAPI; việc phân bổ GPU/NPU phụ thuộc thiết bị và mô hình.</p>
+<div class="mode" role="group" aria-label="Chế độ xử lý">
+<button type="button" data-mode="auto" class="active" aria-pressed="true">Tự động</button>
+<button type="button" data-mode="cpu" aria-pressed="false">CPU</button>
+<button type="button" data-mode="gpu" aria-pressed="false">Ưu tiên NNAPI</button>
+</div>
+<p id="modeNote" class="status" aria-live="polite">Tự động: ưu tiên NNAPI; nếu không khả dụng sẽ chuyển XNNPACK/CPU. Không bảo đảm toàn bộ mô hình chạy trên GPU/NPU.</p>
 <button id="downloadModel" class="pick" type="button">Tải mô hình SCRFD nhận diện khuôn mặt (3,3 MB)</button>
 <p id="modelStatus" class="status" aria-live="polite">SCRFD chỉ phát hiện khuôn mặt; chưa tự hoán đổi danh tính.</p>
 <button id="downloadArcFaceModel" class="pick" type="button" style="margin-top:8px">Tải mô hình ArcFace nhận dạng danh tính (174 MB)</button>
@@ -91,7 +97,7 @@ document.getElementById('pickVideo').addEventListener('click',()=>{if(window.And
 document.getElementById('pickGif').addEventListener('click',()=>{if(window.Android?.pickFaceSwapGif){Android.pickFaceSwapGif();}else videoStatus.textContent='Nhập GIF / WEBP động cần ứng dụng Android.';});
 videoFile.addEventListener('change',()=>{const f=videoFile.files?.[0];if(f)videoStatus.textContent='Đã chọn '+f.name+' ('+(f.size/1024/1024).toFixed(1)+' MB). Cần ứng dụng Android để kiểm tra và nhập video.';});
 
-document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Tự động: ưu tiên NNAPI; nếu không khả dụng sẽ chuyển XNNPACK/CPU.':m==='cpu'?'CPU: bỏ qua NNAPI, dùng XNNPACK hoặc CPU.':'Tăng tốc: ưu tiên NNAPI; không bảo đảm toàn bộ mô hình chạy GPU/NPU.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
+document.querySelectorAll('[data-mode]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.classList.remove('active'));btn.classList.add('active');document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));const m=btn.dataset.mode;document.getElementById('modeNote').textContent=m==='auto'?'Tự động: ưu tiên NNAPI; nếu không khả dụng sẽ chuyển XNNPACK/CPU.':m==='cpu'?'CPU: bỏ qua NNAPI, dùng XNNPACK hoặc CPU.':'Tăng tốc: ưu tiên NNAPI; không bảo đảm toàn bộ mô hình chạy GPU/NPU.';if(window.Android?.setFaceSwapMode)Android.setFaceSwapMode(m);}));
 document.getElementById('downloadModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapLandmarkerModel)Android.downloadFaceSwapLandmarkerModel();else document.getElementById('modelStatus').textContent='Chức năng tải mô hình cần ứng dụng Android.';});
 document.getElementById('downloadArcFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapArcFaceModel)Android.downloadFaceSwapArcFaceModel();else document.getElementById('arcFaceStatus').textContent='Chức năng tải ArcFace cần ứng dụng Android.';});
 document.getElementById('downloadAlphaFaceModel').addEventListener('click',()=>{if(window.Android?.downloadFaceSwapAlphaFaceModel)Android.downloadFaceSwapAlphaFaceModel();else document.getElementById('alphaFaceStatus').textContent='Chức năng tải AlphaFace cần ứng dụng Android.';});
