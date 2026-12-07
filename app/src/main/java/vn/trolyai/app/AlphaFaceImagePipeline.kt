@@ -21,7 +21,8 @@ internal class AlphaFaceImagePipeline(
     private val outputDirectory: File,
     private val landmarkContext: android.content.Context,
     private val faceLandmarkerModel: File,
-    private val intraOpThreads: Int = 2
+    private val intraOpThreads: Int = 2,
+    private val preferNnapi: Boolean = true
 ) {
     data class FaceChoice(
         val index: Int,
@@ -40,7 +41,7 @@ internal class AlphaFaceImagePipeline(
         require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
             "Ảnh nhận diện không hợp lệ."
         }
-        ScrfdFaceDetector(scrfdModel, intraOpThreads = intraOpThreads).use { detector ->
+        ScrfdFaceDetector(scrfdModel, intraOpThreads = intraOpThreads, preferNnapi = preferNnapi).use { detector ->
             return detector.detect(bitmap).mapIndexed { index, face ->
                 FaceChoice(index, face.score, face.box.copyOf())
             }
@@ -76,7 +77,7 @@ internal class AlphaFaceImagePipeline(
         try {
             onProgress(2, "Phát hiện khuôn mặt nguồn và ảnh đích bằng SCRFD")
             val detections = ScrfdFaceDetector(
-                scrfdModel, intraOpThreads = intraOpThreads
+                scrfdModel, intraOpThreads = intraOpThreads, preferNnapi = preferNnapi
             ).use { detector ->
                 detector.detect(sourceBitmap) to detector.detect(targetBitmap)
             }
@@ -105,7 +106,8 @@ internal class AlphaFaceImagePipeline(
                 intraOpThreads = intraOpThreads,
                 landmarkContext = landmarkContext,
                 faceLandmarkerModel = faceLandmarkerModel,
-                requireFaceMesh = true
+                requireFaceMesh = true,
+                preferNnapi = preferNnapi
             ).use { processor ->
                 onProgress(5, "Đang suy luận AlphaFace, căn chỉnh và ghép mặt nạ")
                 val frameResult = processor.processFirstFrame(targetBgr, targetFaceIndices)
