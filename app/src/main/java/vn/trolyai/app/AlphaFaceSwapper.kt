@@ -14,9 +14,10 @@ import java.nio.FloatBuffer
  */
 internal class AlphaFaceSwapper(
     modelFile: File,
-    intraOpThreads: Int = 2
+    intraOpThreads: Int = 2,
+    preferNnapi: Boolean = true
 ) : AutoCloseable {
-    private val model = OnnxModelSession(modelFile, intraOpThreads)
+    private val model = OnnxModelSession(modelFile, intraOpThreads, preferNnapi)
 
     init {
         try {
