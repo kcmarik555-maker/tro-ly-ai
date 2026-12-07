@@ -22,7 +22,8 @@ internal fun onnxShapeMatches(actual: LongArray, expected: LongArray): Boolean =
         }
 
 /**
- * Small reusable CPU ONNX session holder.
+ * Small reusable ONNX session holder with explicit NNAPI preference and
+ * XNNPACK/CPU fallback. A provider label does not prove per-operator GPU/NPU placement.
  * Model-specific preprocessing/postprocessing must be implemented by the caller.
  */
 internal class OnnxModelSession(
