@@ -196,7 +196,8 @@ internal class FaceSwapGifTranscoder(
                 }
                 renderer.renderBgr(bgr!!, presentationTimesUs[index])
                 encoder.drain(endOfStream = false)
-                onProgress(index + 1, frameCount)
+                // Keep the UI below 100% until the encoder has finalized the MP4.
+                onProgress(minOf(index + 1, (frameCount - 1).coerceAtLeast(0)), frameCount)
             }
             // MediaMuxer derives each sample duration from the next timestamp.
             // Submit the final composited frame once more at the GIF timeline end
@@ -216,6 +217,7 @@ internal class FaceSwapGifTranscoder(
                 }
                 throw IOException("Đã hủy tác vụ trong khi hoàn tất video GIF.")
             }
+            onProgress(frameCount, frameCount)
             completed = true
             return Result(outputFile!!, width, height, durationMs, frameRate, frameCount)
         } catch (failure: IOException) {
