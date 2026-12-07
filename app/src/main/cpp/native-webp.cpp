@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <limits>
 #include <new>
 #include <vector>
 #include "webp/demux.h"
