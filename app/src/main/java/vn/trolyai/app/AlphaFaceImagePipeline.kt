@@ -89,6 +89,7 @@ internal class AlphaFaceImagePipeline(
             require(invalidTargets.isEmpty()) {
                 "Lựa chọn khuôn mặt đích không hợp lệ: ${invalidTargets.joinToString()}."
             }
+            onProgress(3, "Đã nhận diện và xác nhận lựa chọn khuôn mặt")
 
             Utils.bitmapToMat(targetBitmap, targetRgba)
             Imgproc.cvtColor(targetRgba, targetBgr, Imgproc.COLOR_RGBA2BGR)
