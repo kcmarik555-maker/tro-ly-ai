@@ -75,8 +75,7 @@ internal class FaceSwapWebpTranscoder(
                 val outWidth = ((width * scale).toInt() / 2) * 2
                 val outHeight = ((height * scale).toInt() / 2) * 2
                 if (outWidth < 16 || outHeight < 16) throw IOException("WEBP có độ phân giải quá nhỏ.")
-                val frameRate = (frames.frameCount * 1000.0 /
-                    maxOf(1, estimateDurationMs(frames))).toInt().coerceIn(1, 60)
+                val frameRate = 25
                 val bitrate = FaceSwapSurfaceVideoEncoder.recommendedBitrate(outWidth, outHeight, frameRate)
                 encoder = FaceSwapSurfaceVideoEncoder(outputDirectory, outWidth, outHeight, frameRate, bitrate)
                 renderer = FaceSwapEglRenderer(encoder.start(), outWidth, outHeight)
@@ -117,7 +116,7 @@ internal class FaceSwapWebpTranscoder(
                 renderer = null
                 if (cancelRequested) throw IOException("Đã hủy khi hoàn tất video WEBP.")
                 completed = true
-                return Result(outputFile!!, outWidth, outHeight, last, frameRate, index)
+                return Result(outputFile!!, outWidth, outHeight, frames.totalDurationMs, frameRate, index)
             }
         } catch (failure: IOException) {
             throw failure
@@ -132,19 +131,6 @@ internal class FaceSwapWebpTranscoder(
             if (inputFile.exists()) inputFile.delete()
             if (!completed) outputFile?.let { if (it.exists()) it.delete() }
         }
-    }
-
-    /*
-     * Read duration in a separate lightweight pass. The frame source exposes
-     * cumulative timestamps while decoding, so this estimate is only used to
-     * choose a nominal encoder FPS; actual sample PTS retain source timing.
-     */
-    private fun estimateDurationMs(source: AnimatedWebpFrameSource): Long =
-        (source.frameCount * 1000L / 25L).coerceAtLeast(1L)
-
-    private fun framesDurationEndMs(source: AnimatedWebpFrameSource): Long {
-        // The decoder has consumed all frames; the source tracks the exact end.
-        return source.totalDurationMs()
     }
 
     companion object {
