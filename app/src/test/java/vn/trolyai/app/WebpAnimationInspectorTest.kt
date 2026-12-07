@@ -9,7 +9,8 @@ import java.io.IOException
 class WebpAnimationInspectorTest {
     @Test
     fun detectsAnimationFlagInVp8xChunk() {
-        assertTrue(inspect(webpChunk("VP8X", byteArrayOf(0x02))))
+        val vp8xPayload = ByteArray(10).apply { this[0] = 0x02 }
+        assertTrue(inspect(webpChunk("VP8X", vp8xPayload)))
     }
 
     @Test
@@ -19,9 +20,21 @@ class WebpAnimationInspectorTest {
     }
 
     @Test
+    fun rejectsMalformedVp8xAndRiffLengths() {
+        org.junit.Assert.assertThrows(IOException::class.java) {
+            inspect(webpChunk("VP8X", byteArrayOf(0x02)))
+        }
+        val valid = webpChunk("VP8 ", byteArrayOf(1, 2, 3))
+        val badRiffSize = valid.copyOf().apply { this[4] = 0x7f }
+        org.junit.Assert.assertThrows(IOException::class.java) {
+            inspect(badRiffSize)
+        }
+    }
+
+    @Test
     fun doesNotMarkSimpleStillWebpAsAnimated() {
         assertFalse(inspect(webpChunk("VP8 ", byteArrayOf(1, 2, 3))))
-        assertFalse(inspect(webpChunk("VP8X", byteArrayOf(0x00))))
+        assertFalse(inspect(webpChunk("VP8X", ByteArray(10))))
     }
 
     @Test
