@@ -84,8 +84,8 @@ internal class FaceSwapWebpTranscoder(
                 bgr = Mat()
                 if (outWidth != width || outHeight != height) scaled = Mat()
                 var index = 0
-                var timelineUs = 0L
                 var lastBgr: Mat? = null
+                var terminalTimeUs = 0L
                 while (true) {
                     if (cancelRequested) throw IOException("Đã hủy chuyển WEBP thành video.")
                     val frame = frames.nextFrame() ?: break
@@ -100,20 +100,16 @@ internal class FaceSwapWebpTranscoder(
                     } else {
                         Imgproc.cvtColor(rgba!!, bgr!!, Imgproc.COLOR_RGBA2BGR)
                     }
-                    if (index > 0) {
-                        renderer!!.renderBgr(bgr!!, timelineUs)
-                        encoder!!.drain(endOfStream = false)
-                    }
-                    timelineUs = frame.presentationTimeMs.toLong() * 1000L
+                    val ptsUs = frame.presentationTimeMs.toLong() * 1000L
+                    renderer!!.renderBgr(bgr!!, ptsUs)
+                    encoder!!.drain(endOfStream = false)
+                    terminalTimeUs = (frame.presentationTimeMs.toLong() + frame.durationMs.toLong()) * 1000L
                     lastBgr = bgr
                     index++
                     onProgress(index, frames.frameCount)
                 }
                 if (index == 0 || lastBgr == null) throw IOException("WEBP không có khung hình giải mã được.")
-                val last = framesDurationEndMs(frames)
-                renderer!!.renderBgr(lastBgr!!, timelineUs)
-                encoder!!.drain(endOfStream = false)
-                renderer!!.renderBgr(lastBgr!!, last * 1000L)
+                renderer!!.renderBgr(lastBgr!!, terminalTimeUs)
                 encoder!!.drain(endOfStream = false)
                 renderer!!.closeEgl()
                 outputFile = encoder!!.finish()
