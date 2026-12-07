@@ -42,7 +42,7 @@ Java_vn_trolyai_app_NativeWebpDecoder_openNative(
     env->GetByteArrayRegion(input, 0, length,
         reinterpret_cast<jbyte*>(state->encoded.data()));
     if (env->ExceptionCheck()) {
-        env->ExceptionClear();
+        // Preserve JNI exceptions (especially OutOfMemoryError) for the Kotlin caller.
         return 0;
     }
 
@@ -102,7 +102,7 @@ Java_vn_trolyai_app_NativeWebpDecoder_nextFrameNative(
     env->SetByteArrayRegion(result, 0, static_cast<jsize>(byte_count),
         reinterpret_cast<const jbyte*>(rgba));
     if (env->ExceptionCheck()) {
-        env->ExceptionClear();
+        // Do not turn allocation/copy failures into a false end-of-stream signal.
         return nullptr;
     }
     state->last_timestamp_ms = timestamp_ms;
