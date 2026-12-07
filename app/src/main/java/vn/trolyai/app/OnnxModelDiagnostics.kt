@@ -16,6 +16,7 @@ internal object OnnxModelDiagnostics {
         val sizeBytes: Long,
         val sha256: String,
         val intraOpThreads: Int,
+        val executionBackend: String,
         val inputNames: List<String>,
         val outputNames: List<String>,
         val ioDescription: String
@@ -25,7 +26,8 @@ internal object OnnxModelDiagnostics {
             appendLine("File: " + fileName)
             appendLine("Size: " + sizeBytes + " bytes")
             appendLine("SHA-256: " + sha256)
-            appendLine("Execution: CPU, intra-op threads=" + intraOpThreads)
+            appendLine("Execution provider: " + executionBackend)
+            appendLine("Intra-op threads: " + intraOpThreads)
             appendLine("Inputs (" + inputNames.size + "): " + inputNames.joinToString())
             appendLine("Outputs (" + outputNames.size + "): " + outputNames.joinToString())
             append("Graph I/O: " + ioDescription)
@@ -60,6 +62,7 @@ internal object OnnxModelDiagnostics {
                 sizeBytes = modelFile.length(),
                 sha256 = hash,
                 intraOpThreads = intraOpThreads,
+                executionBackend = session.executionBackendDescription(),
                 inputNames = inputs,
                 outputNames = outputs,
                 ioDescription = session.describeIO()
