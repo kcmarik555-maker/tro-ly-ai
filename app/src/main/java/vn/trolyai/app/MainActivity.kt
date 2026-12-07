@@ -920,7 +920,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val request = faceSwapRequest
             if (request == null) { post("onFaceSwapStatus", "Hãy chọn đủ ảnh nguồn và ảnh đích trước."); return }
             if (!scrfdModelStore.isReady()) { post("onFaceSwapStatus", "Hãy tải mô hình SCRFD trước khi nhận diện."); return }
-            post("onFaceSwapStatus", "Đang nhận diện hai ảnh bằng SCRFD 2.5G trên CPU...")
+            post("onFaceSwapStatus", if (request.mode == FaceSwapSession.Mode.CPU) "Đang nhận diện hai ảnh bằng SCRFD 2.5G trên CPU..." else "Đang nhận diện hai ảnh bằng SCRFD 2.5G (ưu tiên NNAPI)...")
             mediaExecutor.execute {
                 var sourceBitmap: android.graphics.Bitmap? = null
                 var targetBitmap: android.graphics.Bitmap? = null
@@ -931,7 +931,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceImagePath))
                     targetBitmap = decodeFaceSwapDetectionBitmap(File(request.targetImagePath))
-                    ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
+                    ScrfdFaceDetector(scrfdModelStore.modelFile, preferNnapi = request.mode != FaceSwapSession.Mode.CPU).use { detector ->
                         val sourceFaces = detector.detect(sourceBitmap!!)
                         val targetFaces = detector.detect(targetBitmap!!)
                         val result = JSONObject().apply {
@@ -946,7 +946,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             Utils.bitmapToMat(targetBitmap!!, targetRgba!!)
                             Imgproc.cvtColor(sourceRgba!!, sourceBgr!!, Imgproc.COLOR_RGBA2BGR)
                             Imgproc.cvtColor(targetRgba!!, targetBgr!!, Imgproc.COLOR_RGBA2BGR)
-                            ArcFaceRecognizer(arcFaceModelStore.modelFile).use { recognizer ->
+                            ArcFaceRecognizer(arcFaceModelStore.modelFile, preferNnapi = request.mode != FaceSwapSession.Mode.CPU).use { recognizer ->
                                 val sourceEmbeddings = sourceFaces.map { face ->
                                     recognizer.embed(sourceBgr!!, face.landmarks.map { FaceAlignment.Point(it.x, it.y) })
                                 }
@@ -1034,7 +1034,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         alphaFaceModel = alphaFaceModelStore.modelFile,
                         outputDirectory = File(filesDir, "face_swap/results"),
                         landmarkContext = applicationContext,
-                        faceLandmarkerModel = faceMeshModel
+                        faceLandmarkerModel = faceMeshModel,
+                        preferNnapi = request.mode != FaceSwapSession.Mode.CPU
                     )
                     post("onFaceSwapImageProgress", JSONObject().put("step", 0).put("total", 8)
                         .put("message", "Đang chuẩn bị pipeline ảnh...").toString())
@@ -1082,7 +1083,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 try {
                     check(openCvInitialized) { "OpenCV chưa sẵn sàng." }
                     sourceBitmap = decodeFaceSwapDetectionBitmap(File(request.sourceFaceImagePath))
-                    ScrfdFaceDetector(scrfdModelStore.modelFile).use { detector ->
+                    ScrfdFaceDetector(scrfdModelStore.modelFile, preferNnapi = request.mode != FaceSwapSession.Mode.CPU).use { detector ->
                         val sourceFaces = detector.detect(sourceBitmap!!)
                         val decoder = FaceSwapVideoDecoder()
                         val decoded = decoder.decode(
@@ -1186,7 +1187,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         alphaFaceModelStore.modelFile,
                         intraOpThreads = 2,
                         landmarkContext = applicationContext,
-                        faceLandmarkerModel = faceMeshModel
+                        faceLandmarkerModel = faceMeshModel,
+                        preferNnapi = request.mode != FaceSwapSession.Mode.CPU
                     )
                     check(!faceSwapVideoSwapPreparationCancelled) { "Đã hủy chuẩn bị Face Swap video." }
 
@@ -1341,7 +1343,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapMode = parsed
             faceSwapRequest = faceSwapRequest?.copy(mode = parsed)
             faceSwapVideoRequest = faceSwapVideoRequest?.copy(mode = parsed)
-            post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}. Bộ phân tích mốc hiện chạy CPU; GPU chưa được bật.")
+            val execution = if (parsed == FaceSwapSession.Mode.CPU) "CPU/XNNPACK, không yêu cầu NNAPI" else "ưu tiên NNAPI; GPU/NPU hay CPU phụ thuộc hỗ trợ của thiết bị và mô hình"
+            post("onFaceSwapStatus", "Đã chọn chế độ ${parsed.name}: $execution. Đây không phải cam kết chạy toàn bộ mô hình trên GPU.")
         }
         @JavascriptInterface fun clearFaceSwapSession() {
             activeFaceSwapGifTranscoder?.cancel()
