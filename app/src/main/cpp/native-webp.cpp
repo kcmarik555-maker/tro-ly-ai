@@ -59,7 +59,7 @@ Java_vn_trolyai_app_NativeWebpDecoder_openNative(
                             static_cast<uint64_t>(state->info.canvas_height);
     if (state->info.canvas_width < 2 || state->info.canvas_height < 2 ||
         state->info.canvas_width > 8192 || state->info.canvas_height > 8192 ||
-        pixels > 16'000'000ULL || state->info.frame_count == 0 ||
+        pixels > 8'000'000ULL || state->info.frame_count == 0 ||
         state->info.frame_count > 6000) {
         return 0;
     }
