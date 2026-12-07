@@ -36,7 +36,8 @@ internal class AlphaFaceVideoFrameProcessor(
     private val maxTrackedFaces: Int = 5,
     landmarkContext: Context? = null,
     faceLandmarkerModel: File? = null,
-    private val requireFaceMesh: Boolean = true
+    private val requireFaceMesh: Boolean = true,
+    private val preferNnapi: Boolean = true
 ) : AutoCloseable {
 
     data class FrameResult(
@@ -103,9 +104,9 @@ internal class AlphaFaceVideoFrameProcessor(
             }
             Utils.bitmapToMat(sourceBitmap, sourceRgba)
             Imgproc.cvtColor(sourceRgba, sourceBgr, Imgproc.COLOR_RGBA2BGR)
-            openedDetector = ScrfdFaceDetector(scrfdModel, intraOpThreads = intraOpThreads)
-            openedRecognizer = ArcFaceRecognizer(arcFaceModel, intraOpThreads)
-            openedSwapper = AlphaFaceSwapper(alphaFaceModel, intraOpThreads)
+            openedDetector = ScrfdFaceDetector(scrfdModel, intraOpThreads = intraOpThreads, preferNnapi = preferNnapi)
+            openedRecognizer = ArcFaceRecognizer(arcFaceModel, intraOpThreads, preferNnapi)
+            openedSwapper = AlphaFaceSwapper(alphaFaceModel, intraOpThreads, preferNnapi)
             val sourceFaces = openedDetector.detect(sourceBitmap)
             require(sourceFaceIndex in sourceFaces.indices) {
                 "Không tìm thấy khuôn mặt nguồn ở lựa chọn số ${sourceFaceIndex + 1}."
