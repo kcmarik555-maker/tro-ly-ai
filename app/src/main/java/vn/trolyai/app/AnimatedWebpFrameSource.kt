@@ -44,29 +44,38 @@ internal class AnimatedWebpFrameSource private constructor(
             throw IOException("Bộ giải mã WEBP gặp lỗi khi đọc khung hình.", failure)
         } ?: throw IOException("WEBP động bị thiếu khung hình hoặc dữ liệu đã hỏng.")
 
-        val expectedBytes = width.toLong() * height.toLong() * 4L
-        if (expectedBytes > Int.MAX_VALUE || rgba.size.toLong() != expectedBytes) {
-            throw IOException("Kích thước RGBA của khung WEBP không khớp canvas.")
-        }
+        // Until the Frame is returned, this method owns the decoded array.
+        // Clear it on every validation/timestamp failure so a rejected frame
+        // does not leave a full-canvas RGBA buffer waiting for garbage collection.
+        var ownershipTransferred = false
+        try {
+            val expectedBytes = width.toLong() * height.toLong() * 4L
+            if (expectedBytes > Int.MAX_VALUE || rgba.size.toLong() != expectedBytes) {
+                throw IOException("Kích thước RGBA của khung WEBP không khớp canvas.")
+            }
 
-        val endTimeMs = try {
-            decoder.timestampNative(handle)
-        } catch (failure: Throwable) {
-            throw IOException("Không đọc được mốc thời gian WEBP.", failure)
-        }
-        val duration = endTimeMs - previousEndTimeMs
-        if (duration <= 0 || endTimeMs > MAX_DURATION_MS) {
-            throw IOException("WEBP có mốc thời gian không hợp lệ hoặc dài quá 60 giây.")
-        }
+            val endTimeMs = try {
+                decoder.timestampNative(handle)
+            } catch (failure: Throwable) {
+                throw IOException("Không đọc được mốc thời gian WEBP.", failure)
+            }
+            val duration = endTimeMs - previousEndTimeMs
+            if (duration <= 0 || endTimeMs > MAX_DURATION_MS) {
+                throw IOException("WEBP có mốc thời gian không hợp lệ hoặc dài quá 60 giây.")
+            }
 
-        val frame = Frame(
-            rgba = rgba,
-            presentationTimeMs = previousEndTimeMs,
-            durationMs = duration
-        )
-        previousEndTimeMs = endTimeMs
-        decodedFrames++
-        return frame
+            val frame = Frame(
+                rgba = rgba,
+                presentationTimeMs = previousEndTimeMs,
+                durationMs = duration
+            )
+            previousEndTimeMs = endTimeMs
+            decodedFrames++
+            ownershipTransferred = true
+            return frame
+        } finally {
+            if (!ownershipTransferred) rgba.fill(0)
+        }
     }
 
     override fun close() {
