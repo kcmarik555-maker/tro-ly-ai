@@ -24,6 +24,14 @@ class AlphaFacePreprocessorTest {
         assertArrayEquals(embedding, AlphaFacePreprocessor.sourceEmbedding512(embedding), 0f)
     }
 
+    @Test fun returnsIndependentCopyOfRawEmbedding() {
+        val original = FloatArray(512) { it / 512f }
+        val prepared = AlphaFacePreprocessor.sourceEmbedding512(original)
+        prepared[0] = 99f
+        assertEquals(0f, original[0], 0f)
+        assertEquals(1f / 512f, original[1], 0f)
+    }
+
     @Test fun rejectsWrongCropSizeAndWrongEmbeddingSize() {
         assertThrows(IllegalArgumentException::class.java) {
             AlphaFacePreprocessor.targetNchwFromBgr(112, 112, ByteArray(112 * 112 * 3))
