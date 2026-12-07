@@ -46,6 +46,7 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <p id="videoStatus" class="status" aria-live="polite">Chưa chọn video.</p>
 <div class="progress-label"><span id="videoProgressText">Tiến độ xử lý</span><span id="videoProgressPercent">0%</span></div>
 <div id="videoProgress" class="progress-track" role="progressbar" aria-label="Tiến độ hoán đổi video" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="videoProgressFill" class="progress-fill"></div></div>
+<button id="cancelVideoSwap" class="pick" type="button" style="margin-bottom:8px">Hủy xử lý video / GIF / WEBP</button>
 <button id="analyzeVideo" class="pick" type="button">Nhận diện khuôn mặt trong video</button>
 <div id="videoFaceChoices" style="display:none;margin-top:12px">
 <label for="videoSourceFaceChoice">Khuôn mặt nguồn</label>
@@ -53,7 +54,6 @@ input[type=file]{display:none}.preview{display:none;width:100%;max-height:280px;
 <label for="videoTargetFaceChoices">Khuôn mặt đích cần thay (có thể chọn nhiều)</label>
 <select id="videoTargetFaceChoices" class="pick" multiple size="4"></select>
 <button id="runVideoSwap" class="btn" type="button">Hoán đổi khuôn mặt toàn video</button>
-<button id="cancelVideoSwap" class="pick" type="button" style="margin-top:8px">Hủy xử lý video</button>
 </div>
 <div id="videoResultPanel" style="display:none;margin-top:14px">
 <label>Video đã xử lý</label><img id="videoResultPreview" class="videopreview" alt="Khung hình video đã hoán đổi" style="display:block">
