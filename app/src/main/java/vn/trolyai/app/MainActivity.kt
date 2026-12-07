@@ -2103,6 +2103,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 converted = result.mp4File
+                check(!faceSwapAnimationImportCancelled) { "Đã hủy nhập GIF." }
                 val request = FaceSwapVideoImporter.Request(
                     sourceFaceImagePath = importedSource.absolutePath,
                     targetVideoPath = result.mp4File.absolutePath,
@@ -2194,6 +2195,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 converted = result.mp4File
+                check(!faceSwapAnimationImportCancelled) { "Đã hủy nhập WEBP." }
                 val request = FaceSwapVideoImporter.Request(
                     sourceFaceImagePath = importedSource.absolutePath,
                     targetVideoPath = result.mp4File.absolutePath,
