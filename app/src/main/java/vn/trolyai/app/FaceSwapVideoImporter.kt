@@ -26,6 +26,7 @@ internal class FaceSwapVideoImporter(context: Context) {
         const val MAX_DURATION_MS = 10L * 60L * 1000L
         const val MAX_WIDTH = 3840
         const val MAX_HEIGHT = 2160
+        const val MAX_FRAME_PIXELS = 8_000_000L
         private const val BUFFER_SIZE = 128 * 1024
     }
 
@@ -226,9 +227,10 @@ internal class FaceSwapVideoImporter(context: Context) {
             val displayWidth = if (rotation == 90 || rotation == 270) height else width
             val displayHeight = if (rotation == 90 || rotation == 270) width else height
             if (displayWidth <= 0 || displayHeight <= 0 ||
-                displayWidth > MAX_WIDTH || displayHeight > MAX_HEIGHT
+                displayWidth > MAX_WIDTH || displayHeight > MAX_HEIGHT ||
+                displayWidth.toLong() * displayHeight.toLong() > MAX_FRAME_PIXELS
             ) {
-                throw IOException("Độ phân giải hiển thị video vượt giới hạn 4K.")
+                throw IOException("Độ phân giải hiển thị video vượt giới hạn 4K hoặc 8 megapixel.")
             }
             return Request(
                 sourceFaceImagePath = source.absolutePath,
