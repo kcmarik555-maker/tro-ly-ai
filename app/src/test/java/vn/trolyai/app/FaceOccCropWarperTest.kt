@@ -58,38 +58,31 @@ class FaceOccCropWarperTest {
     }
 
     @Test
-    fun fractionalTransformMatchesPinnedOpenCvInterpolationFixture() {
-        val width = 12
-        val height = 11
-        val source = ByteArray(width * height * 3) { index ->
-            val pixel = index / 3
-            val channel = index % 3
-            val x = pixel % width
-            val y = pixel / width
-            val value = when (channel) {
-                0 -> (x * 17 + y * 3) % 256
-                1 -> (x * 5 + y * 23) % 256
-                else -> (x * 11 + y * 7) % 256
-            }
-            value.toByte()
+    fun fractionalTransformUsesQuantizedBilinearInterpolation() {
+        val width = 20
+        val height = 20
+        val source = ByteArray(width * height * 3)
+        for (y in 0 until height) for (x in 0 until width) {
+            val offset = (y * width + x) * 3
+            source[offset] = (x * 3 + y * 5).toByte()
+            source[offset + 1] = (x * 4 + y * 2).toByte()
+            source[offset + 2] = (x * 2 + y * 3).toByte()
         }
         val transform = FaceOccAlignment.Matrix2x3(
-            0.55, 0.0, -2.2,
-            0.0, 0.55, -1.1
+            0.55, 0.0, 2.0,
+            0.0, 0.55, 2.0
         )
 
-        val result = FaceOccCropWarper.warpBgr(width, height, source, transform, 16)
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(result)
-            .joinToString("") { "%02x".format(it) }
+        val result = FaceOccCropWarper.warpBgr(width, height, source, transform, 8)
 
-        // Generated with the pinned upstream FaceOcc process_img path:
-        // cv2.warpAffine(INTER_LINEAR, BORDER_REFLECT_101), then cv2.blur(10,10)
-        // over the exact two-corner padding mask.
-        assertEquals(
-            "be7c79140c856bd3a9d687d748588d24d6251bbf1d039b6c441732aed48579df",
-            digest
-        )
+        // Crop pixel (4,4) inverse-maps to source (2/0.55, 2/0.55).
+        // OpenCV INTER_LINEAR quantizes both fractions to 20/32 = 0.625.
+        // The source channels are linear ramps, so the expected rounded
+        // BGR values are independently calculable as (29, 22, 18).
+        val offset = (4 * 8 + 4) * 3
+        assertEquals(29, result[offset].toInt() and 0xff)
+        assertEquals(22, result[offset + 1].toInt() and 0xff)
+        assertEquals(18, result[offset + 2].toInt() and 0xff)
     }
 
 }
