@@ -57,4 +57,39 @@ class FaceOccCropWarperTest {
         }
     }
 
+    @Test
+    fun fractionalTransformMatchesPinnedOpenCvInterpolationFixture() {
+        val width = 12
+        val height = 11
+        val source = ByteArray(width * height * 3) { index ->
+            val pixel = index / 3
+            val channel = index % 3
+            val x = pixel % width
+            val y = pixel / width
+            val value = when (channel) {
+                0 -> (x * 17 + y * 3) % 256
+                1 -> (x * 5 + y * 23) % 256
+                else -> (x * 11 + y * 7) % 256
+            }
+            value.toByte()
+        }
+        val transform = FaceOccAlignment.Matrix2x3(
+            0.55, 0.0, -2.2,
+            0.0, 0.55, -1.1
+        )
+
+        val result = FaceOccCropWarper.warpBgr(width, height, source, transform, 16)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(result)
+            .joinToString("") { "%02x".format(it) }
+
+        // Generated with the pinned upstream FaceOcc process_img path:
+        // cv2.warpAffine(INTER_LINEAR, BORDER_REFLECT_101), then cv2.blur(10,10)
+        // over the exact two-corner padding mask.
+        assertEquals(
+            "be7c79140c856bd3a9d687d748588d24d6251bbf1d039b6c441732aed48579df",
+            digest
+        )
+    }
+
 }
