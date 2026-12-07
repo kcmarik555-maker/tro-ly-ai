@@ -82,6 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var faceSwapVideoSwapPreparing = false
     @Volatile private var faceSwapVideoSwapPreparationCancelled = false
     @Volatile private var faceSwapAnimationImportCancelled = false
+    @Volatile private var faceSwapAnimationImportRunning = false
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
     @Volatile private var faceSwapVideoRequest: FaceSwapVideoImporter.Request? = null
     @Volatile private var faceSwapVideoUri: android.net.Uri? = null
@@ -1269,6 +1270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun cancelFaceSwapVideoSwap() {
             faceSwapVideoSwapPreparationCancelled = true
+            val importing = faceSwapAnimationImportRunning
             faceSwapAnimationImportCancelled = true
             val preparing = faceSwapVideoSwapPreparing
             val gif = activeFaceSwapGifTranscoder
@@ -1276,16 +1278,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gif?.cancel()
             webp?.cancel()
             val active = activeFaceSwapVideoPipeline
-            if (active == null && gif == null && webp == null && !preparing &&
-                !faceSwapAnimationImportCancelled) {
+            if (active == null && gif == null && webp == null && !preparing && !importing) {
                 post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
                 return
             }
             active?.cancel()
-            post("onFaceSwapVideoStatus", if (active == null && gif == null && webp == null)
-                "Đã gửi yêu cầu hủy chuẩn bị mô hình Face Swap video..."
-            else
-                "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ...")
+            post("onFaceSwapVideoStatus", when {
+                importing && active == null && gif == null && webp == null ->
+                    "Đã nhận yêu cầu hủy nhập GIF/WEBP; sẽ dừng sau bước sao chép tệp hiện tại..."
+                active == null && gif == null && webp == null ->
+                    "Đã gửi yêu cầu hủy chuẩn bị mô hình Face Swap video..."
+                else -> "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ..."
+            })
         }
 
         @JavascriptInterface fun saveFaceSwapVideoToGallery() {
@@ -2068,6 +2072,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         faceSwapAnimationImportCancelled = false
+        faceSwapAnimationImportRunning = true
         post("onFaceSwapVideoProgress", "0")
         post("onFaceSwapVideoStatus", "Đang chuyển GIF động thành MP4 theo thời gian hiển thị gốc để dùng chung pipeline AlphaFace...")
         mediaExecutor.execute {
@@ -2142,6 +2147,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapVideoStatus", "Nhập GIF thất bại: " + (e.message ?: "lỗi không rõ"))
             } finally {
                 if (activeFaceSwapGifTranscoder === transcoder) activeFaceSwapGifTranscoder = null
+                faceSwapAnimationImportRunning = false
             }
         }
     }
@@ -2153,6 +2159,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         faceSwapAnimationImportCancelled = false
+        faceSwapAnimationImportRunning = true
         post("onFaceSwapVideoProgress", "0")
         post("onFaceSwapVideoStatus", "Đang giải mã WEBP động và chuyển từng khung hình thành MP4...")
         mediaExecutor.execute {
@@ -2227,6 +2234,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 post("onFaceSwapVideoStatus", "Nhập WEBP thất bại: " + (e.message ?: "lỗi không rõ"))
             } finally {
                 if (activeFaceSwapWebpTranscoder === transcoder) activeFaceSwapWebpTranscoder = null
+                faceSwapAnimationImportRunning = false
             }
         }
     }
