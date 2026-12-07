@@ -1033,8 +1033,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         landmarkContext = applicationContext,
                         faceLandmarkerModel = faceMeshModel
                     )
+                    post("onFaceSwapImageProgress", JSONObject().put("step", 0).put("total", 8)
+                        .put("message", "Đang chuẩn bị pipeline ảnh...").toString())
                     val result = pipeline.process(
-                        sourceBitmap!!, targetBitmap!!, sourceFaceIndex, targetIndices
+                        sourceBitmap!!, targetBitmap!!, sourceFaceIndex, targetIndices,
+                        onProgress = { step, message ->
+                            post("onFaceSwapImageProgress", JSONObject().put("step", step)
+                                .put("total", 8).put("message", message).toString())
+                        }
                     )
                     latestFaceSwapOutputPath = result.outputFile.absolutePath
                     val payload = JSONObject().apply {
@@ -1047,6 +1053,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     post("onFaceSwapComplete", payload.toString())
                     post("onFaceSwapStatus", "Hoàn tất hoán đổi ảnh bằng AlphaFace. Hãy kiểm tra kỹ kết quả trước khi lưu.")
                 } catch (e: Exception) {
+                    post("onFaceSwapImageProgress", JSONObject().put("failed", true)
+                        .put("message", "Đã dừng: " + (e.message ?: "lỗi không rõ")).toString())
                     post("onFaceSwapStatus", "Face Swap thất bại: " + (e.message ?: "lỗi không rõ"))
                 } finally {
                     sourceBitmap?.recycle()
