@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileOutputStream
@@ -29,10 +30,23 @@ internal class FaceSwapImageImporter(context: Context) {
 
     @Throws(IOException::class, SecurityException::class)
     fun importImage(uri: Uri): File {
-        val mime = resolver.getType(uri)?.lowercase()
-            ?: throw IOException("Không xác định được định dạng ảnh.")
+        val declaredMime = resolver.getType(uri)?.lowercase()
+        val displayName = resolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }.orEmpty()
+        // Some document providers incorrectly label WebP as application/octet-stream.
+        // Trust the .webp extension only as a MIME fallback; BitmapFactory below
+        // still has to decode the actual file successfully before it is accepted.
+        val mime = declaredMime?.takeIf { it.startsWith("image/") }
+            ?: if (displayName.substringAfterLast('.', "").equals("webp", ignoreCase = true)) {
+                "image/webp"
+            } else {
+                throw IOException("Không xác định được định dạng ảnh. Hỗ trợ JPEG, PNG và WEBP.")
+            }
         if (!mime.startsWith("image/") || mime == "image/svg+xml" || mime == "image/gif") {
-            throw IOException("Chỉ hỗ trợ ảnh tĩnh định dạng raster.")
+            throw IOException("Chỉ hỗ trợ ảnh tĩnh raster: JPEG, PNG, WEBP và các định dạng ảnh Android giải mã được.")
         }
 
         val root = File(appContext.cacheDir, "face_swap/imports")
@@ -41,7 +55,9 @@ internal class FaceSwapImageImporter(context: Context) {
         }
 
         val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-            ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{2,5}")) } ?: "img"
+            ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{2,5}")) }
+            ?: displayName.substringAfterLast('.', "").takeIf { it.equals("webp", true) }
+            ?: "img"
         val destination = File(root, "${UUID.randomUUID()}.$ext")
         var total = 0L
 
