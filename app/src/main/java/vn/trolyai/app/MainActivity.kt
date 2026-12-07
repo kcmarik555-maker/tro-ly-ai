@@ -78,6 +78,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var latestFaceSwapVideoOutputPath: String? = null
     @Volatile private var activeFaceSwapVideoPipeline: FaceSwapVideoPipeline? = null
     @Volatile private var activeFaceSwapGifTranscoder: FaceSwapGifTranscoder? = null
+    @Volatile private var activeFaceSwapWebpTranscoder: FaceSwapWebpTranscoder? = null
     @Volatile private var faceSwapVideoSwapPreparing = false
     @Volatile private var faceSwapVideoSwapPreparationCancelled = false
     private val faceSwapVideoImporter by lazy { FaceSwapVideoImporter(applicationContext) }
@@ -1267,14 +1268,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             faceSwapVideoSwapPreparationCancelled = true
             val preparing = faceSwapVideoSwapPreparing
             val gif = activeFaceSwapGifTranscoder
+            val webp = activeFaceSwapWebpTranscoder
             gif?.cancel()
+            webp?.cancel()
             val active = activeFaceSwapVideoPipeline
-            if (active == null && gif == null && !preparing) {
+            if (active == null && gif == null && webp == null && !preparing) {
                 post("onFaceSwapVideoStatus", "Không có tác vụ hoán đổi video đang chạy.")
                 return
             }
             active?.cancel()
-            post("onFaceSwapVideoStatus", if (active == null && gif == null)
+            post("onFaceSwapVideoStatus", if (active == null && gif == null && webp == null)
                 "Đã gửi yêu cầu hủy chuẩn bị mô hình Face Swap video..."
             else
                 "Đã gửi yêu cầu hủy. Đang giải phóng decoder, encoder và bộ nhớ...")
@@ -1320,7 +1323,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface fun pickFaceSwapTarget() { openFaceSwapPicker(109) }
         @JavascriptInterface fun pickFaceSwapVideo() { openFaceSwapPicker(110, "video/*") }
-        @JavascriptInterface fun pickFaceSwapGif() { openFaceSwapPicker(112, "image/gif") }
+        @JavascriptInterface fun pickFaceSwapGif() { openFaceSwapPicker(112, "image/*") }
         @JavascriptInterface fun previewFaceSwapVideo() {
             val uri = faceSwapVideoUri
             if (uri == null) { post("onFaceSwapVideoStatus", "Chưa có video để xem."); return }
@@ -1342,6 +1345,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         @JavascriptInterface fun clearFaceSwapSession() {
             activeFaceSwapGifTranscoder?.cancel()
+            activeFaceSwapWebpTranscoder?.cancel()
             activeFaceSwapVideoPipeline?.cancel()
             faceSwapSourceUri = null
             faceSwapTargetUri = null
@@ -2128,6 +2132,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun acceptFaceSwapWebp(uri: android.net.Uri) {
+        val sourceUri = faceSwapSourceUri
+        if (sourceUri == null) {
+            post("onFaceSwapVideoStatus", "Hãy chọn ảnh khuôn mặt nguồn trước khi nhập WEBP động.")
+            return
+        }
+        post("onFaceSwapVideoProgress", "0")
+        post("onFaceSwapVideoStatus", "Đang giải mã WEBP động và chuyển từng khung hình thành MP4...")
+        mediaExecutor.execute {
+            var sourceFile: File? = null
+            var transcoder: FaceSwapWebpTranscoder? = null
+            var converted: File? = null
+            try {
+                val importedSource = faceSwapImporter.importImage(sourceUri)
+                sourceFile = importedSource
+                val webpTranscoder = FaceSwapWebpTranscoder(
+                    contentResolver,
+                    File(cacheDir, "face_swap/webp_sources"),
+                    File(filesDir, "face_swap/webp_video")
+                )
+                transcoder = webpTranscoder
+                activeFaceSwapWebpTranscoder = webpTranscoder
+                val result = webpTranscoder.transcode(uri) { done, total ->
+                    val percent = (done * 100L / total.coerceAtLeast(1)).toInt()
+                    post("onFaceSwapVideoProgress", percent.toString())
+                    if (done % 5 == 0 || done == total) {
+                        post("onFaceSwapVideoStatus", "Đang chuyển WEBP thành video: $done/$total khung hình...")
+                    }
+                }
+                converted = result.mp4File
+                val request = FaceSwapVideoImporter.Request(
+                    sourceFaceImagePath = importedSource.absolutePath,
+                    targetVideoPath = result.mp4File.absolutePath,
+                    mode = faceSwapMode,
+                    durationMs = result.durationMs,
+                    width = result.width,
+                    height = result.height,
+                    rotationDegrees = 0,
+                    frameRate = result.frameRate,
+                    videoMime = android.media.MediaFormat.MIMETYPE_VIDEO_AVC,
+                    audioMime = null,
+                    audioTrackIndex = null,
+                    audioSampleRate = null,
+                    audioChannelCount = null,
+                    audioProfile = null,
+                    audioPassthroughCandidate = false
+                )
+                val previous = faceSwapVideoRequest
+                faceSwapVideoRequest = request
+                faceSwapVideoUri = null
+                faceSwapGifUri = null
+                previous?.let {
+                    if (it.sourceFaceImagePath != request.sourceFaceImagePath) File(it.sourceFaceImagePath).delete()
+                    if (it.targetVideoPath != request.targetVideoPath) File(it.targetVideoPath).delete()
+                }
+                val info = JSONObject().apply {
+                    put("ready", true)
+                    put("isGif", true)
+                    put("previewData", faceSwapPreviewDataUri(result.mp4File, video = true))
+                    put("fileName", displayName(uri, "WEBP động") + " → MP4")
+                    put("durationMs", result.durationMs)
+                    put("width", result.width)
+                    put("height", result.height)
+                    put("rotationDegrees", 0)
+                    put("frameRate", result.frameRate)
+                    put("videoMime", android.media.MediaFormat.MIMETYPE_VIDEO_AVC)
+                    put("audioMime", JSONObject.NULL)
+                    put("mode", faceSwapMode.name.lowercase())
+                    put("message", "Đã chuyển WEBP động thành MP4 (${result.frameCount} khung hình, giữ thời gian hiển thị từng khung). Có thể nhận diện, chọn khuôn mặt và chạy AlphaFace.")
+                }
+                post("onFaceSwapVideoReady", info.toString())
+                post("onFaceSwapVideoStatus", info.getString("message"))
+            } catch (e: Exception) {
+                sourceFile?.delete()
+                converted?.delete()
+                post("onFaceSwapVideoStatus", "Nhập WEBP thất bại: " + (e.message ?: "lỗi không rõ"))
+            } finally {
+                if (activeFaceSwapWebpTranscoder === transcoder) activeFaceSwapWebpTranscoder = null
+            }
+        }
+    }
+
     private fun acceptFaceSwapImage(requestCode: Int, uri: android.net.Uri) {
         if (requestCode == 108) faceSwapSourceUri = uri else faceSwapTargetUri = uri
         val source = faceSwapSourceUri
@@ -2390,8 +2476,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else if (requestCode == 112 && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-            if (uri != null) acceptFaceSwapGif(uri)
-            else post("onFaceSwapVideoStatus", "Không nhận được GIF đã chọn.")
+            if (uri != null) {
+                val mime = contentResolver.getType(uri)?.lowercase().orEmpty()
+                val name = displayName(uri, "").lowercase()
+                if (mime == "image/webp" || name.endsWith(".webp")) acceptFaceSwapWebp(uri)
+                else acceptFaceSwapGif(uri)
+            } else post("onFaceSwapVideoStatus", "Không nhận được GIF hoặc WEBP đã chọn.")
         } else if (requestCode == 112 && resultCode == RESULT_CANCELED) {
             post("onFaceSwapVideoStatus", "Đã hủy chọn GIF.")
         } else if (requestCode == 111 && resultCode == RESULT_OK) {
